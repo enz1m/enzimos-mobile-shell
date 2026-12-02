@@ -183,6 +183,8 @@ fn sync_activation_env() {
         "XDG_RUNTIME_DIR",
         "VK_ICD_FILENAMES",
         "MESA_VK_WSI_DEBUG",
+        // (Venus, the Android driver: its client talks to the server through vtest)
+        "VN_DEBUG",
     ]
     .iter()
     .filter_map(|k| std::env::var(k).ok().map(|v| format!("{k}={v}")))

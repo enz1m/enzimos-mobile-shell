@@ -87,6 +87,7 @@ fn gpu_fact_from(model: Option<&str>, driver: Option<&str>) -> String {
     let driver = match driver.unwrap_or("") {
         "" => return gpu,
         d if d.starts_with("turnip") => "Mesa Turnip".to_owned(),
+        "venus" => "Android driver (Venus)".to_owned(),
         d if d.starts_with("lavapipe") || d == "llvmpipe" => "software (Lavapipe)".to_owned(),
         d => d.to_owned(),
     };
@@ -122,5 +123,6 @@ mod tests {
         assert_eq!(gpu_fact_from(Some("Adreno650v3\n"), Some("turnip-git")), "Adreno 650 · Mesa Turnip");
         assert_eq!(gpu_fact_from(Some("Adreno740v2"), None), "Adreno 740");
         assert_eq!(gpu_fact_from(None, Some("lavapipe")), "GPU · software (Lavapipe)");
+        assert_eq!(gpu_fact_from(Some("Adreno650v3\n"), Some("venus")), "Adreno 650 · Android driver (Venus)");
     }
 }
