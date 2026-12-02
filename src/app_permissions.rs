@@ -72,6 +72,24 @@ impl PhoneShell {
                 Task::none()
             }
             portal::PortalNote::OpenUri(uri) => {
+                // calls and texts: the shell's Phone keypad (never a call by itself) and Messages
+                let lower = uri.to_ascii_lowercase();
+                let number = |rest: &str| -> String {
+                    rest.split(['?', ';']).next().unwrap_or_default().chars().filter(|c| c.is_ascii_digit() || matches!(c, '+' | '*' | '#')).take(32).collect()
+                };
+                if let Some(rest) = lower.strip_prefix("tel:") {
+                    let n = number(rest);
+                    let req = if n.is_empty() { "keypad".to_owned() } else { format!("dial:{n}") };
+                    return self.launch_builtin_app(settings_app::AppKind::Phone, Some(req));
+                }
+                if let Some(rest) = lower.strip_prefix("smsto:").or_else(|| lower.strip_prefix("sms:")) {
+                    let n = number(rest);
+                    if let Some(chats) = self.chats_app_id() {
+                        return self.launch_by_id(&chats);
+                    }
+                    let req = if n.is_empty() { "new".to_owned() } else { format!("thread:{n}") };
+                    return self.launch_builtin_app(settings_app::AppKind::Messages, Some(req));
+                }
                 if !crate::web_downloads::android_target_allowed(&uri, false) {
                     return Task::none();
                 }

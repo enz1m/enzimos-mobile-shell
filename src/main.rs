@@ -12,6 +12,7 @@ mod cc_settings;
 mod clock_app;
 mod consent;
 mod portal;
+mod link_socket;
 mod appearance;
 // (the shell's own crates, under their old module names: crate::bridge::… keeps working)
 use shell_bridge as bridge;
