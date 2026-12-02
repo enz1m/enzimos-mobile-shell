@@ -464,6 +464,33 @@ impl PhoneShell {
                             let req = if num.is_empty() { "keypad".to_owned() } else { format!("dial:{num}") };
                             self.launch_builtin_app(settings_app::AppKind::Phone, Some(req))
                         }
+                        // Another Android app opened a link or a file, or asked for an alarm or a
+                        // timer (EnzOpen in the app)
+                        g if g.starts_with("open_uri:") || g.starts_with("open_file:") => {
+                            let is_file = g.starts_with("open_file:");
+                            let target = g.split_once(':').map(|(_, t)| t.to_owned()).unwrap_or_default();
+                            if !crate::web_downloads::android_target_allowed(&target, is_file) {
+                                eprintln!("[open] refused what Android asked to open: {target:?}");
+                                return Task::none();
+                            }
+                            Task::perform(
+                                async move {
+                                    let t = target.clone();
+                                    let app = tokio::task::spawn_blocking(move || {
+                                        crate::web_downloads::android_target_app(&t, is_file)
+                                    })
+                                    .await
+                                    .ok()
+                                    .flatten();
+                                    (target, app)
+                                },
+                                |(target, app)| Message::OpenFromAndroid(target, app),
+                            )
+                        }
+                        g if g.starts_with("open_clock:") => {
+                            let tab = g["open_clock:".len()..].to_owned();
+                            self.launch_builtin_app(settings_app::AppKind::Clock, Some(tab))
+                        }
                         g if g.starts_with("shell_action:") => {
                             let a = g["shell_action:".len()..].to_owned();
                             self.handle_shell_action(&a)

@@ -312,6 +312,23 @@ mod tests {
     }
 
     #[test]
+    fn android_targets() {
+        assert_eq!(exec_with_target("enzim-browser %U", "https://a.b/?q=1").as_deref(), Some("enzim-browser 'https://a.b/?q=1'"));
+        assert_eq!(exec_with_target("reader", "/home/enzui/Documents/x y.pdf").as_deref(), Some("reader '/home/enzui/Documents/x y.pdf'"));
+        assert_eq!(exec_with_target("photos %f --x", "/a/it's.jpg").as_deref(), Some("photos \"/a/it's.jpg\" --x"));
+        assert_eq!(exec_with_target("photos %f", "/a/'\".jpg"), None);
+        assert!(android_target_allowed("https://example.org", false));
+        assert!(android_target_allowed("mailto:a@b.c", false));
+        assert!(!android_target_allowed("file:///etc/passwd", false));
+        assert!(!android_target_allowed("javascript:alert(1)", false));
+        assert!(android_target_allowed("/androidcache/opened/1/a.jpg", true));
+        assert!(android_target_allowed("/home/enzui/Pictures/a.jpg", true));
+        assert!(!android_target_allowed("/home/enzui/.ssh/id", true));
+        assert!(!android_target_allowed("/androidcache/opened/../wayland-0", true));
+        assert!(!android_target_allowed("/home/enzui/Pictures/a\nb", true));
+    }
+
+    #[test]
     fn in_progress_names_wait() {
         assert!(unfinished(OsStr::new(".x")));
         assert!(unfinished(OsStr::new("x.part")));
@@ -324,22 +341,101 @@ mod tests {
 /// Open a handed-over download with its default app (the notification's tap), or the Downloads
 /// folder when nothing opens its kind of file.
 pub fn open(path: PathBuf) {
-    use std::os::unix::process::CommandExt;
     let _ = std::thread::Builder::new().name("web-download-open".into()).spawn(move || {
-        let run = |target: &Path| {
-            std::process::Command::new("xdg-open")
-                // (the app runs as the apps' user, who can't open root's home)
-                .arg(crate::paths::for_apps(target))
-                .env("ENZ_FORM_FACTOR", "phone")
-                .stdin(std::process::Stdio::null())
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .process_group(0)
-                .status()
-                .is_ok_and(|s| s.success())
-        };
+        // (the app runs as the apps' user, who can't open root's home)
+        let run = |target: &Path| xdg_open(crate::paths::for_apps(target).as_os_str());
         if !path.exists() || !run(&path) {
             run(&destination());
+        }
+    });
+}
+
+/// A file or URL in its default Linux app (blocks until xdg-open has handed it over)
+pub fn xdg_open(target: &OsStr) -> bool {
+    use std::os::unix::process::CommandExt;
+    std::process::Command::new("xdg-open")
+        .arg(target)
+        .env("ENZ_FORM_FACTOR", "phone")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .process_group(0)
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
+/// What an Android app may ask to open (EnzOpen in the app: gesture `open_uri:` / `open_file:`):
+/// web and mail links, and files in the app's hand-over folder or the shared folders linked into
+/// the apps' home
+pub fn android_target_allowed(target: &str, is_file: bool) -> bool {
+    if target.chars().any(char::is_control) {
+        return false;
+    }
+    if is_file {
+        let p = Path::new(target);
+        let in_handover = p.starts_with("/androidcache/opened");
+        let in_linked = ["Pictures", "DCIM", "Downloads", "Documents", "Music", "Videos"]
+            .iter()
+            .any(|d| p.starts_with(Path::new(crate::paths::APPS_HOME).join(d)));
+        p.is_absolute()
+            && (in_handover || in_linked)
+            && !p.components().any(|c| matches!(c, std::path::Component::ParentDir))
+    } else {
+        let lower = target.to_ascii_lowercase();
+        ["http://", "https://", "mailto:"].iter().any(|s| lower.starts_with(s))
+    }
+}
+
+/// The desktop id of the default Linux app for an Android hand-over (a link's scheme, a file's type)
+pub fn android_target_app(target: &str, is_file: bool) -> Option<String> {
+    let query = |args: &[&str]| -> Option<String> {
+        let out = std::process::Command::new("xdg-mime")
+            .args(args)
+            .stderr(std::process::Stdio::null())
+            .output()
+            .ok()?;
+        let s = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+        (!s.is_empty() && !s.contains(char::is_whitespace)).then_some(s)
+    };
+    let mime = if is_file {
+        query(&["query", "filetype", target])?
+    } else {
+        format!("x-scheme-handler/{}", target.split(':').next()?.to_ascii_lowercase())
+    };
+    query(&["query", "default", &mime])
+}
+
+/// A desktop entry's Exec with `target` in place of its file / URL field code (appended when it
+/// has none). None when `target` can't be quoted for it.
+pub fn exec_with_target(exec: &str, target: &str) -> Option<String> {
+    let quoted = if !target.contains('\'') {
+        format!("'{target}'")
+    } else if !target.contains('"') {
+        format!("\"{target}\"")
+    } else {
+        return None;
+    };
+    let mut done = false;
+    let mut out: Vec<String> = Vec::new();
+    for tok in exec.split_whitespace() {
+        if !done && matches!(tok, "%u" | "%U" | "%f" | "%F") {
+            out.push(quoted.clone());
+            done = true;
+        } else {
+            out.push(tok.to_owned());
+        }
+    }
+    if !done {
+        out.push(quoted);
+    }
+    Some(out.join(" "))
+}
+
+/// xdg-open, in its own thread
+pub fn xdg_open_in_background(target: String) {
+    let _ = std::thread::Builder::new().name("android-open".into()).spawn(move || {
+        if !xdg_open(OsStr::new(&target)) {
+            eprintln!("[open] nothing opened {target:?}");
         }
     });
 }

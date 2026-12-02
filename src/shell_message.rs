@@ -30,6 +30,9 @@ pub(crate) enum Message {
     CloseDrawerMenu,
     /// One of an app's shortcuts (its desktop entry's actions) from a long-press popup
     LaunchAppAction(String, usize),
+    /// What an Android app opened (the link or file) and its default Linux app's desktop id, if
+    /// one was found
+    OpenFromAndroid(String, Option<String>),
     /// Put an app on Home from the App Library's popup (the nearest free cell of the page shown)
     AddAppToHome(String),
     NotifSetting(notif_history::NotifSettingMsg),

@@ -568,6 +568,26 @@ impl PhoneShell {
                     self.sync_home_gestures();
                     Task::none()
                 }
+                Message::OpenFromAndroid(target, app_id) => {
+                    let exec = app_id
+                        .as_deref()
+                        .and_then(|id| self.find_app(id))
+                        .and_then(|app| crate::web_downloads::exec_with_target(&app.exec, &target));
+                    match (app_id, exec) {
+                        // like a launch from Home: to the front, a suspended instance thawed first
+                        (Some(id), Some(exec)) => {
+                            self.pending_action = Some(exec);
+                            self.last_press_pos = None;
+                            let t = self.launch_by_id(&id);
+                            self.pending_action = None;
+                            t
+                        }
+                        _ => {
+                            crate::web_downloads::xdg_open_in_background(target);
+                            Task::none()
+                        }
+                    }
+                }
                 Message::LaunchAppAction(id, i) => {
                     let exec = self.find_app(&id).and_then(|a| a.actions.get(i)).map(|a| a.1.clone());
                     let Some(exec) = exec else { return Task::none() };
