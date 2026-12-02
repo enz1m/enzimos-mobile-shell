@@ -1,0 +1,12 @@
+[package]
+name = "shell-bridge"
+version = "0.1.0"
+edition = "2024"
+description = "The phone shell's client for the compositor's hardware bridge (`android-bridge.sock`): its commands, events and data types."
+
+[dependencies]
+iced = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+log = { workspace = true }

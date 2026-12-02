@@ -1,0 +1,364 @@
+//! Everything the shell reacts to: input, timers, bridge events, results of its tasks (PhoneShell::update)
+
+use super::*;
+
+#[derive(Debug, Clone)]
+pub(crate) enum Message {
+    WindowOpened(window::Id, ShellWindowKind),
+    /// A shell window's size (the Home window's is the screen's: `screen`)
+    WindowResized(window::Id, Size),
+    Bridge(BridgeEvent),
+    LinuxNotif(notifications::LinuxNotifEvent),
+    Tick,
+    HoldCheck,
+    SliderSettleTick,
+    HeadsUpTick,
+    DismissNotification(String),
+    ToggleNotifGroup(String),
+    NotifExpandTick,
+    LockFrameTick,
+    /// A frame of the lock screen's keypad opening / closing
+    LockPadTick,
+    ConsentAsk(consent::ConsentRequest),
+    ConsentAnswer(u32, &'static str),
+    PermsLoaded(Vec<enzim_phone::PermissionEntry>),
+    PermSet(String, String, bool),
+    PermForget(String, String),
+    /// A control that changed nothing (a stepped slider dragged within its step)
+    Noop,
+    /// Close the App Library's long-press popup
+    CloseDrawerMenu,
+    /// One of an app's shortcuts (its desktop entry's actions) from a long-press popup
+    LaunchAppAction(String, usize),
+    /// Put an app on Home from the App Library's popup (the nearest free cell of the page shown)
+    AddAppToHome(String),
+    NotifSetting(notif_history::NotifSettingMsg),
+    /// Settings → Appearance → Liquid glass slider
+    SetGlassTuning(GlassField, f32),
+    ResetGlassTuning,
+    /// Settings → Appearance → Control Center & App Library glass slider
+    SetPanelFx(PanelField, f32),
+    ResetPanelFx,
+    /// Settings → Appearance → Liquid glass switches
+    SetGlassOption(GlassOpt, bool),
+    SetGlassClockOpacity(f32),
+    ToggleNightLight,
+    /// (which, schedule: 0 off / 1 sunset–sunrise / 2 custom)
+    SetSchedule(SchedKind, u8),
+    /// (which, start?, minutes after midnight)
+    SetScheduleTime(SchedKind, bool, u16),
+    ToggleCcTile(String),
+    SetCcNotificationsBelow(bool),
+    MoveCcTile(String, i32),
+    ResetCcTiles,
+    ToggleBatterySaver,
+    ToggleBatteryPercent,
+    ToggleReduceMotion,
+    ToggleScreenOffAnim,
+    ToggleScreenOnAnim,
+    ToggleKeyboardHaptics,
+    SetDrawerIconSize(f32),
+    SetDrawerColumns(u8),
+    StackAnimTick,
+    SplashTick,
+    NightLightWarmth(f32),
+    NightLightFlush,
+    ClearNotifGroup(Vec<String>),
+    ClearAllNotifications,
+    DismissHeadsUp,
+    NotifSwipeStart(String),
+    NotifSwipeMove(Point),
+    NotifFlingTick,
+    NotifSwipeEnd,
+    /// A finger is held on a notification (opens its options sheet after a moment)
+    NotifHoldTick,
+    /// The notification options sheet (long press)
+    NotifMenu(notif_prefs::NotifMenuMsg),
+    RecentSwipeStart(u32),
+    RecentSwipeMove(f32),
+    RecentSwipeEnd,
+    // Lockscreen & Security
+    LockScreenNow,
+    UnlockScreen,
+    ShowLockPad,
+    /// A tap on the Lock Screen (not on a notification stack): the PIN pad
+    LockTap,
+    /// No PIN: a tap only nudges "Swipe up to unlock" (the flick up from the bottom unlocks)
+    LockHint,
+    HideLockPad,
+    LockPinDigit(&'static str),
+    LockPinBackspace,
+    /// The keypad's Enter (after a reboot: Android's PIN, any length, goes to Android)
+    LockPinEnter,
+    /// Android's answer to `UnlockAndroid`: ok | wrongpin <timeout ms> | err …
+    AndroidUnlockAnswer(String),
+    TriggerBiometricAuth,
+    OpenBiometricEnroll,
+    ToggleLockscreenEnabled,
+    ToggleFingerprintUnlock,
+    ToggleHideLockscreenNotifs,
+    OpenNotificationApp(String),
+    NotifAction(u32, String),
+    DismissVolumeHud,
+    ToggleMuteMedia,
+    BeginPinSetup,
+    CancelPinSetup,
+    PinSetupDigit(&'static str),
+    PinSetupBackspace,
+    SavePinSetup,
+    RemovePin,
+    // Incoming & Active Call Screen
+    CallAnswer,
+    CallHangup,
+    CallToggleMute,
+    CallToggleSpeaker,
+    CallToggleKeypad,
+    /// Hold / resume, swap to the held call, merge the two (phone services `calls.*`)
+    CallOp(&'static str),
+    CallOpDone(Option<String>),
+    /// The "Call ended" moment is over
+    CallEndedDone,
+    CallDtmf(&'static str),
+    SimulateIncomingCall,
+    // Shade & Drawer
+    ToggleShade(ShadeTab),
+    CloseShade,
+    /// The Screenshot tile: the Control Center slides away, then the frame is taken
+    TakeScreenshot,
+    ScreenshotNow,
+    /// Redraws the lock screen's timer countdown
+    LockTimerTick,
+    /// The screenshot preview was tapped (opens Photos)
+    ScreenshotPreviewTap,
+    /// A finger on the heads-up banner: down / moved (its y), lifted (the app to open on a tap)
+    BannerDown(f32),
+    BannerDrag(f32),
+    BannerUp(String),
+    /// The banner's action button (notification id, action key)
+    HeadsUpAction(u32, String),
+    /// The PNG was saved (its file name) or could not be
+    ScreenshotSaved(Result<String, String>),
+    /// A browser download was copied into ~/Downloads (its path there), or could not be
+    WebDownloaded(web_downloads::Event),
+    OpenDrawer,
+    CloseDrawer,
+    OpenSearch,
+    DrawerSearchChanged(String),
+    // OSK
+    ToggleOsk,
+    CloseOsk,
+    OskKey(u32, bool),
+    /// Type text no key code spells (emoji, accented letters)
+    OskText(String),
+    /// Show the emoji / accent panel, or the letters again
+    OskExtra(Option<OskExtra>),
+    OskToggleShift,
+    OskToggleSymbols,
+    OskDeleteDown,
+    /// The space bar: finger down at x, moved to x, lifted
+    OskSpaceDown(f32),
+    OskSpaceDrag(f32),
+    OskSpaceUp,
+    /// A letter key: finger down (its label), lifted on it (types it), or the bubble goes
+    OskKeyDown(String),
+    OskKeyTap(u32, bool),
+    OskKeyUp,
+    /// A letter key still held after a while (its label, when it went down): alternates
+    OskKeyHold(String, Instant),
+    /// An alternate chosen from a held key's row
+    OskAltChosen(String),
+    /// The held delete's own chain (by when it went down: a later press starts a new one)
+    OskDeleteRepeat(Instant),
+    OskDeleteUp,
+    // Hardware & Settings
+    ToggleWifi,
+    ToggleBluetooth,
+    ToggleFlashlight,
+    ToggleAutoRotate,
+    ToggleAirplane,
+    ToggleMobileData,
+    ToggleDnd,
+    ToggleAutoBrightness,
+    BrightnessChanged(f32),
+    VolumeChanged(&'static str, f32),
+    SetRingerMode(&'static str),
+    SetScreenTimeout(i32),
+    ToggleTime24h,
+    /// Settings → System and the Android-backed rows
+    Sys(system_view::SysMsg),
+    TestHaptic,
+    ToggleTheme,
+    SelectWallpaper(usize),
+    // Apps, Long-Press, Live Drag-Reorder & Drawer Grab
+    PressStart(PressTarget),
+    PressRelease(PressTarget),
+    PointerMotion(Point),
+    /// Every finger-down position (launch-animation origin)
+    PointerDown(Point),
+    PointerCancelled,
+    HomeDragMove(Point),
+    HomeDragEnd,
+    HomeSlideTick,
+    JiggleTick,
+    LaunchAppById(String),
+    DrawerSubmit,
+    /// A finger lifted anywhere (may have flung a list)
+    TouchLifted,
+    SetLockClockStyle(u8),
+    /// A notification card on the Lock Screen tapped (its shell key)
+    LockNotifTap(String),
+    SetLockClockFont(&'static str),
+    SetLockClockColor(u8),
+    SetUiFont(&'static str),
+    /// Settings → Apps: the texting app ("" built-in, "chats")
+    SetMessagesApp(String),
+    ToggleLockGlance,
+    DrawerSearchClear,
+    /// Return in Settings search: open the first result
+    SettingsSearchSubmit,
+    PlaceGrabbedAt(usize),
+    PlaceGrabbedEnd,
+    CancelGrab,
+    ShowAppInfo(String),
+    CloseContextMenu,
+    // Built-in views (Settings, Phone, Messages)
+    OpenBuiltin(BuiltinView),
+    CloseBuiltin,
+    DialDigit(&'static str),
+    DialBackspace,
+    PlaceCall(String),
+    /// Phone: open / close a Recents or Contacts row's actions (its key)
+    PhoneExpand(Option<String>),
+    /// Phone → Contacts search
+    ContactQuery(String),
+    /// Settings → Sound: ringtone / notification / alarm sounds
+    Sound(sound_view::SoundMsg),
+    /// Settings → Connected Devices → App Link on / off, a new pairing code
+    ToggleAppLink,
+    ToggleDesktopMode,
+    AppLinkNewCode,
+    /// Phone → Recents: missed calls only
+    RecentsMissedOnly(bool),
+    /// Copy a phone number to the clipboard
+    CopyNumber(String),
+    /// Favourites widget: (number, open a message instead of calling)
+    ContactTap(String, bool),
+    PeopleLoaded(Vec<bridge::ContactEntry>, Vec<bridge::CallLogEntry>),
+    WifiLoaded(Vec<WifiNetworkEntry>),
+    BtDevicesLoaded(Vec<bridge::BtDeviceEntry>),
+    Android(android_view::AndroidMsg),
+    Clock(clock_app::ClockMsg),
+    Mobile(mobile_view::MobileMsg),
+    /// Settings → Fingerprints
+    Fp(fingerprints_view::FpMsg),
+    /// Settings → Security → Android screen lock
+    AndroidLock(android_lock_view::AlMsg),
+    /// Phone keypad: call from the next SIM
+    CycleCallSim,
+    /// App Library list scrolled: is it at the very top?
+    DrawerScrolled(bool),
+    /// The Control Center's page (controls + notifications): its content height, its visible
+    /// height, its scroll offset (whichever changed; the others None)
+    ShadeScrollMetrics(Option<f32>, Option<f32>, Option<f32>),
+    DrawerKbTick(Instant),
+    OskLeft(window::Id),
+    /// Settings app: show this page (deep link from the shell)
+    /// App mode: a request from the shell (see `settings_app` for the format)
+    AppRequest(String),
+    /// Settings app: Back (Alt+Left from the compositor's Back)
+    SettingsKeyBack,
+    ToggleWifiDetails,
+    WifiDetailsLoaded(Vec<bridge::DetailEntry>),
+    /// The connected network's details: a random MAC address, or the device's own
+    ToggleWifiMacRandom,
+    SmsLoaded(Vec<bridge::SmsEntry>),
+    SimsLoaded(Vec<bridge::SimEntry>),
+    /// Messages: send from the next SIM
+    CycleSmsSim,
+    SmsToChanged(String),
+    SmsBodyChanged(String),
+    SendSmsNow,
+    OpenSmsThread(String),
+    NewSms,
+    CloseSmsThread,
+    RefreshWifi,
+    Theme(enzui_core::theme_file::integration::ThemeEvent),
+    // Home pages & widgets
+    PageTick,
+    /// The desktop asks for an app (its desktop-entry id): started as a phone app, shown there
+    DesktopLaunch(String),
+    /// A banner on the desktop was clicked: open what a tap on the phone's banner opens
+    DesktopNotifClick(crate::desktop_notify::Open),
+    PageDragEnd,
+    HomeScrolled(f32),
+    OpenWidgetGallery,
+    OpenCustomize,
+    GallerySize(WidgetSize),
+    AddWidget(WidgetKind),
+    CloseHomeSheet,
+    EditWidget(u32),
+    RemoveWidget(u32),
+    ResizeWidget(u32, WidgetSize),
+    /// Resize handle pressed (uid, widget rect on its page)
+    WidgetResizeStart(u32, iced::Rectangle),
+    WidgetOpt(u32, WidgetOptMsg),
+    WeatherLoaded(String, Result<home::WeatherData, String>),
+    /// The weather location search (edit sheet): typed text; results for search `n`
+    PlaceQuery(String),
+    /// Open / close the editor's location view
+    PlaceSearchOpen(bool),
+    PlaceResults(u64, Result<Vec<home::Place>, String>),
+    SysTick,
+    EditHomeScreen,
+    EnterHomeEdit,
+    ExitHomeEdit,
+    ToggleEditMenu,
+    RemoveHomeItem(String),
+    /// A website shortcut (`enzim-web-…`): removed from Home and deleted
+    DeleteWebShortcut(String),
+    // Appearance
+    SetIconSize(f32),
+    SetIconShape(u8),
+    SetHomeColumns(u8),
+    ToggleHomeLabels,
+    SetPanelGlass(u8),
+    /// The Settings page scrolled (its offset)
+    SettingsScrolled(f32),
+    /// Settings → Appearance → Style
+    SetShellStyle(shell_style::ShellStyle),
+    SetFrameColor([u8; 3]),
+    SetFrameSide(f32),
+    SetFrameRadius(f32),
+    SetAccent(Option<u32>),
+    SetCorners(usize),
+    SetTextScale(f32),
+    SetControlSize(usize),
+    /// Apps' bottom bars: a floating glass pill (true) or the solid bar (false)
+    SetFloatingNav(bool),
+    ToggleNavButtons,
+    SetSchemeStyle(theme_palette::Style),
+    SetSchemeSeed(theme_palette::Seed),
+    MusicTick,
+    MusicLoaded(Option<music::NowPlaying>),
+    MediaControl(music::MediaCmd),
+    SetThemeMode(enzui_core::theme_file::document::ModePreference),
+    SetAppScale(String, f32),
+    SetSuspendAfter(u64),
+    SettingsSearch(String),
+    SetHibernateAfter(u64),
+    OpenAppSettings(String),
+    ToggleBackgroundAllowed(String),
+    ToggleAppNotifications(String),
+    ForceStopApp(String),
+    // App switcher (compositor-rendered cards)
+    ToggleSwitcher,
+    LifecycleTick,
+    CloseSwitcher,
+    SwitcherClearAll,
+    // WM
+    WmHome,
+    WmBack,
+    WmFocus(u32),
+    WmClose(u32),
+    CloseAllWindows,
+}

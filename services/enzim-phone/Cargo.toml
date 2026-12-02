@@ -1,0 +1,46 @@
+[package]
+name = "enzim-phone"
+version = "1.5.0"
+edition = "2024"
+description = "enzim phone services: the stable D-Bus API apps use for messages, calls, contacts and SIMs (org.enzim.Phone), and the enzim-phoned service that provides it on top of Android"
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "enzim-phoned"
+path = "src/phoned/main.rs"
+required-features = ["service"]
+
+[[bin]]
+name = "enzui-sudo"
+path = "src/sudo/main.rs"
+required-features = ["service"]
+
+[features]
+default = []
+# The service binary (tokio runtime, bridge client). Apps only need the library.
+service = ["dep:tokio", "dep:futures-lite", "dep:libc", "zbus/tokio"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+zbus = { version = "5", default-features = false }
+tokio = { version = "1", features = ["net", "io-util", "time", "sync", "macros", "rt", "process", "signal"], optional = true }
+futures-lite = { version = "2", optional = true }
+libc = { version = "0.2", optional = true }
+
+[patch.crates-io]
+zbus = { git = "https://github.com/enz1m/enzim-zbus.git", rev = "e182645b56d15e637bb6c8144f99ebfa7f900716" }
+zbus_macros = { git = "https://github.com/enz1m/enzim-zbus.git", rev = "e182645b56d15e637bb6c8144f99ebfa7f900716" }
+zbus_names = { git = "https://github.com/enz1m/enzim-zbus.git", rev = "e182645b56d15e637bb6c8144f99ebfa7f900716" }
+zvariant = { git = "https://github.com/enz1m/enzim-zbus.git", rev = "e182645b56d15e637bb6c8144f99ebfa7f900716" }
+zvariant_derive = { git = "https://github.com/enz1m/enzim-zbus.git", rev = "e182645b56d15e637bb6c8144f99ebfa7f900716" }
+zvariant_utils = { git = "https://github.com/enz1m/enzim-zbus.git", rev = "e182645b56d15e637bb6c8144f99ebfa7f900716" }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

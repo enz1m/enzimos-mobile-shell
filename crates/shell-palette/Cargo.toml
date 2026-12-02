@@ -1,0 +1,10 @@
+[package]
+name = "shell-palette"
+version = "0.1.0"
+edition = "2024"
+description = "Colour schemes from a seed colour (the desktop's generator): the palettes the shell, enzUI apps and the desktop share."
+
+[dependencies]
+iced = { workspace = true }
+enzui-theme = { workspace = true }
+enzui-core = { workspace = true }

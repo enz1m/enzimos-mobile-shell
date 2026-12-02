@@ -1,0 +1,229 @@
+//! The shell's transient windows: the volume HUD, the screenshot preview, notification banners, the Control Center / App Library panels and the on-screen keyboard
+
+use super::*;
+
+impl PhoneShell {
+    /// Volume key: show the HUD (its own window above apps) for a moment
+    pub(crate) fn show_volume_hud(&mut self) -> Task<Message> {
+        self.volume_hud_until = Some(Instant::now() + Duration::from_millis(2600));
+        if settings_app::settings_mode() || self.hud_window.is_some() {
+            return Task::none();
+        }
+        let (id, task) = open_shell_window(ShellWindowKind::Hud, Size::new(HUD_W, HUD_H), true);
+        self.windows.insert(id, ShellWindowKind::Hud);
+        self.hud_window = Some(id);
+        task
+    }
+
+    /// A screenshot's picture in the corner for a moment (Android / iOS); a tap opens Photos
+    pub(crate) fn show_screenshot_preview(&mut self) -> Task<Message> {
+        let Some((w, h, rgba)) = screenshot::take_thumbnail() else { return Task::none() };
+        self.preview_image = Some(iced::widget::image::Handle::from_rgba(w, h, rgba));
+        self.preview_until = Some(Instant::now() + Duration::from_millis(4000));
+        if settings_app::settings_mode() || self.preview_window.is_some() {
+            return Task::none();
+        }
+        let (id, task) = open_shell_window(ShellWindowKind::Preview, Size::new(PREVIEW_W, PREVIEW_H), true);
+        self.windows.insert(id, ShellWindowKind::Preview);
+        self.preview_window = Some(id);
+        task
+    }
+
+    pub(crate) fn close_screenshot_preview(&mut self) -> Task<Message> {
+        self.preview_until = None;
+        self.preview_image = None;
+        if let Some(id) = self.preview_window.take() {
+            self.windows.remove(&id);
+            return window::close(id);
+        }
+        Task::none()
+    }
+
+    /// The heads-up banner's window over apps: open while a banner shows (not over the lock screen
+    /// or an open shade, which list notifications themselves), closed once it goes
+    pub(crate) fn sync_banner_window(&mut self) -> Task<Message> {
+        let wanted = self.heads_up.is_some() && !self.locked && !self.shade_visible && !settings_app::settings_mode();
+        match (wanted, self.banner_window) {
+            (true, None) => {
+                let (id, task) = open_shell_window(ShellWindowKind::Banner, Size::new(crate::screen::w(), BANNER_H), true);
+                self.windows.insert(id, ShellWindowKind::Banner);
+                self.banner_window = Some(id);
+                task
+            }
+            (false, Some(id)) => {
+                self.banner_window = None;
+                self.windows.remove(&id);
+                window::close(id)
+            }
+            _ => Task::none(),
+        }
+    }
+
+    pub(crate) fn view_screenshot_preview(&self) -> Element<'_, Message> {
+        let Some(handle) = self.preview_image.clone() else {
+            return Space::new().into();
+        };
+        let picture = container(
+            iced::widget::image(handle)
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .content_fit(iced::ContentFit::Cover)
+                .border_radius(10.0),
+        )
+        .padding(3)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .style(|_| container::Style {
+            background: Some(Background::Color(Color::WHITE)),
+            border: Border { radius: 13.0.into(), ..Default::default() },
+            shadow: Shadow { color: Color::from_rgba(0.0, 0.0, 0.0, 0.45), offset: Vector::new(0.0, 2.0), blur_radius: 8.0 },
+            ..Default::default()
+        });
+        iced::widget::mouse_area(picture).on_press(Message::ScreenshotPreviewTap).into()
+    }
+
+    pub(crate) fn close_volume_hud(&mut self) -> Task<Message> {
+        self.volume_hud_until = None;
+        if let Some(id) = self.hud_window.take() {
+            self.windows.remove(&id);
+            return window::close(id);
+        }
+        Task::none()
+    }
+
+    /// The Control Center page is scrolled to its end, or fits without scrolling
+    pub(crate) fn shade_at_end(&self) -> bool {
+        let (content, view, offset) = self.shade_scroll;
+        // (the page's content has a 1 px probe under it: `mobile_scroll`)
+        view <= 0.0 || content + 1.0 <= view + 2.0 || offset + view >= content + 1.0 - 2.0
+    }
+
+    /// Where a drag up starts closing the shade: anywhere low on the plain Control Center; only
+    /// the bottom strip while the content scrolls (notifications), so it can scroll. With the
+    /// notifications under the controls that strip is just the handle row under the list (the
+    /// list ends `NAV_BAR_H` + 8 + 18 + 14 dp above the bottom, `view_shade`), so a swipe up on
+    /// the lowest card scrolls instead of closing the panel; once the page is at its end, a swipe
+    /// up anywhere closes it
+    pub(crate) fn sync_shade_dismiss(&self) {
+        if settings_app::settings_mode() {
+            return;
+        }
+        let y = if self.config.cc_notifications_below {
+            if self.shade_at_end() {
+                // nothing more to scroll: a swipe up anywhere closes it
+                0.0
+            } else {
+                crate::screen::h() - (NAV_BAR_H + 8.0 + 18.0 + 14.0)
+            }
+        } else if self.shade_tab == ShadeTab::Notifications {
+            crate::screen::h() - 120.0
+        } else {
+            440.0
+        };
+        bridge::send_command(&BridgeCommand::SetShadeDismissFrom { y, tabs: !self.config.cc_notifications_below });
+    }
+
+    pub(crate) fn open_or_switch_shade(&mut self, tab: ShadeTab) -> Task<Message> {
+        self.shade_tab = tab;
+        self.sync_shade_dismiss();
+        self.shade_visible = true;
+        self.drawer_visible = false;
+        bridge::send_command(&BridgeCommand::ShadeOpen);
+        Task::none()
+    }
+
+    pub(crate) fn close_shade_window(&mut self) -> Task<Message> {
+        // a notification's options sheet open in it goes with it
+        if self.notif_menu.as_ref().is_some_and(|m| m.in_shade) {
+            self.notif_menu = None;
+        }
+        if self.shade_visible {
+            self.shade_visible = false;
+            bridge::send_command(&BridgeCommand::ShadeClose);
+        }
+        Task::none()
+    }
+
+    pub(crate) fn open_drawer(&mut self) -> Task<Message> {
+        self.rescan_apps_if_changed();
+        self.drawer_visible = true;
+        self.shade_visible = false;
+        self.context_menu = None;
+        self.abort_home_drag();
+        bridge::send_command(&BridgeCommand::DrawerOpen);
+        Task::none()
+    }
+
+    pub(crate) fn close_drawer(&mut self) -> Task<Message> {
+        self.drawer_menu = None;
+        if self.drawer_visible {
+            self.drawer_visible = false;
+            self.drawer_search.clear();
+            self.drawer_kb = DrawerKb::default();
+            bridge::send_command(&BridgeCommand::DrawerClose);
+        }
+        Task::none()
+    }
+
+    pub(crate) fn open_osk_window(&mut self) -> Task<Message> {
+        // The keyboard belongs to the main shell alone (it types into whatever is focused, these
+        // apps included). An app process (Settings, Phone, Clock: this binary in settings mode)
+        // opening its own got a second keyboard that stayed over Home once the app went away
+        if settings_app::settings_mode() {
+            return Task::none();
+        }
+        if self.osk_window.is_some() {
+            return Task::none();
+        }
+        if self.drawer_visible {
+            self.drawer_kb.set(1.0);
+        }
+        // asked for again while sliding away: it slides back up
+        if let Some(id) = self.osk_leaving.take() {
+            self.osk_window = Some(id);
+            bridge::send_command(&BridgeCommand::OskSlide { up: true });
+            return Task::none();
+        }
+        let (id, open_task) =
+            open_shell_window(ShellWindowKind::Osk, Size::new(crate::screen::w(), OSK_H), false);
+        self.windows.insert(id, ShellWindowKind::Osk);
+        self.osk_window = Some(id);
+        open_task
+    }
+
+    pub(crate) fn close_osk_window(&mut self) -> Task<Message> {
+        let leaving = match self.osk_leaving.take() {
+            Some(id) => {
+                self.windows.remove(&id);
+                window::close(id)
+            }
+            None => Task::none(),
+        };
+        if let Some(id) = self.osk_window.take() {
+            self.windows.remove(&id);
+            self.drawer_kb.set(0.0);
+            return Task::batch([leaving, window::close(id)]);
+        }
+        leaving
+    }
+
+    /// The keyboard put away with nothing else changing (hide key, Back, the field let go): in
+    /// the App Library it slides down with the search bar riding on it, then closes
+    pub(crate) fn dismiss_osk_window(&mut self) -> Task<Message> {
+        let Some(id) = self.osk_window else { return Task::none() };
+        if !self.drawer_visible || self.osk_leaving.is_some() {
+            return self.close_osk_window();
+        }
+        self.osk_window = None;
+        self.osk_leaving = Some(id);
+        self.drawer_kb.set(0.0);
+        // the bar moves with the keyboard: its frames reach the screen a little later, so it
+        // starts together with it (no head start going down)
+        bridge::send_command(&BridgeCommand::OskSlide { up: false });
+        // the search field lets go too (iOS / Android): a tap on it then brings the keyboard
+        // back (the compositor shows it for a field newly focused, not one tapped again)
+        let unfocus = iced::widget::operation::focus(iced::widget::Id::new("__none__"));
+        let close = Task::perform(async { tokio::time::sleep(Duration::from_millis(300)).await }, move |_| Message::OskLeft(id));
+        Task::batch([unfocus, close])
+    }
+}

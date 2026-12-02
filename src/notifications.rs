@@ -1,0 +1,539 @@
+use std::collections::HashMap;
+use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use futures::Stream;
+use iced::Subscription;
+use tokio::sync::mpsc;
+use zbus::zvariant::OwnedValue;
+
+pub const DBUS_SOCKET_PATH: &str = "/tmp/phone-shell-dbus.sock";
+pub const DBUS_ADDRESS: &str = "unix:path=/tmp/phone-shell-dbus.sock";
+
+#[derive(Debug, Clone)]
+pub struct LinuxNotification {
+    pub id: u32,
+    pub app_name: String,
+    pub app_icon: String,
+    pub summary: String,
+    pub body: String,
+    pub timestamp_secs: u64,
+    /// (action key, label) pairs; "default" = tapping the notification
+    pub actions: Vec<(String, String)>,
+    /// The sender's `desktop-entry` hint (its .desktop id without the suffix): finds its icon
+    /// for the app badge
+    pub desktop_entry: Option<String>,
+}
+
+/// Notifications sent with low urgency (shown in the list, without a banner)
+static QUIET: std::sync::Mutex<Option<std::collections::HashSet<u32>>> = std::sync::Mutex::new(None);
+
+fn forget_quiet(id: u32) {
+    if let Ok(mut quiet) = QUIET.lock()
+        && let Some(set) = quiet.as_mut()
+    {
+        set.remove(&id);
+    }
+}
+
+/// Whether notification `id` asked to arrive quietly (urgency low)
+pub fn is_quiet(id: u32) -> bool {
+    QUIET.lock().ok().is_some_and(|q| q.as_ref().is_some_and(|s| s.contains(&id)))
+}
+
+/// Requests from the UI to the D-Bus server task
+#[derive(Debug, Clone)]
+pub enum NotifReply {
+    /// org.freedesktop.Notifications.ActionInvoked
+    Action(u32, String),
+    /// NotificationClosed with reason (2 = dismissed by the user)
+    Closed(u32, u32),
+}
+
+static REPLY_TX: std::sync::OnceLock<mpsc::UnboundedSender<NotifReply>> = std::sync::OnceLock::new();
+
+/// Tell the sending app an action was chosen / its notification was dismissed
+/// The sandboxed browser's notifications (website notifications, its downloads) come from its own
+/// bus (`enzim-browser-launch` admits root to it); their ids start here, so a reply finds its bus
+pub const BROWSER_NOTIF_BASE: u32 = 0x4000_0000;
+static BROWSER_REPLY_TX: std::sync::Mutex<Option<mpsc::UnboundedSender<NotifReply>>> = std::sync::Mutex::new(None);
+
+pub fn reply(r: NotifReply) {
+    let id = match &r {
+        NotifReply::Action(id, _) | NotifReply::Closed(id, _) => *id,
+    };
+    // a closed notification's quiet mark goes with it (the set never grows without bound)
+    if matches!(r, NotifReply::Closed(..)) {
+        forget_quiet(id);
+    }
+    if (BROWSER_NOTIF_BASE..crate::screenshot::SHELL_NOTIF_BASE).contains(&id) {
+        if let Some(tx) = BROWSER_REPLY_TX.lock().ok().and_then(|g| g.clone()) {
+            let _ = tx.send(r);
+        }
+        return;
+    }
+    if let Some(tx) = REPLY_TX.get() {
+        let _ = tx.send(r);
+    }
+}
+
+/// The browser's "Add to Home screen": it only asks; the shell shows the request and nothing
+/// lands on Home until the person accepts (every process of the browser's user can reach this bus)
+struct WebShortcuts {
+    tx: mpsc::UnboundedSender<LinuxNotifEvent>,
+}
+
+#[zbus::interface(name = "org.enzim.Shell.Web")]
+impl WebShortcuts {
+    fn add_to_home(&self, title: String, url: String, icon: String) -> bool {
+        let Some(host) = web_host(&url) else { return false };
+        // a name for a launcher entry: one line, printable, short
+        let title: String = title.chars().filter(|c| !c.is_control()).take(48).collect();
+        let title = if title.trim().is_empty() { host } else { title.trim().to_owned() };
+        let icon = (!icon.is_empty() && icon.len() < 512).then_some(icon);
+        self.tx.send(LinuxNotifEvent::WebShortcut { title, url, icon }).is_ok()
+    }
+}
+
+/// The host of a plain web address (http / https, nothing unprintable, not too long), else None
+pub(crate) fn web_host(url: &str) -> Option<String> {
+    let rest = url.strip_prefix("https://").or_else(|| url.strip_prefix("http://"))?;
+    if url.len() > 2048 || url.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return None;
+    }
+    let host = rest.split(['/', '?', '#']).next()?.rsplit('@').next()?;
+    (!host.is_empty()).then(|| host.to_owned())
+}
+
+/// Serve org.freedesktop.Notifications on the browser's bus while it runs (a restarted browser has
+/// a new bus: looked for again every 10 s)
+async fn serve_browser_bus(tx: mpsc::UnboundedSender<LinuxNotifEvent>) {
+    let path = "/org/freedesktop/Notifications";
+    loop {
+        tokio::time::sleep(std::time::Duration::from_secs(10)).await;
+        let Some(address) = crate::music::browser_bus() else { continue };
+        let server = NotificationServer { next_id: Arc::new(AtomicU32::new(BROWSER_NOTIF_BASE)), tx: tx.clone() };
+        let shortcuts = WebShortcuts { tx: tx.clone() };
+        let built = async {
+            zbus::connection::Builder::address(address.as_str())?
+                .name("org.freedesktop.Notifications")?
+                .name("org.enzim.Shell")?
+                .serve_at(path, server)?
+                .serve_at("/org/enzim/Shell", shortcuts)?
+                .build()
+                .await
+        };
+        let conn = match built.await {
+            Ok(conn) => conn,
+            Err(e) => {
+                log::warn!("browser notifications: {e}");
+                continue;
+            }
+        };
+        log::info!("org.freedesktop.Notifications served on the browser's bus");
+        let (reply_tx, mut reply_rx) = mpsc::unbounded_channel::<NotifReply>();
+        if let Ok(mut g) = BROWSER_REPLY_TX.lock() {
+            *g = Some(reply_tx);
+        }
+        let Ok(iface) = conn.object_server().interface::<_, NotificationServer>(path).await else { continue };
+        loop {
+            tokio::select! {
+                r = reply_rx.recv() => {
+                    let Some(r) = r else { break };
+                    let em = iface.signal_emitter();
+                    let _ = match &r {
+                        NotifReply::Action(id, key) => NotificationServer::action_invoked(em, *id, key).await,
+                        NotifReply::Closed(id, reason) => NotificationServer::notification_closed(em, *id, *reason).await,
+                    };
+                }
+                _ = tokio::time::sleep(std::time::Duration::from_secs(10)) => {
+                    if crate::music::browser_bus().as_deref() != Some(address.as_str()) {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub enum LinuxNotifEvent {
+    /// The browser asks to put a website on the Home screen (title, address, icon file): the shell
+    /// asks the person first
+    WebShortcut { title: String, url: String, icon: Option<String> },
+    Posted(LinuxNotification),
+    Closed(u32),
+}
+
+/// Ensure a local session D-Bus daemon is running and export DBUS_SESSION_BUS_ADDRESS
+/// so every Linux app launched by phone-shell (and `notify-send`) can send notifications.
+pub fn ensure_session_dbus() {
+    ensure_session_dbus_inner();
+    sync_activation_env();
+}
+
+/// Apps D-Bus starts for us (GNOME Weather, Calculator… as `--gapplication-service`) get the
+/// bus daemon's environment, not phone-shell's: hand it the same app environment, most
+/// importantly MESA_VK_WSI_DEBUG=sw (unsynchronised Turnip dma-bufs tear on this kernel)
+fn sync_activation_env() {
+    let mut vars: Vec<String> = [
+        "WAYLAND_DISPLAY",
+        "XDG_RUNTIME_DIR",
+        "VK_ICD_FILENAMES",
+        "MESA_VK_WSI_DEBUG",
+    ]
+    .iter()
+    .filter_map(|k| std::env::var(k).ok().map(|v| format!("{k}={v}")))
+    .collect();
+    vars.extend(
+        [
+            "QT_QPA_PLATFORM=wayland",
+            "QT_QPA_PLATFORMTHEME=xdgdesktopportal",
+            "QT_IM_MODULE=wayland",
+            "GSK_RENDERER=vulkan",
+            "MOZ_ENABLE_WAYLAND=1",
+        ]
+        .map(str::to_owned),
+    );
+    let _ = std::thread::Builder::new().name("dbus-activation-env".into()).spawn(move || {
+        let _ = std::process::Command::new("dbus-update-activation-environment")
+            .args(&vars)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status();
+    });
+}
+
+fn ensure_session_dbus_inner() {
+    // SAFETY: called once at startup before spawning worker threads / apps.
+    unsafe {
+        if std::env::var("DBUS_SESSION_BUS_ADDRESS").is_err() {
+            std::env::set_var("DBUS_SESSION_BUS_ADDRESS", DBUS_ADDRESS);
+        }
+    }
+    let addr = std::env::var("DBUS_SESSION_BUS_ADDRESS").unwrap_or_else(|_| DBUS_ADDRESS.to_owned());
+    if addr != DBUS_ADDRESS {
+        return;
+    }
+
+    // If an old stale socket file exists, test if anything is listening on it.
+    if Path::new(DBUS_SOCKET_PATH).exists() {
+        if std::os::unix::net::UnixStream::connect(DBUS_SOCKET_PATH).is_ok() {
+            return;
+        }
+        let _ = std::fs::remove_file(DBUS_SOCKET_PATH);
+    }
+
+    let _ = std::process::Command::new("dbus-daemon")
+        .args([
+            "--session",
+            &format!("--address={DBUS_ADDRESS}"),
+            "--fork",
+            "--nopidfile",
+        ])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status();
+}
+
+struct NotificationServer {
+    next_id: Arc<AtomicU32>,
+    tx: mpsc::UnboundedSender<LinuxNotifEvent>,
+}
+
+#[zbus::interface(name = "org.freedesktop.Notifications")]
+impl NotificationServer {
+    fn get_capabilities(&self) -> Vec<String> {
+        vec![
+            "body".to_owned(),
+            "actions".to_owned(),
+            "persistence".to_owned(),
+            "icon-static".to_owned(),
+        ]
+    }
+
+    fn get_server_information(&self) -> (String, String, String, String) {
+        (
+            "enzUI Mobile Shell".to_owned(),
+            "enzUI".to_owned(),
+            "1.0".to_owned(),
+            "1.2".to_owned(),
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn notify(
+        &self,
+        app_name: String,
+        replaces_id: u32,
+        app_icon: String,
+        summary: String,
+        body: String,
+        actions: Vec<String>,
+        hints: HashMap<String, OwnedValue>,
+        _expire_timeout: i32,
+    ) -> u32 {
+        let id = if replaces_id != 0 {
+            replaces_id
+        } else {
+            self.next_id.fetch_add(1, Ordering::Relaxed)
+        };
+        // urgency low (0): listed, but no banner over what the person is doing (Android shows
+        // heads-up only for important notifications; players mark their track changes low)
+        let low = hints
+            .get("urgency")
+            .and_then(|v| u8::try_from(v.try_clone().ok()?).ok())
+            .is_some_and(|u| u == 0);
+        if let Ok(mut quiet) = QUIET.lock() {
+            let set = quiet.get_or_insert_with(Default::default);
+            if low {
+                set.insert(id);
+            } else {
+                set.remove(&id);
+            }
+        }
+        let desktop_entry = hints
+            .get("desktop-entry")
+            .and_then(|v| String::try_from(v.try_clone().ok()?).ok())
+            .map(|s| s.trim().trim_end_matches(".desktop").to_owned())
+            .filter(|s| !s.is_empty());
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let notif = LinuxNotification {
+            id,
+            app_name: if app_name.trim().is_empty() {
+                "Linux App".to_owned()
+            } else {
+                app_name
+            },
+            app_icon,
+            summary,
+            body,
+            timestamp_secs: now,
+            actions: actions
+                .chunks(2)
+                .filter_map(|c| match c {
+                    [k, l] => Some((k.clone(), l.clone())),
+                    _ => None,
+                })
+                .collect(),
+            desktop_entry,
+        };
+        let _ = self.tx.send(LinuxNotifEvent::Posted(notif));
+        id
+    }
+
+    fn close_notification(&self, id: u32) {
+        forget_quiet(id);
+        let _ = self.tx.send(LinuxNotifEvent::Closed(id));
+    }
+
+    #[zbus(signal)]
+    async fn action_invoked(emitter: &zbus::object_server::SignalEmitter<'_>, id: u32, action_key: &str) -> zbus::Result<()>;
+
+    #[zbus(signal)]
+    async fn notification_closed(emitter: &zbus::object_server::SignalEmitter<'_>, id: u32, reason: u32) -> zbus::Result<()>;
+}
+
+pub fn subscription() -> Subscription<LinuxNotifEvent> {
+    Subscription::run(dbus_notification_stream)
+}
+
+fn dbus_notification_stream() -> impl Stream<Item = LinuxNotifEvent> {
+    iced::stream::channel(32, |mut output: futures::channel::mpsc::Sender<LinuxNotifEvent>| async move {
+        ensure_session_dbus();
+        let (tx, mut rx) = mpsc::unbounded_channel();
+
+        let _conn = loop {
+            match zbus::connection::Builder::session() {
+                Ok(builder) => {
+                    let server = NotificationServer {
+                        next_id: Arc::new(AtomicU32::new(1)),
+                        tx: tx.clone(),
+                    };
+                    match builder
+                        .name("org.freedesktop.Notifications")
+                        .and_then(|b| b.serve_at("/org/freedesktop/Notifications", server))
+                    {
+                        Ok(b) => match b.build().await {
+                            Ok(conn) => break conn,
+                            Err(e) => {
+                                log::warn!("D-Bus notifications build failed: {e}");
+                            }
+                        },
+                        Err(e) => {
+                            log::warn!("D-Bus notifications name/serve failed: {e}");
+                        }
+                    }
+                }
+                Err(e) => {
+                    log::warn!("D-Bus session builder failed: {e}");
+                }
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+        };
+
+        log::info!("org.freedesktop.Notifications D-Bus daemon active");
+        let (reply_tx, mut reply_rx) = mpsc::unbounded_channel::<NotifReply>();
+        let _ = REPLY_TX.set(reply_tx);
+        let iface = _conn
+            .object_server()
+            .interface::<_, NotificationServer>("/org/freedesktop/Notifications")
+            .await
+            .ok();
+        use futures::SinkExt;
+        let browser = Box::pin(serve_browser_bus(tx.clone()));
+        let main = Box::pin(async move { loop {
+            tokio::select! {
+                ev = rx.recv() => {
+                    let Some(ev) = ev else { break };
+                    if output.send(ev).await.is_err() {
+                        break;
+                    }
+                }
+                r = reply_rx.recv() => {
+                    let (Some(r), Some(iface)) = (r, iface.as_ref()) else { continue };
+                    let em = iface.signal_emitter();
+                    let res = match &r {
+                        NotifReply::Action(id, key) => NotificationServer::action_invoked(em, *id, key).await,
+                        NotifReply::Closed(id, reason) => NotificationServer::notification_closed(em, *id, *reason).await,
+                    };
+                    if let Err(e) = res {
+                        log::warn!("notification signal failed: {e}");
+                    }
+                }
+            }
+        } });
+        futures::future::select(main, browser).await;
+    })
+}
+
+/// Resolve a clean display name and enzUI icon, preferring explicit Freedesktop `app_icon` hints.
+pub fn humanize_app_with_icon(raw_app: &str, raw_icon: &str) -> (String, &'static str) {
+    let (name, fallback_icon) = humanize_app(raw_app);
+    let icon_hint = raw_icon.trim().to_lowercase();
+    let icon = if icon_hint.is_empty() {
+        fallback_icon
+    } else if icon_hint.contains("mail") || icon_hint.contains("envelope") {
+        "mail"
+    } else if icon_hint.contains("terminal") || icon_hint.contains("console") {
+        "terminal"
+    } else if icon_hint.contains("firefox") || icon_hint.contains("browser") || icon_hint.contains("web") {
+        "globe"
+    } else if icon_hint.contains("calendar") {
+        "calendar"
+    } else if icon_hint.contains("clock") || icon_hint.contains("alarm") {
+        "clock"
+    } else if icon_hint.contains("weather") || icon_hint.contains("sun") {
+        "cloud-sun"
+    } else if icon_hint.contains("music") || icon_hint.contains("audio") {
+        "music"
+    } else if icon_hint.contains("message") || icon_hint.contains("chat") {
+        "message-circle"
+    } else if icon_hint.contains("phone") || icon_hint.contains("call") {
+        "phone"
+    } else if icon_hint.contains("download") {
+        "download"
+    } else if icon_hint.contains("battery") || icon_hint.contains("power") {
+        "zap"
+    } else if icon_hint.contains("security") || icon_hint.contains("shield") {
+        "shield-check"
+    } else {
+        fallback_icon
+    };
+    (name, icon)
+}
+
+/// Map raw Android package suffixes (e.g. `gm`, `aliexpresshd`, `android`) to
+/// clean human-readable app titles and matching enzUI icons.
+pub fn humanize_app(raw: &str) -> (String, &'static str) {
+    let full = raw.trim().to_lowercase();
+    // Full package names ("com.android.dialer") → last segment ("dialer")
+    let lower = if full.contains('.') && !full.contains(' ') {
+        full.rsplit('.').next().unwrap_or(&full).to_owned()
+    } else {
+        full.clone()
+    };
+    let raw = if full.contains('.') && !full.contains(' ') { lower.as_str() } else { raw };
+    match lower.as_str() {
+        "setupwizard" | "provision" => ("Setup".to_owned(), "settings"),
+        "dynsystem" => ("System Updates".to_owned(), "download"),
+        "documentsui" => ("Files".to_owned(), "folder"),
+        "bluetooth" => ("Bluetooth".to_owned(), "bluetooth"),
+        "camera" | "camera2" | "aperture" => ("Camera".to_owned(), "camera"),
+        "gm" | "gmail" => ("Gmail".to_owned(), "mail"),
+        "mail" | "k9" | "thunderbird" | "email" => ("Mail".to_owned(), "mail"),
+        "aliexpresshd" | "aliexpress" => ("AliExpress".to_owned(), "shopping-bag"),
+        "android" | "systemui" => ("Android System".to_owned(), "smartphone"),
+        "settings" => ("Settings".to_owned(), "sliders-horizontal"),
+        "messaging" | "mms" | "messages" => ("Messages".to_owned(), "message-circle"),
+        "dialer" | "telecom" | "phone" => ("Phone".to_owned(), "phone"),
+        "whatsapp" => ("WhatsApp".to_owned(), "message-circle"),
+        "telegram" | "messenger" => ("Telegram".to_owned(), "send"),
+        "chrome" | "firefox" | "browser" => ("Browser".to_owned(), "globe"),
+        "terminal" | "enzui-terminal" => ("Terminal".to_owned(), "terminal"),
+        "calendar" => ("Calendar".to_owned(), "calendar"),
+        "clock" | "deskclock" | "clocks" => ("Clock".to_owned(), "clock"),
+        "weather" => ("Weather".to_owned(), "cloud-sun"),
+        "vending" | "play" => ("Play Store".to_owned(), "package"),
+        "youtube" => ("YouTube".to_owned(), "play"),
+        "music" | "spotify" => ("Music".to_owned(), "music"),
+        _ => {
+            // Title-case unknown slugs cleanly
+            let mut chars = raw.trim().chars();
+            let nice = match chars.next() {
+                Some(first) => format!("{}{}", first.to_uppercase(), chars.as_str()),
+                None => "Notification".to_owned(),
+            };
+            (nice, "bell")
+        }
+    }
+}
+
+pub fn format_relative_time(ts_secs: u64) -> String {
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(ts_secs);
+    let diff = now.saturating_sub(ts_secs);
+    if diff < 60 {
+        "now".to_owned()
+    } else if diff < 3600 {
+        format!("{}m", diff / 60)
+    } else if diff < 86400 {
+        format!("{}h", diff / 3600)
+    } else {
+        format!("{}d", diff / 86400)
+    }
+}
+
+#[cfg(test)]
+mod web_host_tests {
+    #[test]
+    fn only_plain_web_addresses() {
+        use super::web_host;
+        assert_eq!(web_host("https://en.wikipedia.org/wiki/Prague").as_deref(), Some("en.wikipedia.org"));
+        assert_eq!(web_host("http://a.example?x=1").as_deref(), Some("a.example"));
+        assert_eq!(web_host("file:///etc/passwd"), None);
+        assert_eq!(web_host("https://a.example/x y"), None);
+        assert_eq!(web_host("https://a.example/\nExec=evil"), None);
+        assert_eq!(web_host("https:///path"), None);
+    }
+}
+
+/// Demo mode (screen recordings): the compositor serves made-up calls, texts and notifications
+/// while `/androidcache/demo-mode` exists; the shell then keeps its own (Linux) ones off screen
+pub fn demo_mode() -> bool {
+    std::path::Path::new("/androidcache/demo-mode").exists()
+}
+
+/// In demo mode, the Linux notifications that may show: our messaging app's, which runs on the
+/// demo's made-up texts only (a scratch data dir)
+pub fn demo_app_allowed(app_name: &str) -> bool {
+    let n = app_name.to_lowercase();
+    n.contains("messag") || n.contains("chats")
+}

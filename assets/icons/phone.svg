@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <title>Phone</title>
+  <defs>
+    <filter id="enz-phone-drop" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="2"/>
+      <feOffset dy="2" result="blur"/>
+      <feComponentTransfer in="blur" result="shadow">
+        <feFuncA type="linear" slope="0.28"/>
+      </feComponentTransfer>
+      <feMerge>
+        <feMergeNode in="shadow"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- telephone handset on its own (no plate), the Android / iOS call glyph as an object; box 16..112, symmetric
+       about the anti-diagonal. Ear piece 36 x 40 at the top left (radius 8), mouth piece its mirror at the bottom
+       right; short slanted pad ends with rounded notches lead into a 20 thick grip whose back is one smooth
+       curve. One flat call green, no second step -->
+  <g filter="url(#enz-phone-drop)">
+    <path d="M24 16 H44 Q52 16 52 24 V40 Q52 46 48 50 L46 53 Q44 56 46 59 Q55 73 69 82 Q72 84 75 82 L78 80 Q82 76 88 76 H104 Q112 76 112 84 V104 Q112 112 104 112 C56 112 16 72 16 24 Q16 16 24 16 Z" fill="#22C55E"/>
+  </g>
+</svg>

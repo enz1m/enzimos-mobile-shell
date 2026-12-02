@@ -1,0 +1,8 @@
+[package]
+name = "shell-time"
+version = "0.1.0"
+edition = "2024"
+description = "Calendar and clock arithmetic for the shell: civil dates, weekdays, month names, time formatting."
+
+[dependencies]
+

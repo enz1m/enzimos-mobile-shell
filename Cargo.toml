@@ -1,0 +1,67 @@
+[package]
+name = "phone-shell"
+version = "0.1.0"
+edition = "2024"
+
+[workspace]
+members = ["crates/*"]
+# built on its own (tools/dev/build_services.sh in the installer); the shell uses its client API
+exclude = ["services/enzim-phone"]
+
+# versions shared by the shell and its crates
+[workspace.dependencies]
+iced = { git = "https://github.com/enz1m/enzim-iced.git", rev = "b356564b8fb10ae92cac495ef75421a438444c8e", version = "0.15.0-dev", default-features = false, features = [
+    "wgpu",
+    "tiny-skia",
+    "crisp",
+    "web-colors",
+    "tokio",
+    "canvas",
+    "svg",
+    "image",
+    "wayland",
+    "wayland-dlopen",
+    "a11y",
+] }
+enzui-core = { git = "https://github.com/enz1m/enzui.git", rev = "627ed2e55c02d64d275adc7358b0e6d5026fe667" }
+enzui-theme = { git = "https://github.com/enz1m/enzui.git", rev = "627ed2e55c02d64d275adc7358b0e6d5026fe667" }
+enzui-icons = { git = "https://github.com/enz1m/enzui.git", rev = "627ed2e55c02d64d275adc7358b0e6d5026fe667" }
+enzui-widgets = { git = "https://github.com/enz1m/enzui.git", rev = "627ed2e55c02d64d275adc7358b0e6d5026fe667", default-features = false, features = ["wayland"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["net", "io-util", "time", "sync", "macros"] }
+log = "0.4"
+ttf-parser = "=0.25.1"
+
+[patch.crates-io]
+winit = { git = "https://github.com/enz1m/enzim-winit.git", rev = "405e1caca89357f6da20eafe7ed8abc686567092" }
+zbus = { git = "https://github.com/enz1m/enzim-zbus.git", rev = "e182645b56d15e637bb6c8144f99ebfa7f900716" }
+zbus_macros = { git = "https://github.com/enz1m/enzim-zbus.git", rev = "e182645b56d15e637bb6c8144f99ebfa7f900716" }
+zbus_names = { git = "https://github.com/enz1m/enzim-zbus.git", rev = "e182645b56d15e637bb6c8144f99ebfa7f900716" }
+zvariant = { git = "https://github.com/enz1m/enzim-zbus.git", rev = "e182645b56d15e637bb6c8144f99ebfa7f900716" }
+zvariant_derive = { git = "https://github.com/enz1m/enzim-zbus.git", rev = "e182645b56d15e637bb6c8144f99ebfa7f900716" }
+zvariant_utils = { git = "https://github.com/enz1m/enzim-zbus.git", rev = "e182645b56d15e637bb6c8144f99ebfa7f900716" }
+
+[dependencies]
+# the shell's own crates (crates/): imported under their old module names in main.rs
+shell-bridge = { path = "crates/shell-bridge" }
+shell-fonts = { path = "crates/shell-fonts" }
+shell-palette = { path = "crates/shell-palette" }
+shell-time = { path = "crates/shell-time" }
+# screenshots are saved as PNG (the same image crate iced uses)
+image = { version = "0.25", default-features = false, features = ["png"] }
+# Phone services API (org.enzim.Phone): the apps' way to messages, calls, contacts, SIMs
+enzim-phone = { path = "services/enzim-phone" }
+ttf-parser = { workspace = true }
+enzui-core = { workspace = true }
+enzui-theme = { workspace = true }
+enzui-icons = { workspace = true }
+enzui-widgets = { workspace = true }
+iced = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+libc = "0.2"
+tokio = { workspace = true }
+zbus = { version = "5", default-features = false, features = ["tokio"] }
+futures = "0.3"
+log = { workspace = true }

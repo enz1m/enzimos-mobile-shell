@@ -1,0 +1,689 @@
+//! Control Center (the shade): tiles, media card, round buttons
+
+use super::*;
+use iced::widget::column;
+
+impl PhoneShell {
+    pub(crate) fn view_shade(&self) -> Element<'_, Message> {
+        let p = self.palette();
+
+        let glass = self.cc_glass();
+        let seg_btn = |label: String, selected: bool, tab: ShadeTab| -> Element<'_, Message> {
+            // glass: the selected tab is a bright glass lozenge (iOS 26 segmented control)
+            let sel_bg = if glass { Color::from_rgba(1.0, 1.0, 1.0, if self.is_dark() { 0.26 } else { 0.70 }) } else { p.accent_soft };
+            let sel_ink = p.text;
+            let idle_ink = p.text_muted;
+            button(
+                container(
+                    text(label)
+                        .size(12.0)
+                        .color(if selected { sel_ink } else { idle_ink }),
+                )
+                .width(Length::Fill)
+                .center_x(Length::Fill),
+            )
+            .on_press(Message::ToggleShade(tab))
+            .padding([7, 8])
+            .width(Length::Fill)
+            .style(move |_, _| button::Style {
+                background: if selected {
+                    Some(Background::Color(sel_bg))
+                } else {
+                    None
+                },
+                border: Border {
+                    radius: 14.0.into(),
+                    ..Default::default()
+                },
+                ..Default::default()
+            })
+            .into()
+        };
+
+        let notif_total = self.total_notification_count();
+        let notifs_lbl = if notif_total == 0 {
+            "Notifs".to_owned()
+        } else {
+            format!("Notifs ({notif_total})")
+        };
+
+        let seg_bar = container(
+            row![
+                seg_btn(
+                    "Control".to_owned(),
+                    self.shade_tab == ShadeTab::Controls,
+                    ShadeTab::Controls,
+                ),
+                seg_btn(
+                    notifs_lbl,
+                    self.shade_tab == ShadeTab::Notifications,
+                    ShadeTab::Notifications,
+                ),
+            ]
+            .spacing(4)
+            .width(Length::Fill),
+        )
+        .padding(4)
+        .width(Length::Fixed(276.0));
+        let seg_face = glass.then(|| self.cc_glass_face(None, false, 18.0));
+        let seg_bar = seg_bar.style(move |_| match seg_face.clone() {
+            Some((bg, border)) => container::Style { background: Some(bg), border, ..Default::default() },
+            None => container::Style {
+                background: Some(Background::Color(p.surface)),
+                border: Border { color: p.border, width: 1.0, radius: 18.0.into() },
+                ..Default::default()
+            },
+        });
+
+        let combined = self.config.cc_notifications_below;
+        let body: Element<'_, Message> = if combined {
+            // One page: the controls, then the notifications, scrolling together
+            let (header, list) = self.view_notifications_parts();
+            // (measured: at the page's end, or when it all fits, a swipe up anywhere closes the
+            // panel; before that it scrolls)
+            let page = iced::widget::sensor(
+                column![self.view_control_center(), Space::new().height(Length::Fixed(4.0)), header, list]
+                    .spacing(12)
+                    .width(Length::Fill),
+            )
+            .on_show(|s| Message::ShadeScrollMetrics(Some(s.height), None, None))
+            .on_resize(|s| Message::ShadeScrollMetrics(Some(s.height), None, None));
+            iced::widget::sensor(
+                mobile_scroll(page)
+                    .on_scroll(|vp| Message::ShadeScrollMetrics(None, None, Some(vp.viewport.absolute_offset().y)))
+                    .height(Length::Fill),
+            )
+            .on_show(|s| Message::ShadeScrollMetrics(None, Some(s.height), None))
+            .on_resize(|s| Message::ShadeScrollMetrics(None, Some(s.height), None))
+            .into()
+        } else {
+            match self.shade_tab {
+                ShadeTab::Controls => self.view_control_center(),
+                ShadeTab::Notifications => self.view_notifications(),
+            }
+        };
+
+        // Visual drag-up handle (do NOT close on downward flick or stray tap on the scrim;
+        // swipe up anywhere in the lower area or press Back/Home to dismiss).
+        let dismiss_scrim = container(
+            container(Space::new())
+                .width(Length::Fixed(40.0))
+                .height(Length::Fixed(4.0))
+                .style(move |_| container::Style {
+                    background: Some(Background::Color(p.border_strong)),
+                    border: Border {
+                        radius: 3.0.into(),
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                }),
+        )
+        .padding(Padding {
+            top: 14.0,
+            right: 0.0,
+            bottom: 0.0,
+            left: 0.0,
+        })
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .center_x(Length::Fill);
+
+        let shade_col = if combined {
+            column![body, dismiss_scrim.height(Length::Fixed(18.0))]
+        } else {
+            column![
+                container(seg_bar).width(Length::Fill).center_x(Length::Fill),
+                body,
+                dismiss_scrim,
+            ]
+        };
+        let shade_content = container(shade_col.spacing(14).width(Length::Fill).height(Length::Fill))
+        .padding(Padding {
+            top: self.status_bar_h() + 10.0,
+            right: 16.0,
+            bottom: NAV_BAR_H + 8.0,
+            left: 16.0,
+        })
+        .width(Length::Fill)
+        .height(Length::Fill);
+
+        // Genuinely translucent frosted glass tint + crisp specular glass rim so the
+        // compositor's live GPU backdrop blur of the Homescreen / running app shines through!
+        let glass_tint = self.panel_background();
+
+        shade_content
+            .style(move |_| container::Style {
+                background: Some(Background::Color(glass_tint)),
+                ..Default::default()
+            })
+            .into()
+    }
+
+    pub(crate) fn view_control_center(&self) -> Element<'_, Message> {
+        let p = self.palette();
+
+        let wifi_sub = if self.hw.wifi_connected {
+            self.hw
+                .wifi_ssid
+                .clone()
+                .unwrap_or_else(|| "Connected".to_owned())
+        } else if self.hw.wifi_enabled {
+            "Searching".to_owned()
+        } else {
+            "Off".to_owned()
+        };
+
+        let bt_sub = if self.hw.bluetooth_connected {
+            self.hw
+                .bluetooth_device
+                .clone()
+                .unwrap_or_else(|| "Connected".to_owned())
+        } else if self.hw.bluetooth_enabled {
+            "On".to_owned()
+        } else {
+            "Off".to_owned()
+        };
+
+        let hero_row = row![
+            self.view_hero_qs_tile(
+                if self.hw.wifi_enabled { "wifi" } else { "wifi-off" },
+                "Wi-Fi",
+                wifi_sub,
+                self.hw.wifi_enabled,
+                p.accent,
+                Message::ToggleWifi,
+                SettingsPage::Network,
+            ),
+            self.view_hero_qs_tile(
+                "bluetooth",
+                "Bluetooth",
+                bt_sub,
+                self.hw.bluetooth_enabled,
+                Color::from_rgb8(0x5E, 0x5C, 0xE6),
+                Message::ToggleBluetooth,
+                SettingsPage::Bluetooth,
+            ),
+        ]
+        .spacing(10)
+        .width(Length::Fill);
+
+        // Quick tiles from the user's Control Center layout, 4 per row
+        let mut quick_rows = column![].spacing(10).width(Length::Fill);
+        let tiles: Vec<Element<'_, Message>> = self
+            .config
+            .cc_tiles
+            .iter()
+            .filter_map(|id| self.cc_tile(id))
+            .collect();
+        let mut it = tiles.into_iter().peekable();
+        while it.peek().is_some() {
+            let mut r = row![].spacing(10).width(Length::Fill);
+            for _ in 0..4 {
+                match it.next() {
+                    Some(t) => r = r.push(t),
+                    None => r = r.push(Space::new().width(Length::Fill)),
+                }
+            }
+            quick_rows = quick_rows.push(r);
+        }
+        let quick_row = quick_rows;
+
+        let cur_b = self.effective_brightness();
+        let media_vol = self.effective_volume("media");
+        let card_border = Color { a: 0.08, ..p.border };
+        let track = self.cc_fill();
+        // Thick pill sliders (Pixel QS brightness bar), a round button beside each
+        let brightness_card = column![
+            row![
+                self.pill_bar(
+                    "sun",
+                    ((cur_b - 0.05) / 0.95).clamp(0.0, 1.0),
+                    |v| Message::BrightnessChanged(0.05 + v * 0.95),
+                    false,
+                    56.0,
+                    0.0,
+                    track,
+                ),
+                self.cc_round_btn("sun-moon", self.hw.auto_brightness, Message::ToggleAutoBrightness, 56.0),
+            ]
+            .spacing(10)
+            .align_y(Alignment::Center),
+            row![
+                self.pill_bar(
+                    "music",
+                    media_vol as f32 / 100.0,
+                    |v| Message::VolumeChanged("media", v * 100.0),
+                    false,
+                    56.0,
+                    0.0,
+                    track,
+                ),
+                self.cc_round_btn(
+                    if media_vol == 0 { "volume-x" } else { "volume-2" },
+                    media_vol == 0,
+                    Message::ToggleMuteMedia,
+                    56.0,
+                ),
+            ]
+            .spacing(10)
+            .align_y(Alignment::Center),
+        ]
+        .spacing(10)
+        .width(Length::Fill);
+
+        let bat_label = if self.hw.battery_charging {
+            format!("{}% Charging", self.hw.battery_level)
+        } else {
+            format!("{}% Battery", self.hw.battery_level)
+        };
+        let footer_pill = row![
+            container(
+                enz_badge(&bat_label)
+                    .tone(if self.bridge_connected { BadgeTone::Success } else { BadgeTone::Warning })
+                    .size(BadgeSize::Md)
+                    .into_element(),
+            )
+            .padding([0, 6]),
+            Space::new().width(Length::Fill),
+            self.cc_round_btn(
+                "pencil",
+                false,
+                Message::OpenBuiltin(BuiltinView::Settings(SettingsPage::ControlCenter)),
+                48.0,
+            ),
+            self.cc_round_btn(
+                "settings",
+                false,
+                Message::OpenBuiltin(BuiltinView::Settings(SettingsPage::Hub)),
+                48.0,
+            ),
+        ]
+        .spacing(10)
+        .align_y(Alignment::Center);
+
+        let mut col = column![].spacing(12).width(Length::Fill);
+        if let Some(privacy) = self.view_privacy_cc() {
+            col = col.push(privacy);
+        }
+        col = col.push(hero_row).push(quick_row);
+        if let Some(media) = self.view_cc_media(card_border) {
+            col = col.push(media);
+        }
+        col = col.push(brightness_card);
+        if let Some(card) = self.view_app_scale_card() {
+            col = col.push(card);
+        }
+        col.push(footer_pill).into()
+    }
+
+    /// Large Control Center tile (Wi-Fi, Bluetooth): a full pill with the icon in a circle,
+    /// title and state (Pixel's wide QS tiles, HyperOS / iOS connectivity modules)
+    pub(crate) fn view_hero_qs_tile<'a>(
+        &self,
+        icon_name: &'static str,
+        title: &'static str,
+        subtitle: String,
+        active: bool,
+        accent: Color,
+        msg: Message,
+        long_press_page: SettingsPage,
+    ) -> Element<'a, Message> {
+        let p = self.palette();
+        let active_fill = p.accent_soft;
+        let inactive_fill = self.cc_fill();
+        let pressed_fill = p.surface_hover;
+        let title_col = p.text;
+        // on clear glass the accent text loses contrast: soft white / ink instead
+        let sub_col = if self.cc_glass() {
+            if self.is_dark() { Color::from_rgba(1.0, 1.0, 1.0, 0.78) } else { p.text_muted }
+        } else if active {
+            p.accent
+        } else {
+            p.text_muted
+        };
+        let icon_circle_bg = if active { accent } else { p.surface_hover };
+        let icon_tint = if active { Color::WHITE } else { p.text };
+
+        let tile_content = row![
+            container(enz_icon(icon_name).size(20.0).tint(icon_tint).into_element())
+                .width(Length::Fixed(46.0))
+                .height(Length::Fixed(46.0))
+                .center_x(Length::Fixed(46.0))
+                .center_y(Length::Fixed(46.0))
+                .style(move |_| container::Style {
+                    background: Some(Background::Color(icon_circle_bg)),
+                    border: Border { radius: 23.0.into(), ..Default::default() },
+                    ..Default::default()
+                }),
+            column![
+                text(title).size(14.5).color(title_col),
+                text(subtitle).size(12.0).color(sub_col).wrapping(iced::widget::text::Wrapping::None),
+            ]
+            .spacing(1),
+        ]
+        .spacing(10)
+        .align_y(Alignment::Center)
+        .width(Length::Fill);
+
+        let glass = self.cc_glass().then(|| {
+            (self.cc_glass_face(None, false, 31.0), self.cc_glass_face(None, true, 31.0))
+        });
+        let btn = button(container(tile_content).height(Length::Fixed(46.0)).center_y(Length::Fixed(46.0)))
+            .on_press(msg)
+            .padding(Padding { top: 8.0, right: 14.0, bottom: 8.0, left: 8.0 })
+            .width(Length::Fill)
+            .style(move |_, status| {
+                if let Some(((bg, border), (pbg, pborder))) = glass.clone() {
+                    let pressed = matches!(status, button::Status::Pressed);
+                    return button::Style {
+                        background: Some(if pressed { pbg } else { bg }),
+                        border: if pressed { pborder } else { border },
+                        ..Default::default()
+                    };
+                }
+                let bg = match status {
+                    button::Status::Pressed => pressed_fill,
+                    _ if active => active_fill,
+                    _ => inactive_fill,
+                };
+                button::Style {
+                    background: Some(Background::Color(bg)),
+                    border: Border { radius: 31.0.into(), ..Default::default() },
+                    ..Default::default()
+                }
+            });
+
+        mouse_area(btn)
+            .on_press(Message::PressStart(PressTarget::QsTile(long_press_page)))
+            .on_release(Message::PressRelease(PressTarget::QsTile(long_press_page)))
+            .into()
+    }
+
+    /// Small Control Center toggle: a pill with the icon, filled with the accent when on
+    /// (Pixel QS / iOS CC buttons), its name underneath (HyperOS)
+    pub(crate) fn view_compact_qs_tile<'a>(
+        &self,
+        icon_name: &'static str,
+        label: &'static str,
+        active: bool,
+        _accent: Color,
+        msg: Message,
+    ) -> Element<'a, Message> {
+        let p = self.palette();
+        let on_fill = p.accent;
+        let off_fill = self.cc_fill();
+        let pressed_fill = if active { p.accent_pressed } else { p.surface_hover };
+        let hairline = Color { a: if active { 0.0 } else { 0.08 }, ..p.border };
+        let glass = self.cc_glass().then(|| {
+            let on = active.then_some(p.accent);
+            (self.cc_glass_face(on, false, 29.0), self.cc_glass_face(on, true, 29.0))
+        });
+        let pill = button(
+            container(enz_icon(icon_name).size(22.0).tint(if active { Color::WHITE } else { p.text }).into_element())
+                .width(Length::Fill)
+                .height(Length::Fixed(58.0))
+                .center_x(Length::Fill)
+                .center_y(Length::Fixed(58.0)),
+        )
+        .on_press(msg)
+        .padding(0)
+        .width(Length::Fill)
+        .style(move |_, status| if let Some(((bg, border), (pbg, pborder))) = glass.clone() {
+            let pressed = matches!(status, button::Status::Pressed);
+            button::Style {
+                background: Some(if pressed { pbg } else { bg }),
+                border: if pressed { pborder } else { border },
+                ..Default::default()
+            }
+        } else { button::Style {
+            background: Some(Background::Color(match status {
+                button::Status::Pressed => pressed_fill,
+                _ if active => on_fill,
+                _ => off_fill,
+            })),
+            border: Border { color: hairline, width: 1.0, radius: 29.0.into() },
+            ..Default::default()
+        } });
+        column![
+            pill,
+            text(label)
+                .size(11.0)
+                .color(if active { p.text } else { p.text_muted })
+                .wrapping(iced::widget::text::Wrapping::None),
+        ]
+        .spacing(5)
+        .align_x(Alignment::Center)
+        .width(Length::Fill)
+        .into()
+    }
+
+    /// Control Center "Now Playing" module (iOS CC / Pixel QS media card) for any MPRIS player
+    pub(crate) fn view_cc_media(&self, card_border: Color) -> Option<Element<'_, Message>> {
+        let np = self.now_playing.as_ref().filter(|n| !n.title.is_empty())?;
+        let p = self.palette();
+        let accent = p.accent;
+        let on_accent = Color::WHITE;
+        let text_c = p.text;
+        let pressed_c = p.overlay_pressed();
+        let ctl = move |icon: &'static str, filled: bool, cmd: music::MediaCmd| -> Element<'_, Message> {
+            let d = if filled { 44.0 } else { 38.0 };
+            button(
+                container(enz_icon(icon).size(d * 0.45).tint(if filled { on_accent } else { text_c }).into_element())
+                    .width(Length::Fixed(d))
+                    .height(Length::Fixed(d))
+                    .center_x(Length::Fixed(d))
+                    .center_y(Length::Fixed(d)),
+            )
+            .on_press(Message::MediaControl(cmd))
+            .padding(0)
+            .style(move |_, st| button::Style {
+                background: Some(Background::Color(if filled {
+                    accent
+                } else if matches!(st, button::Status::Pressed) {
+                    pressed_c
+                } else {
+                    Color::TRANSPARENT
+                })),
+                border: Border { radius: (d / 2.0).into(), ..Default::default() },
+                ..Default::default()
+            })
+            .into()
+        };
+        let a = p.accent;
+        let b = p.accent_pressed;
+        let art = container(enz_icon("music").size(20.0).tint(Color::WHITE).into_element())
+            .width(Length::Fixed(44.0))
+            .height(Length::Fixed(44.0))
+            .center_x(Length::Fixed(44.0))
+            .center_y(Length::Fixed(44.0))
+            .style(move |_| container::Style {
+                background: Some(Background::Gradient(Gradient::Linear(
+                    Linear::new(Radians(2.4)).add_stop(0.0, a).add_stop(1.0, b),
+                ))),
+                border: Border { radius: 10.0.into(), ..Default::default() },
+                ..Default::default()
+            });
+        let subtitle = if np.artist.is_empty() {
+            notifications::humanize_app(&np.player).0
+        } else {
+            np.artist.clone()
+        };
+        let fill = self.cc_fill();
+        Some(
+            container(
+                row![
+                    art,
+                    column![
+                        text(np.title.clone()).size(14.5).color(p.text),
+                        text(subtitle).size(12.5).color(p.text_muted),
+                    ]
+                    .spacing(1)
+                    .width(Length::Fill),
+                    ctl("skip-back", false, music::MediaCmd::Previous),
+                    ctl(if np.playing { "pause" } else { "play" }, true, music::MediaCmd::PlayPause),
+                    ctl("skip-forward", false, music::MediaCmd::Next),
+                ]
+                .spacing(8)
+                .align_y(Alignment::Center),
+            )
+            .padding([10, 14])
+            .width(Length::Fill)
+            .style(move |_| container::Style {
+                background: Some(Background::Color(fill)),
+                border: Border { color: card_border, width: 1.0, radius: 28.0.into() },
+                ..Default::default()
+            })
+            .into(),
+        )
+    }
+
+    /// Round Control Center button (auto brightness, mute, edit, settings)
+    pub(crate) fn cc_round_btn<'a>(&self, icon: &'static str, active: bool, msg: Message, d: f32) -> Element<'a, Message> {
+        let p = self.palette();
+        let fill = if active { p.accent } else { self.cc_fill() };
+        let pressed = if active { p.accent_pressed } else { p.surface_hover };
+        let hairline = Color { a: if active { 0.0 } else { 0.08 }, ..p.border };
+        let ink = if active { Color::WHITE } else { p.text };
+        let glass = self.cc_glass().then(|| {
+            let on = active.then_some(p.accent);
+            (self.cc_glass_face(on, false, d / 2.0), self.cc_glass_face(on, true, d / 2.0))
+        });
+        button(
+            container(enz_icon(icon).size(d * 0.40).tint(ink).into_element())
+                .width(Length::Fixed(d))
+                .height(Length::Fixed(d))
+                .center_x(Length::Fixed(d))
+                .center_y(Length::Fixed(d)),
+        )
+        .on_press(msg)
+        .padding(0)
+        .style(move |_, st| if let Some(((bg, border), (pbg, pborder))) = glass.clone() {
+            let pressed = matches!(st, button::Status::Pressed);
+            button::Style {
+                background: Some(if pressed { pbg } else { bg }),
+                border: if pressed { pborder } else { border },
+                ..Default::default()
+            }
+        } else { button::Style {
+            background: Some(Background::Color(if matches!(st, button::Status::Pressed) { pressed } else { fill })),
+            border: Border { color: hairline, width: 1.0, radius: (d / 2.0).into() },
+            ..Default::default()
+        } })
+        .into()
+    }
+
+    /// Thick pill slider (value 0..1) with `icon` inside at its start: Pixel QS brightness,
+    /// Android volume panel, iOS Control Center. `thick` is the cross size, `len` the length
+    /// (`len` <= 0: fill the width, horizontal only).
+    pub(crate) fn pill_bar<'a>(
+        &self,
+        icon: &'static str,
+        value: f32,
+        on_change: impl Fn(f32) -> Message + 'a,
+        vertical: bool,
+        thick: f32,
+        len: f32,
+        track: Color,
+    ) -> Element<'a, Message> {
+        let p = self.palette();
+        let (w, h) = if vertical {
+            (Length::Fixed(thick), Length::Fixed(len))
+        } else {
+            (if len > 0.0 { Length::Fixed(len) } else { Length::Fill }, Length::Fixed(thick))
+        };
+        // Glass style: a clear track with a white fill and a dark glyph (iOS 26 Control Center)
+        let glass = self.cc_glass();
+        let (track, fill, glyph_ink) = if glass {
+            (
+                Color::from_rgba(1.0, 1.0, 1.0, if self.is_dark() { 0.14 } else { 0.40 }),
+                Color::from_rgba(1.0, 1.0, 1.0, 0.94),
+                Color::from_rgb(0.12, 0.12, 0.14),
+            )
+        } else {
+            (track, p.accent, Color::WHITE)
+        };
+        let mut slider = pill_slider::pill_slider(value, on_change).width(w).height(h).colors(track, fill);
+        if vertical {
+            slider = slider.vertical();
+        }
+        let glyph = container(enz_icon(icon).size(thick * 0.38).tint(glyph_ink).into_element())
+            .width(Length::Fixed(thick))
+            .height(Length::Fixed(thick))
+            .center_x(Length::Fixed(thick))
+            .center_y(Length::Fixed(thick));
+        let icon_layer = if vertical {
+            container(glyph).width(w).height(h).align_y(iced::alignment::Vertical::Bottom)
+        } else {
+            container(glyph).width(w).height(h).align_x(iced::alignment::Horizontal::Left)
+        };
+        stack![slider, icon_layer].width(w).height(h).into()
+    }
+
+    /// Control Center toggles and its layout
+    pub(crate) fn update_quick_settings(&mut self, message: Message) -> Task<Message> {
+        match message {
+                Message::ToggleWifi => {
+                    let next = !self.hw.wifi_enabled;
+                    self.hw.wifi_enabled = next;
+                    bridge::send_command(&BridgeCommand::SetWifi { enabled: next });
+                    Task::none()
+                }
+                Message::ToggleBluetooth => {
+                    let next = !self.hw.bluetooth_enabled;
+                    self.hw.bluetooth_enabled = next;
+                    bridge::send_command(&BridgeCommand::SetBluetooth { enabled: next });
+                    Task::none()
+                }
+                Message::ToggleFlashlight => {
+                    let next = !self.hw.flashlight_on;
+                    self.hw.flashlight_on = next;
+                    bridge::send_command(&BridgeCommand::SetFlashlight { enabled: next });
+                    Task::none()
+                }
+                Message::ToggleAutoRotate => {
+                    let next = !self.hw.auto_rotate;
+                    self.hw.auto_rotate = next;
+                    bridge::send_command(&BridgeCommand::SetAutoRotate { enabled: next });
+                    Task::none()
+                }
+                Message::ToggleAirplane => {
+                    let next = !self.hw.airplane_mode;
+                    self.hw.airplane_mode = next;
+                    bridge::send_command(&BridgeCommand::SetAirplaneMode { enabled: next });
+                    Task::none()
+                }
+                Message::ToggleMobileData => {
+                    let next = !self.hw.mobile_data_enabled;
+                    self.hw.mobile_data_enabled = next;
+                    bridge::send_command(&BridgeCommand::SetMobileData { enabled: next });
+                    Task::none()
+                }
+                Message::SetCcNotificationsBelow(on) => {
+                    self.config.cc_notifications_below = on;
+                    desktop_apps::save_config(&self.config);
+                    self.sync_shade_dismiss();
+                    Task::none()
+                }
+                Message::ToggleCcTile(id) => {
+                    if let Some(pos) = self.config.cc_tiles.iter().position(|t| *t == id) {
+                        self.config.cc_tiles.remove(pos);
+                    } else {
+                        self.config.cc_tiles.push(id);
+                    }
+                    desktop_apps::save_config(&self.config);
+                    Task::none()
+                }
+                Message::SetDrawerIconSize(v) => {
+                    self.config.drawer_icon_size = v.round().clamp(40.0, 72.0);
+                    desktop_apps::save_config(&self.config);
+                    Task::none()
+                }
+                Message::SetDrawerColumns(n) => {
+                    self.config.drawer_columns = n.clamp(3, 5);
+                    desktop_apps::save_config(&self.config);
+                    Task::none()
+                }
+            _ => Task::none(),
+        }
+    }
+}

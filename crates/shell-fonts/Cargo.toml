@@ -1,0 +1,10 @@
+[package]
+name = "shell-fonts"
+version = "0.1.0"
+edition = "2024"
+description = "The shell's fonts: the bundled faces (SIL OFL, assets/), the UI font and the Lock Screen clock font, and the clock cut into glyph outlines for the glass numerals."
+
+[dependencies]
+iced = { workspace = true }
+enzui-widgets = { workspace = true }
+ttf-parser = { workspace = true }
