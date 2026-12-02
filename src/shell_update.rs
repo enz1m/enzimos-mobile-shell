@@ -177,7 +177,7 @@ impl PhoneShell {
                 self.update(Message::VolumeChanged("media", target))
             }
             m @ (Message::BeginPinSetup | Message::CancelPinSetup | Message::PinSetupDigit(..) | Message::PinSetupBackspace | Message::SavePinSetup | Message::RemovePin) => self.update_pin_setup(m),
-            m @ (Message::CallAnswer | Message::CallHangup | Message::CallToggleMute | Message::CallToggleSpeaker | Message::CallOp(..) | Message::CallEndedDone | Message::CallOpDone(..) | Message::CallToggleKeypad | Message::CallDtmf(..) | Message::SimulateIncomingCall) => self.update_call(m),
+            m @ (Message::CallAnswer | Message::CallOpenApp | Message::CallShow | Message::CallHangup | Message::CallToggleMute | Message::CallToggleSpeaker | Message::CallOp(..) | Message::CallEndedDone | Message::CallOpDone(..) | Message::CallToggleKeypad | Message::CallDtmf(..) | Message::SimulateIncomingCall) => self.update_call(m),
             m @ Message::Bridge(..) => self.update_bridge(m),
             Message::Theme(ev) => {
                 let t = self.mtheme.update(ev).map(Message::Theme);

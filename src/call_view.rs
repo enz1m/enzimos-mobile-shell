@@ -25,6 +25,13 @@ impl PhoneShell {
             }
             caller_sub.push_str(&self.hw.call_number);
         }
+        if !self.hw.call_app.is_empty() {
+            // an Android app's call (WhatsApp, Signal…): which app
+            if !caller_sub.is_empty() {
+                caller_sub.push_str("  ·  ");
+            }
+            caller_sub.push_str(&format!("{} call", self.hw.call_app));
+        }
         if !self.hw.call_sim.is_empty() {
             if !caller_sub.is_empty() {
                 caller_sub.push_str("  ·  ");
@@ -263,25 +270,34 @@ impl PhoneShell {
                 any_extra = true;
             }
             let speaker_lbl = if self.hw.call_bluetooth { "Speaker (BT)" } else { "Speaker" };
-            column![
-                row![
-                    toggle_circle(
-                        if self.hw.call_muted { "mic-off" } else { "mic" },
-                        "Mute",
-                        self.hw.call_muted,
-                        Message::CallToggleMute,
-                    ),
-                    toggle_circle("grid-3x3", "Keypad", self.call_keypad_open, Message::CallToggleKeypad),
-                    toggle_circle(
-                        "volume-2",
-                        speaker_lbl,
-                        self.hw.call_speaker,
-                        Message::CallToggleSpeaker,
-                    ),
-                ]
+            let can_open_app = !self.hw.call_app_component.is_empty();
+            let main_row = if self.hw.call_kind == "notification" {
+                // a call the app runs on its own (a notification only): its screen has the controls
+                let mut r = row![].spacing(28).align_y(Alignment::Center);
+                if can_open_app {
+                    r = r.push(toggle_circle("external-link", "Open app", false, Message::CallOpenApp));
+                }
+                r
+            } else {
+                let mut r = row![toggle_circle(
+                    if self.hw.call_muted { "mic-off" } else { "mic" },
+                    "Mute",
+                    self.hw.call_muted,
+                    Message::CallToggleMute,
+                )]
                 .spacing(28)
-                .align_y(Alignment::Center),
-            ]
+                .align_y(Alignment::Center);
+                // an app's call has no keypad (no tones to send): its own screen instead
+                r = if self.hw.call_app.is_empty() {
+                    r.push(toggle_circle("grid-3x3", "Keypad", self.call_keypad_open, Message::CallToggleKeypad))
+                } else if can_open_app {
+                    r.push(toggle_circle("external-link", "Open app", false, Message::CallOpenApp))
+                } else {
+                    r
+                };
+                r.push(toggle_circle("volume-2", speaker_lbl, self.hw.call_speaker, Message::CallToggleSpeaker))
+            };
+            column![main_row]
             .push(if any_extra {
                 Element::from(column![Space::new().height(Length::Fixed(14.0)), extra])
             } else {
@@ -367,6 +383,15 @@ impl PhoneShell {
                     if self.call_started_at.is_none() {
                         self.call_started_at = Some(Instant::now());
                     }
+                    Task::none()
+                }
+                Message::CallOpenApp => {
+                    let component = self.hw.call_app_component.clone();
+                    let key = (self.hw.call_kind == "notification").then(|| self.hw.call_notif_key.clone());
+                    self.open_call_app(&component, key)
+                }
+                Message::CallShow => {
+                    self.call_away = false;
                     Task::none()
                 }
                 Message::CallHangup => {
@@ -458,5 +483,19 @@ impl PhoneShell {
                 }
             _ => Task::none(),
         }
+    }
+
+    /// The calling app's own screen in the Android frame, in front of the call screen (its
+    /// notification's tap with `notif_key`: the app's call screen; else the app as it starts)
+    pub(crate) fn open_call_app(&mut self, component: &str, notif_key: Option<String>) -> Task<Message> {
+        if component.is_empty() {
+            return Task::none();
+        }
+        self.call_away = true;
+        let open = self.open_android_app(component);
+        if let Some(key) = notif_key.filter(|k| !k.is_empty()) {
+            bridge::send_command(&BridgeCommand::AndroidNotifOpen { key });
+        }
+        open
     }
 }

@@ -749,6 +749,8 @@ struct PhoneShell {
     call_keypad_open: bool,
     /// App that was in front when a call started (shown again when it ends)
     call_return_to: Option<u32>,
+    /// During a call: the calling app's own screen (Android frame) is in front of the call screen
+    call_away: bool,
     /// The app that opened an Android screen (Settings → Pair new device): closing the frame
     /// goes back to it, not Home
     android_return_to: Option<u32>,
@@ -1118,7 +1120,9 @@ impl PhoneShell {
                 BuiltinView::Clock => self.view_clock(),
                 _ => self.view_settings(SettingsPage::Hub),
             },
-            _ if self.hw.call_state != "idle" => self.view_call_screen(),
+            _ if self.hw.call_state != "idle" && !(self.call_away && self.builtin_view == BuiltinView::Android) => {
+                self.view_call_screen()
+            }
             _ if self.call_ended.is_some() => self.view_call_ended(),
             _ if self.alarm_ringing.is_some() => self.view_alarm_ringing(self.alarm_ringing.as_ref().unwrap()),
             _ if self.locked => self.view_notif_menu_over(self.view_lockscreen(), false),

@@ -197,6 +197,20 @@ impl PhoneShell {
                                 self.splash_done = Some(Instant::now());
                             }
                         }
+                        // a new call ringing, or the call over: the call screen is in front again
+                        if prev_call != self.hw.call_state && matches!(self.hw.call_state.as_str(), "ringing" | "idle") {
+                            self.call_away = false;
+                        }
+                        // a call the app in the Android frame places itself (a WhatsApp call
+                        // started there): the app's own calling screen stays in front
+                        let app_in_frame = !self.hw.call_app_package.is_empty()
+                            && self.builtin_view == BuiltinView::Android
+                            && self.android_open.as_ref().is_some_and(|(c, _)| {
+                                c.split('/').next() == Some(self.hw.call_app_package.as_str())
+                            });
+                        if prev_call == "idle" && matches!(self.hw.call_state.as_str(), "dialing" | "active") && app_in_frame {
+                            self.call_away = true;
+                        }
                         if prev_call != self.hw.call_state && !settings_app::settings_mode() {
                             // The call screen is the shell's (Home surface): bring it in front of
                             // whatever app is open (the Phone app placing the call, a game, …), and
@@ -206,7 +220,7 @@ impl PhoneShell {
                                 let pending = self.call_ended.take().and_then(|e| e.3);
                                 self.call_return_to = pending
                                     .or_else(|| self.hw.windows.iter().find(|w| w.active && !w.ghost).map(|w| w.id));
-                                if self.call_return_to.is_some() {
+                                if self.call_return_to.is_some() && !self.call_away {
                                     bridge::send_command(&BridgeCommand::WmHome);
                                 }
                             } else if self.hw.call_state == "idle" {
@@ -506,6 +520,13 @@ impl PhoneShell {
                             let open = self.open_android_app(component);
                             bridge::send_command(&BridgeCommand::AndroidOpenUri { package, uri: uri.to_owned() });
                             open
+                        }
+                        // An app's call answered here (EnzAppCalls): its own call screen in the frame
+                        g if g.starts_with("open_app_call:") => {
+                            let rest = &g["open_app_call:".len()..];
+                            let Some((component, key)) = rest.split_once(' ') else { return Task::none() };
+                            let (component, key) = (component.to_owned(), key.to_owned());
+                            self.open_call_app(&component, Some(key))
                         }
                         g if g.starts_with("open_clock:") => {
                             let tab = g["open_clock:".len()..].to_owned();

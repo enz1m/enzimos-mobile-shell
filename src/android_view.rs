@@ -30,7 +30,8 @@ impl PhoneShell {
         // (the phone's lock covers its screen; on a desktop session's monitor the desktop's lock does)
         let want = (self.builtin_view == BuiltinView::Android
             && (!self.locked || self.desktop_session)
-            && self.hw.call_state == "idle")
+            // (during a call only the calling app's screen, opened from the call screen)
+            && (self.hw.call_state == "idle" || self.call_away))
             .then(|| self.android_open.as_ref().map(|(c, _)| c.clone()))
             .flatten();
         if want == self.android_shown {
@@ -284,6 +285,37 @@ impl PhoneShell {
             ..Default::default()
         });
 
+        // during a call: the way back to the call screen instead
+        let chip: Element<'_, Message> = if self.hw.call_state != "idle" {
+            button(
+                container(
+                    row![
+                        enz_icon("phone").size(12.0).tint(Color::WHITE).into_element(),
+                        text(if self.hw.call_state == "active" {
+                            format!("Call {}", fmt_call_secs(self.call_elapsed_secs()))
+                        } else {
+                            "Call".to_owned()
+                        })
+                        .size(12.0)
+                        .color(Color::WHITE),
+                    ]
+                    .spacing(4)
+                    .align_y(Alignment::Center),
+                )
+                .padding([3, 9])
+                .style(move |_| container::Style {
+                    background: Some(Background::Color(green)),
+                    border: Border { radius: 10.0.into(), ..Default::default() },
+                    ..Default::default()
+                }),
+            )
+            .padding(0)
+            .style(|_, _| button::Style::default())
+            .on_press(Message::CallShow)
+            .into()
+        } else {
+            chip.into()
+        };
         let header = row![
             self.render_app_badge(&app, 28.0, false),
             text(label.clone()).size(16.0).color(p.text).width(Length::Fill),

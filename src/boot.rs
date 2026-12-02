@@ -264,6 +264,7 @@ impl PhoneShell {
                 call_started_at: None,
                 call_keypad_open: false,
                 call_return_to: None,
+                call_away: false,
                 android_return_to: None,
                 call_ended: None,
                 alarm_return_to: None,

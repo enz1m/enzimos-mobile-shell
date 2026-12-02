@@ -114,6 +114,10 @@ pub(crate) enum Message {
     RemovePin,
     // Incoming & Active Call Screen
     CallAnswer,
+    /// The calling app's own screen (an app's call), in the Android frame over the call screen
+    CallOpenApp,
+    /// Back to the call screen from the app
+    CallShow,
     CallHangup,
     CallToggleMute,
     CallToggleSpeaker,
