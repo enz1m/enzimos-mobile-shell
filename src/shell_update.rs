@@ -179,7 +179,12 @@ impl PhoneShell {
             m @ (Message::BeginPinSetup | Message::CancelPinSetup | Message::PinSetupDigit(..) | Message::PinSetupBackspace | Message::SavePinSetup | Message::RemovePin) => self.update_pin_setup(m),
             m @ (Message::CallAnswer | Message::CallHangup | Message::CallToggleMute | Message::CallToggleSpeaker | Message::CallOp(..) | Message::CallEndedDone | Message::CallOpDone(..) | Message::CallToggleKeypad | Message::CallDtmf(..) | Message::SimulateIncomingCall) => self.update_call(m),
             m @ Message::Bridge(..) => self.update_bridge(m),
-            Message::Theme(ev) => self.mtheme.update(ev).map(Message::Theme),
+            Message::Theme(ev) => {
+                let t = self.mtheme.update(ev).map(Message::Theme);
+                self.tell_portal_appearance();
+                t
+            }
+            Message::Portal(note) => self.update_portal(note),
             m @ (Message::PageTick
             | Message::PageDragEnd
             | Message::HomeScrolled(_)

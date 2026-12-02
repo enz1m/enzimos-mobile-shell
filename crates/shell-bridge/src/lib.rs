@@ -425,6 +425,9 @@ pub enum BridgeCommand {
     /// A tapped Android notification (its Android key): the compositor opens it on the app's
     /// display once the Android frame for that app is up
     AndroidNotifOpen { key: String },
+    /// A link for the Android app whose frame is opening (`open_android_link:` from the phone
+    /// service): the compositor hands it to the app on its display once that is up
+    AndroidOpenUri { package: String, uri: String },
     #[allow(dead_code)]
     Subscribe,
     SetWifi { enabled: bool },

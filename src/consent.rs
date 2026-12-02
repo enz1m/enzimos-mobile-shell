@@ -26,9 +26,22 @@ pub struct ConsentRequest {
     pub category: String,
     /// The administrator command, as the user reads it
     pub command: Option<String>,
+    /// A desktop portal's question (category "portal"), in its own words
+    pub portal: Option<PortalPrompt>,
+}
+
+/// What an Access portal request says (xdg-desktop-portal: camera, background, …)
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PortalPrompt {
+    pub title: String,
+    pub body: String,
+    pub grant: String,
+    pub deny: String,
 }
 
 static PENDING: Mutex<Option<HashMap<u32, oneshot::Sender<String>>>> = Mutex::new(None);
+/// Where prompts go to the shell's UI (set once the Consent service runs)
+static PROMPTS: std::sync::OnceLock<mpsc::UnboundedSender<ConsentRequest>> = std::sync::OnceLock::new();
 static NEXT: AtomicU32 = AtomicU32::new(1);
 
 /// The user answered request `id` ("allow" / "deny" / "later")
@@ -47,36 +60,55 @@ struct ConsentServer {
 #[zbus::interface(name = "org.enzim.Shell1.Consent")]
 impl ConsentServer {
     async fn ask(&self, app_id: &str, app_name: &str, category: &str) -> String {
-        // ("admin" only with its command, through AskAdmin)
-        let category = if category == "admin" { "" } else { category };
-        self.queue(app_id, app_name, category, None).await
+        // ("admin" only with its command, through AskAdmin; "portal" only from the portal)
+        let category = if matches!(category, "admin" | "portal") { "" } else { category };
+        queue(&self.tx, app_id, app_name, category, None, None).await
     }
 
     async fn ask_admin(&self, app_id: &str, app_name: &str, command: &str) -> String {
-        self.queue(app_id, app_name, "admin", Some(command.to_owned())).await
+        queue(&self.tx, app_id, app_name, "admin", Some(command.to_owned()), None).await
     }
 }
 
-impl ConsentServer {
-    async fn queue(&self, app_id: &str, app_name: &str, category: &str, command: Option<String>) -> String {
-        let id = NEXT.fetch_add(1, Ordering::Relaxed);
-        let (tx, rx) = oneshot::channel();
-        if let Ok(mut p) = PENDING.lock() {
-            p.get_or_insert_with(HashMap::new).insert(id, tx);
-        }
-        let req = ConsentRequest { id, app_id: app_id.to_owned(), app_name: app_name.to_owned(), category: category.to_owned(), command };
-        if self.tx.send(req).is_err() {
-            return "later".into();
-        }
-        // Unanswered for a while (phone put away): not now, ask again next time
-        match tokio::time::timeout(std::time::Duration::from_secs(120), rx).await {
-            Ok(Ok(v)) => v,
-            _ => {
-                if let Ok(mut p) = PENDING.lock() {
-                    p.get_or_insert_with(HashMap::new).remove(&id);
-                }
-                "later".into()
+/// A desktop portal's Access question (portal.rs): "allow" | "deny" | "later"
+pub async fn ask_portal(app_id: &str, title: &str, body: &str, grant: &str, deny: &str) -> String {
+    let Some(tx) = PROMPTS.get() else { return "later".into() };
+    let prompt = PortalPrompt { title: title.to_owned(), body: body.to_owned(), grant: grant.to_owned(), deny: deny.to_owned() };
+    queue(tx, app_id, app_id, "portal", None, Some(prompt)).await
+}
+
+async fn queue(
+    tx_ui: &mpsc::UnboundedSender<ConsentRequest>,
+    app_id: &str,
+    app_name: &str,
+    category: &str,
+    command: Option<String>,
+    portal: Option<PortalPrompt>,
+) -> String {
+    let id = NEXT.fetch_add(1, Ordering::Relaxed);
+    let (tx, rx) = oneshot::channel();
+    if let Ok(mut p) = PENDING.lock() {
+        p.get_or_insert_with(HashMap::new).insert(id, tx);
+    }
+    let req = ConsentRequest {
+        id,
+        app_id: app_id.to_owned(),
+        app_name: app_name.to_owned(),
+        category: category.to_owned(),
+        command,
+        portal,
+    };
+    if tx_ui.send(req).is_err() {
+        return "later".into();
+    }
+    // Unanswered for a while (phone put away): not now, ask again next time
+    match tokio::time::timeout(std::time::Duration::from_secs(120), rx).await {
+        Ok(Ok(v)) => v,
+        _ => {
+            if let Ok(mut p) = PENDING.lock() {
+                p.get_or_insert_with(HashMap::new).remove(&id);
             }
+            "later".into()
         }
     }
 }
@@ -87,6 +119,7 @@ pub fn requests() -> Subscription<ConsentRequest> {
         iced::stream::channel(8, |mut out: iced::futures::channel::mpsc::Sender<ConsentRequest>| async move {
             crate::notifications::ensure_session_dbus();
             let (tx, mut rx) = mpsc::unbounded_channel();
+            let _ = PROMPTS.set(tx.clone());
             let _conn = loop {
                 let built = match zbus::connection::Builder::session() {
                     Ok(b) => match b.name("org.enzim.Shell").and_then(|b| b.serve_at("/org/enzim/Shell", ConsentServer { tx: tx.clone() })) {
@@ -189,7 +222,24 @@ impl PhoneShell {
         .center_x(Length::Fill);
         let what = container(text(detail).size(14.0).color(p.text_muted).align_x(iced::alignment::Horizontal::Center))
             .center_x(Length::Fill);
-        let card_body = if let Some(command) = req.command.as_ref().filter(|_| req.category == "admin") {
+        let card_body = if let Some(prompt) = req.portal.as_ref() {
+            // a desktop portal's question (an app wants the camera, to run in the background…):
+            // its own words and buttons, answered for this once
+            let heading = if prompt.title.trim().is_empty() { format!("Allow {name}?") } else { prompt.title.clone() };
+            column![
+                container(badge).center_x(Length::Fill),
+                container(text(heading).size(21.0).color(p.text).align_x(iced::alignment::Horizontal::Center))
+                    .center_x(Length::Fill),
+                container(
+                    text(prompt.body.clone()).size(14.0).color(p.text_muted).align_x(iced::alignment::Horizontal::Center),
+                )
+                .center_x(Length::Fill),
+                Space::new().height(Length::Fixed(6.0)),
+                self.st_button(Some("check"), &prompt.grant, StTone::Accent, Message::ConsentAnswer(id, "allow")),
+                self.st_button(Some("x"), &prompt.deny, StTone::Normal, Message::ConsentAnswer(id, "deny")),
+            ]
+            .spacing(12)
+        } else if let Some(command) = req.command.as_ref().filter(|_| req.category == "admin") {
             // an administrator command: the command itself, asked every time
             column![
                 container(badge).center_x(Length::Fill),

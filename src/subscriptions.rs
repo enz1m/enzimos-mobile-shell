@@ -30,6 +30,8 @@ impl PhoneShell {
         }
         // Permission prompts (the phone services ask before an app's first use)
         subs.push(consent::requests().map(Message::ConsentAsk));
+        // Desktop portals for the Linux apps (file chooser, settings, access, …)
+        subs.push(portal::subscription().map(Message::Portal));
         // Screen off: no periodic wakeups at all (clock/weather/stats/theme poll resume on wake)
         if self.screen_off {
             return Subscription::batch(subs);

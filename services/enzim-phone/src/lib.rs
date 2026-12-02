@@ -35,8 +35,9 @@ pub const API_VERSION: u32 = 1;
 /// 1 = 1.1 (Device, Notifications, SimStatus), 2 = 1.2 (Location, Sensors, Camera,
 /// CallControl, ContactsEditor, MultimediaMessages), 3 = 1.3 (SystemSettings, Camera.OpenStream,
 /// Permissions; access prompts), 4 = 1.4 (Microphone, Camera recording), 5 = 1.5 (camera
-/// controls, microphone processing modes). Check `Revision` before using newer members.
-pub const API_REVISION: u32 = 5;
+/// controls, microphone processing modes), 6 = 1.6 (AndroidApps). Check `Revision` before using
+/// newer members.
+pub const API_REVISION: u32 = 6;
 
 /// Pass as `sim` to use the phone's default SIM for that purpose
 pub const DEFAULT_SIM: i32 = -1;

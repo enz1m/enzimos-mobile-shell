@@ -297,6 +297,17 @@ recordings on several at once, voice processing wins, then default, then raw. Ec
 works against the phone's own speaker output, which includes Linux apps' sound (it plays through
 Android).
 
+### `org.enzim.Phone1.AndroidApps` · 1.6
+Links a Linux app can't open itself, for the Android app that takes them: an OAuth login answering
+the Android app that started it (its own scheme), an app link, `intent:` and `market:` links. As
+on Android, a web link goes to an app only when the app is verified (or approved by the user) for
+its domain; browsers never take a link here. No permission: like opening any link.
+
+| Member | Signature | |
+|---|---|---|
+| `HandlerFor(uri)` | `s` → `s` | the name of the Android app that would open it, `""` if none would |
+| `Open(uri)` | `s` → `b` | open it in that app, in the shell's Android frame; false if no app takes it |
+
 ### `org.enzim.Phone1.Admin` (administrator commands; not part of the app API)
 `sudo` for the apps' ordinary user: `enzui-sudo` (`src/sudo`, installed as `/usr/local/bin/sudo`)
 is its client. Every command is shown to the user (the command and the app that asks) and runs only

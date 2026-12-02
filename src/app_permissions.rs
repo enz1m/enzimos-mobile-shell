@@ -52,4 +52,47 @@ impl PhoneShell {
             _ => Task::none(),
         }
     }
+
+    /// The desktop portal's requests for the UI (portal.rs)
+    pub(crate) fn update_portal(&mut self, note: portal::PortalNote) -> Task<Message> {
+        match note {
+            portal::PortalNote::ChooserStarted => {
+                // the chooser opens over the app that asked: back to it afterwards
+                self.chooser_return_to = self.hw.windows.iter().find(|w| w.active && !w.ghost).map(|w| w.id);
+                self.tell_portal_appearance();
+                Task::none()
+            }
+            portal::PortalNote::ChooserDone => {
+                if let Some(w) = self.chooser_return_to.take()
+                    && self.hw.windows.iter().any(|x| x.id == w && !x.ghost)
+                {
+                    self.lifecycle.thaw_window(w, &self.hw.windows);
+                    bridge::send_command(&BridgeCommand::WmFocus { id: w });
+                }
+                Task::none()
+            }
+            portal::PortalNote::OpenUri(uri) => {
+                if !crate::web_downloads::android_target_allowed(&uri, false) {
+                    return Task::none();
+                }
+                Task::perform(
+                    async move {
+                        let t = uri.clone();
+                        let app = tokio::task::spawn_blocking(move || crate::web_downloads::android_target_app(&t, false))
+                            .await
+                            .ok()
+                            .flatten();
+                        (uri, app)
+                    },
+                    |(uri, app)| Message::OpenFromAndroid(uri, app),
+                )
+            }
+        }
+    }
+
+    /// Light / dark and the accent, for apps following the Settings portal
+    pub(crate) fn tell_portal_appearance(&self) {
+        let a = self.palette().accent;
+        portal::set_appearance(self.is_dark(), (a.r as f64, a.g as f64, a.b as f64));
+    }
 }

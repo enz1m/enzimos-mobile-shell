@@ -20,6 +20,8 @@ pub(crate) enum Message {
     /// A frame of the lock screen's keypad opening / closing
     LockPadTick,
     ConsentAsk(consent::ConsentRequest),
+    /// The desktop portal needs the UI (portal.rs)
+    Portal(portal::PortalNote),
     ConsentAnswer(u32, &'static str),
     PermsLoaded(Vec<enzim_phone::PermissionEntry>),
     PermSet(String, String, bool),

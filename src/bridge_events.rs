@@ -94,6 +94,16 @@ impl PhoneShell {
                             && hw.windows.iter().any(|w| {
                                 w.active && !w.ghost && !self.hw.windows.iter().any(|o| o.id == w.id)
                             });
+                        // A file chooser the portal started (portal.rs) comes to the front: it is
+                        // the answer to what the person just did in the app
+                        if let Some(id) = hw
+                            .windows
+                            .iter()
+                            .find(|w| w.app_id == portal::CHOOSER_APP_ID && !w.ghost && !self.hw.windows.iter().any(|o| o.id == w.id))
+                            .map(|w| w.id)
+                        {
+                            bridge::send_command(&BridgeCommand::WmFocus { id });
+                        }
                         // the app in front (however it got there: Recents, another app) is being
                         // looked at: what arrives meanwhile doesn't badge it either
                         if let Some(w) = hw.windows.iter().find(|w| w.active && !w.ghost) {
@@ -486,6 +496,16 @@ impl PhoneShell {
                                 },
                                 |(target, app)| Message::OpenFromAndroid(target, app),
                             )
+                        }
+                        // A Linux app opened a link an Android app takes (phone service
+                        // AndroidApps.Open): that app's frame, the link handed to it on its display
+                        g if g.starts_with("open_android_link:") => {
+                            let rest = &g["open_android_link:".len()..];
+                            let Some((component, uri)) = rest.split_once(' ') else { return Task::none() };
+                            let package = component.split('/').next().unwrap_or_default().to_owned();
+                            let open = self.open_android_app(component);
+                            bridge::send_command(&BridgeCommand::AndroidOpenUri { package, uri: uri.to_owned() });
+                            open
                         }
                         g if g.starts_with("open_clock:") => {
                             let tab = g["open_clock:".len()..].to_owned();

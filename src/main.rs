@@ -11,6 +11,7 @@ mod battery_view;
 mod cc_settings;
 mod clock_app;
 mod consent;
+mod portal;
 mod appearance;
 // (the shell's own crates, under their old module names: crate::bridge::… keeps working)
 use shell_bridge as bridge;
@@ -771,6 +772,8 @@ struct PhoneShell {
     consent_queue: Vec<consent::ConsentRequest>,
     /// The app in front when a prompt came up (back to it after the answer)
     consent_return_to: Option<u32>,
+    /// The app a file chooser (portal) was opened over: in front again when it answers
+    chooser_return_to: Option<u32>,
     /// Settings → App permissions
     perms: Vec<enzim_phone::PermissionEntry>,
     call_dtmf_log: String,

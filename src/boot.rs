@@ -275,6 +275,7 @@ impl PhoneShell {
                 drawer_kb: DrawerKb::default(),
                 consent_queue: Vec::new(),
                 consent_return_to: None,
+                chooser_return_to: None,
                 perms: Vec::new(),
                 call_dtmf_log: String::new(),
                 call_note: None,

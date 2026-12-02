@@ -1040,6 +1040,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "enzui-file-chooser"
+version = "0.1.0"
+dependencies = [
+ "enzui-core",
+ "enzui-theme",
+ "enzui-widgets",
+ "iced",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "enzui-icons"
 version = "0.3.0-alpha.1"
 source = "git+https://github.com/enz1m/enzui.git?rev=627ed2e55c02d64d275adc7358b0e6d5026fe667#627ed2e55c02d64d275adc7358b0e6d5026fe667"

@@ -8,6 +8,7 @@
 
 mod admin;
 mod android;
+mod links;
 mod mic;
 mod permissions;
 mod v12;
@@ -466,6 +467,7 @@ async fn run() -> zbus::Result<()> {
         .serve_at(OBJECT_PATH, permissions::PermissionsIface)?
         .serve_at(OBJECT_PATH, mic::MicrophoneIface)?
         .serve_at(OBJECT_PATH, admin::AdminIface)?
+        .serve_at(OBJECT_PATH, links::AndroidAppsIface)?
         .build()
         .await?;
     // Everything set up first; then the name (D-Bus holds early calls until we have it)

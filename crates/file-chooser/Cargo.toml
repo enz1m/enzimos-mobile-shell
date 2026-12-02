@@ -1,0 +1,17 @@
+[package]
+name = "enzui-file-chooser"
+version = "0.1.0"
+edition = "2024"
+description = "The phone's file chooser window (the shell's FileChooser portal starts one per request)"
+
+[[bin]]
+name = "enzui-file-chooser"
+path = "src/main.rs"
+
+[dependencies]
+iced = { workspace = true }
+enzui-core = { workspace = true }
+enzui-theme = { workspace = true }
+enzui-widgets = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }

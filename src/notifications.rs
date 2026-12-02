@@ -181,6 +181,8 @@ fn sync_activation_env() {
     let mut vars: Vec<String> = [
         "WAYLAND_DISPLAY",
         "XDG_RUNTIME_DIR",
+        // (xdg-desktop-portal picks the shell's portals by it)
+        "XDG_CURRENT_DESKTOP",
         "VK_ICD_FILENAMES",
         "MESA_VK_WSI_DEBUG",
         // (Venus, the Android driver: its client talks to the server through vtest)
@@ -213,6 +215,10 @@ fn ensure_session_dbus_inner() {
     unsafe {
         if std::env::var("DBUS_SESSION_BUS_ADDRESS").is_err() {
             std::env::set_var("DBUS_SESSION_BUS_ADDRESS", DBUS_ADDRESS);
+        }
+        // which desktop portals answer the apps (portal.rs: enzui-phone-portals.conf)
+        if std::env::var("XDG_CURRENT_DESKTOP").is_err() {
+            std::env::set_var("XDG_CURRENT_DESKTOP", "enzUI-phone");
         }
     }
     let addr = std::env::var("DBUS_SESSION_BUS_ADDRESS").unwrap_or_else(|_| DBUS_ADDRESS.to_owned());

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Android apps
+Comment=Open a link in the Android app that takes it
+Exec=enzui-android-open %u
+NoDisplay=true
+Terminal=false
+MimeType=x-scheme-handler/intent;x-scheme-handler/market;
