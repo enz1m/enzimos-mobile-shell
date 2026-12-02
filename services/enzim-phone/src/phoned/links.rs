@@ -55,4 +55,31 @@ impl AndroidAppsIface {
             .map_err(err)?;
         Ok(true)
     }
+
+    /// Call back in the Android app a call was in (the Phone app's Recents): the contact's own
+    /// call entry in that app (WhatsApp's "Voice call"), else the app. False when it isn't installed.
+    async fn call_back(&self, package: &str, number: &str, name: &str) -> fdo::Result<bool> {
+        let package_ok = !package.is_empty()
+            && package.len() <= 200
+            && package.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_');
+        if !package_ok || number.len() > 64 || name.len() > 200 {
+            return Err(fdo::Error::InvalidArgs("not an app call".into()));
+        }
+        let req = json!({ "package": package, "number": number, "name": name });
+        let Ok(v) = android::svc("calls.app_callback", req, Duration::from_secs(12)).await else {
+            return Ok(false);
+        };
+        let component = v["component"].as_str().unwrap_or("");
+        if component.is_empty() {
+            return Ok(false);
+        }
+        let uri = match v["uri"].as_str().unwrap_or("") {
+            "" => format!("intent:#Intent;package={package};end"),
+            u => u.to_owned(),
+        };
+        android::system_command(json!({ "cmd": "open_android_link", "component": component, "uri": uri }))
+            .await
+            .map_err(err)?;
+        Ok(true)
+    }
 }

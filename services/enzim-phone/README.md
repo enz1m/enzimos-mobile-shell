@@ -24,7 +24,7 @@ underneath) or the compositor's private bridge.
   "messages changed", never per-gesture or window traffic, so it does not wake while the
   phone is in use or asleep.
 - **Revisions.** `Revision` (on `org.enzim.Phone1`) counts additions within v1: 0 = 1.0, 1 = 1.1,
-  2 = 1.2, 3 = 1.3, 4 = 1.4, 5 = 1.5.
+  2 = 1.2, 3 = 1.3, 4 = 1.4, 5 = 1.5, 6 = 1.6, 7 = 1.7.
 - **Permissions.** The first time an app uses something private, the system asks the user (a
   full-screen prompt: Allow / Don't allow / Not now). The answer is remembered per app
   (executable) and can be changed in Settings → Security & Lockscreen → App permissions.
@@ -76,6 +76,7 @@ Bus: the session bus · name `org.enzim.Phone` · object `/org/enzim/Phone`.
 | `SetMuted(b)` / `SetSpeaker(b)` | `b` → | during a call |
 | `SendDtmf(digits)` | `s` → | touch tones `0-9 * #` |
 | `History()` | → `a(sssxu)` | `(number, name, kind, timestamp_ms, duration_s)`; kind: incoming, outgoing, missed, rejected, blocked, voicemail, unknown |
+| `HistoryDetailed()` | → `a(sssxuss)` | `History` plus `(app, app_package)`: the Android app the call was in ("WhatsApp"), `""` for the phone's own calls · 1.7 |
 | `State` | property `s` | `idle`, `ringing`, `dialing`, `active` |
 | `Number`, `Name` | property `s` | the other party |
 | `Muted`, `Speaker` | property `b` | |
@@ -301,12 +302,13 @@ Android).
 Links a Linux app can't open itself, for the Android app that takes them: an OAuth login answering
 the Android app that started it (its own scheme), an app link, `intent:` and `market:` links. As
 on Android, a web link goes to an app only when the app is verified (or approved by the user) for
-its domain; browsers never take a link here. No permission: like opening any link.
+its domain; browsers never take a link here. No permission: like opening any link. `CallBack` · 1.7.
 
 | Member | Signature | |
 |---|---|---|
 | `HandlerFor(uri)` | `s` → `s` | the name of the Android app that would open it, `""` if none would |
 | `Open(uri)` | `s` → `b` | open it in that app, in the shell's Android frame; false if no app takes it |
+| `CallBack(package, number, name)` | `sss` → `b` | call back in the Android app a call was in (`HistoryDetailed`'s `app_package`): the contact's own call entry in that app (WhatsApp's voice call), else the app itself; false if it isn't installed |
 
 ### `org.enzim.Phone1.Admin` (administrator commands; not part of the app API)
 `sudo` for the apps' ordinary user: `enzui-sudo` (`src/sudo`, installed as `/usr/local/bin/sudo`)

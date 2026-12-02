@@ -250,6 +250,10 @@ pub(crate) enum Message {
     RecentsMissedOnly(bool),
     /// Copy a phone number to the clipboard
     CopyNumber(String),
+    /// Recents: call back in the Android app the call was in (package, number, name)
+    CallBackInApp(String, String, String),
+    /// A short notice at the bottom (status_toast)
+    Toast(String),
     /// Favourites widget: (number, open a message instead of calling)
     ContactTap(String, bool),
     PeopleLoaded(Vec<bridge::ContactEntry>, Vec<bridge::CallLogEntry>),

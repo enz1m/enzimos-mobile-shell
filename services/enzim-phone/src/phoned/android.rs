@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use enzim_phone::{ActiveCall, AndroidNotification, CallRecord, Contact, LocationFix, Sim, SimStatus, TextMessage};
+use enzim_phone::{ActiveCall, AndroidNotification, CallRecordDetailed, Contact, LocationFix, Sim, SimStatus, TextMessage};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -98,6 +98,10 @@ struct CallRow {
     date: String,
     #[serde(default)]
     duration: String,
+    #[serde(default)]
+    app: String,
+    #[serde(default)]
+    app_package: String,
 }
 
 #[derive(Deserialize)]
@@ -130,11 +134,11 @@ pub async fn contacts() -> Result<Vec<Contact>> {
     Ok(out)
 }
 
-pub async fn call_history() -> Result<Vec<CallRecord>> {
+pub async fn call_history() -> Result<Vec<CallRecordDetailed>> {
     let rows: Vec<CallRow> = query("get_call_log").await?;
     Ok(rows
         .into_iter()
-        .map(|r| CallRecord {
+        .map(|r| CallRecordDetailed {
             kind: match r.call_type.to_ascii_lowercase().as_str() {
                 "incoming" => "incoming",
                 "outgoing" => "outgoing",
@@ -149,6 +153,8 @@ pub async fn call_history() -> Result<Vec<CallRecord>> {
             name: r.name,
             timestamp_ms: ms(&r.date),
             duration_s: r.duration.trim().parse().unwrap_or(0),
+            app: r.app,
+            app_package: r.app_package,
         })
         .collect())
 }

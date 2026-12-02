@@ -111,6 +111,11 @@ pub struct CallLogEntry {
     /// Android's number presentation: 1 allowed, 2 withheld, 3 unknown, 4 payphone (no number)
     #[serde(default = "presentation_allowed")]
     pub presentation: i32,
+    /// An Android app's call (WhatsApp…): the app's name and package, "" for the phone's own
+    #[serde(default)]
+    pub app: String,
+    #[serde(default)]
+    pub app_package: String,
 }
 
 fn presentation_allowed() -> i32 {

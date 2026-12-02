@@ -521,10 +521,15 @@ impl PhoneShell {
                             bridge::send_command(&BridgeCommand::AndroidOpenUri { package, uri: uri.to_owned() });
                             open
                         }
-                        // An app's call answered here (EnzAppCalls): its own call screen in the frame
+                        // An app's call answered here (EnzAppCalls): its own call screen in the frame.
+                        // On the lock screen the call screen stays (it has mute and speaker), unless
+                        // the call is answered only in the app's screen: then unlocking first
                         g if g.starts_with("open_app_call:") => {
-                            let rest = &g["open_app_call:".len()..];
-                            let Some((component, key)) = rest.split_once(' ') else { return Task::none() };
+                            let parts: Vec<&str> = g["open_app_call:".len()..].split(' ').collect();
+                            let [component, key, why] = parts[..] else { return Task::none() };
+                            if self.locked && why != "answer" {
+                                return Task::none();
+                            }
                             let (component, key) = (component.to_owned(), key.to_owned());
                             self.open_call_app(&component, Some(key))
                         }

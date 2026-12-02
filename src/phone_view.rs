@@ -249,19 +249,25 @@ impl PhoneShell {
                 // (the service fills an unsaved caller's name with the number)
                 let known = !c.name.trim().is_empty() && c.name.trim() != c.number.trim();
                 let label = caller_label(c);
+                let app = (!c.app_package.is_empty()).then_some(c.app.as_str());
                 let (glyph, kind) = match c.call_type.as_str() {
                     "Missed" => ("phone-missed", "Missed"),
                     "Outgoing" => ("phone-outgoing", "Outgoing"),
                     "Incoming" => ("phone-incoming", "Incoming"),
-                    "Declined" => ("phone-off", "Declined"),
+                    "Declined" | "Rejected" => ("phone-off", "Declined"),
                     "Blocked" => ("ban", "Blocked"),
                     "Voicemail" => ("voicemail", "Voicemail"),
                     _ => ("phone", "Call"),
                 };
                 let secs: u64 = c.duration.parse().unwrap_or(0);
                 let time = self.call_day_time(&c.date).map(|d| d.1).unwrap_or_default();
-                let mut sub = kind.to_owned();
-                if known && callable(c) {
+                // an app's call reads as the app's: "WhatsApp · Missed"
+                let kind = match app {
+                    Some(a) => format!("{a} · {kind}"),
+                    None => kind.to_owned(),
+                };
+                let mut sub = kind.clone();
+                if app.is_none() && known && callable(c) {
                     sub = format!("{kind} · {}", c.number);
                 } else if secs > 0 {
                     sub = format!("{kind} · {}:{:02}", secs / 60, secs % 60);
@@ -299,7 +305,39 @@ impl PhoneShell {
                 let open = self.phone_expanded.as_deref() == Some(key.as_str());
                 let mut cell = column![self.row_button(line.into(), key)];
                 if open {
-                    if callable(c) {
+                    if let Some(a) = app {
+                        let mut detail = time.clone();
+                        if callable(c) {
+                            detail = format!("{} · {time}", c.number);
+                        }
+                        if secs > 0 {
+                            detail.push_str(&format!(" · {}:{:02}", secs / 60, secs % 60));
+                        }
+                        let mut buttons = row![
+                            enz_button(
+                                format!("Call in {a}"),
+                                Message::CallBackInApp(c.app_package.clone(), c.number.clone(), c.name.clone()),
+                            )
+                            .kind(ButtonKind::Accent)
+                            .icon("phone")
+                            .into_element(),
+                        ]
+                        .spacing(8);
+                        if callable(c) {
+                            // ("Copy": beside "Call in <app>" the full label doesn't fit)
+                            buttons = buttons.push(
+                                enz_button("Copy", Message::CopyNumber(c.number.clone()))
+                                    .kind(ButtonKind::Secondary)
+                                    .icon("copy")
+                                    .into_element(),
+                            );
+                        }
+                        cell = cell.push(
+                            column![text(detail).size(12.5).color(p.text_muted), buttons]
+                                .spacing(8)
+                                .padding(Padding { left: 64.0, right: 14.0, bottom: 12.0, top: 0.0 }),
+                        );
+                    } else if callable(c) {
                         let mut detail = format!("{} · {time}", c.number);
                         if secs > 0 {
                             detail.push_str(&format!(" · {}:{:02}", secs / 60, secs % 60));

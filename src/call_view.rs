@@ -271,14 +271,8 @@ impl PhoneShell {
             }
             let speaker_lbl = if self.hw.call_bluetooth { "Speaker (BT)" } else { "Speaker" };
             let can_open_app = !self.hw.call_app_component.is_empty();
-            let main_row = if self.hw.call_kind == "notification" {
-                // a call the app runs on its own (a notification only): its screen has the controls
-                let mut r = row![].spacing(28).align_y(Alignment::Center);
-                if can_open_app {
-                    r = r.push(toggle_circle("external-link", "Open app", false, Message::CallOpenApp));
-                }
-                r
-            } else {
+            // (an app's notification-only call too: mute and speaker go through Android's audio)
+            let main_row = {
                 let mut r = row![toggle_circle(
                     if self.hw.call_muted { "mic-off" } else { "mic" },
                     "Mute",
@@ -490,6 +484,12 @@ impl PhoneShell {
     pub(crate) fn open_call_app(&mut self, component: &str, notif_key: Option<String>) -> Task<Message> {
         if component.is_empty() {
             return Task::none();
+        }
+        // the app (its chats…) only once unlocked, as on any phone: the keypad over the call, the
+        // app after
+        if self.locked && !self.desktop_session {
+            self.lock_pending_open = Some(Message::CallOpenApp);
+            return self.update(Message::ShowLockPad);
         }
         self.call_away = true;
         let open = self.open_android_app(component);

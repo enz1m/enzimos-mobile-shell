@@ -401,7 +401,7 @@ impl PhoneShell {
                 }
             }
             m @ (Message::LaunchAppById(..) | Message::TouchLifted | Message::DrawerSubmit | Message::PlaceGrabbedAt(..) | Message::PlaceGrabbedEnd | Message::CancelGrab | Message::ShowAppInfo(..) | Message::LaunchAppAction(..) | Message::OpenFromAndroid(..)) => self.update_launch(m),
-            m @ (Message::PhoneExpand(..) | Message::ContactQuery(..) | Message::RecentsMissedOnly(..) | Message::CopyNumber(..)) => self.update_phone_view(m),
+            m @ (Message::PhoneExpand(..) | Message::ContactQuery(..) | Message::RecentsMissedOnly(..) | Message::CopyNumber(..) | Message::CallBackInApp(..) | Message::Toast(..)) => self.update_phone_view(m),
             m @ (Message::CloseDrawerMenu | Message::AddAppToHome(..) | Message::CloseContextMenu) => self.update_menus(m),
             Message::OpenBuiltin(view) => self.open_builtin_view(view),
             Message::CloseBuiltin if settings_app::settings_mode() => iced::exit(),

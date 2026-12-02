@@ -25,6 +25,32 @@ impl PhoneShell {
                     self.status_toast = Some("Number copied".to_owned());
                     iced::clipboard::write(n).map(|_| Message::Noop)
                 }
+                Message::CallBackInApp(package, number, name) => {
+                    // the phone service finds the contact's call entry in the app (else the app
+                    // just opens) and has its frame open here
+                    self.phone_expanded = None;
+                    Task::perform(
+                        async move {
+                            let Ok(conn) = zbus::Connection::session().await else { return false };
+                            conn.call_method(
+                                Some("org.enzim.Phone"),
+                                "/org/enzim/Phone",
+                                Some("org.enzim.Phone1.AndroidApps"),
+                                "CallBack",
+                                &(package.as_str(), number.as_str(), name.as_str()),
+                            )
+                            .await
+                            .ok()
+                            .and_then(|r| r.body().deserialize::<bool>().ok())
+                            .unwrap_or(false)
+                        },
+                        |ok| if ok { Message::Noop } else { Message::Toast("The app isn't installed".to_owned()) },
+                    )
+                }
+                Message::Toast(t) => {
+                    self.status_toast = Some(t);
+                    Task::none()
+                }
             _ => Task::none(),
         }
     }

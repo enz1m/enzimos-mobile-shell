@@ -96,7 +96,7 @@ pub async fn contacts() -> Vec<ContactEntry> {
 pub async fn call_history() -> Vec<CallLogEntry> {
     let Some(c) = conn().await else { return Vec::new() };
     let Some(p) = warn("history", CallsProxy::new(&c).await) else { return Vec::new() };
-    warn("history", p.history().await)
+    warn("history", p.history_detailed().await)
         .unwrap_or_default()
         .into_iter()
         .map(|r| CallLogEntry {
@@ -116,6 +116,8 @@ pub async fn call_history() -> Vec<CallLogEntry> {
             name: r.name,
             date: r.timestamp_ms.to_string(),
             duration: r.duration_s.to_string(),
+            app: r.app,
+            app_package: r.app_package,
         })
         .collect()
 }

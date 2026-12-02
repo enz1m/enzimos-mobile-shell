@@ -35,9 +35,9 @@ pub const API_VERSION: u32 = 1;
 /// 1 = 1.1 (Device, Notifications, SimStatus), 2 = 1.2 (Location, Sensors, Camera,
 /// CallControl, ContactsEditor, MultimediaMessages), 3 = 1.3 (SystemSettings, Camera.OpenStream,
 /// Permissions; access prompts), 4 = 1.4 (Microphone, Camera recording), 5 = 1.5 (camera
-/// controls, microphone processing modes), 6 = 1.6 (AndroidApps). Check `Revision` before using
-/// newer members.
-pub const API_REVISION: u32 = 6;
+/// controls, microphone processing modes), 6 = 1.6 (AndroidApps), 7 = 1.7 (Calls.HistoryDetailed,
+/// AndroidApps.CallBack). Check `Revision` before using newer members.
+pub const API_REVISION: u32 = 7;
 
 /// Pass as `sim` to use the phone's default SIM for that purpose
 pub const DEFAULT_SIM: i32 = -1;
@@ -72,6 +72,28 @@ pub struct CallRecord {
     /// Milliseconds since the Unix epoch (0 = unknown)
     pub timestamp_ms: i64,
     pub duration_s: u32,
+}
+
+/// A call history entry with the Android app it was in (`HistoryDetailed`, 1.7)
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct CallRecordDetailed {
+    pub number: String,
+    /// Contact name if known, else ""
+    pub name: String,
+    /// As `CallRecord::kind`
+    pub kind: String,
+    pub timestamp_ms: i64,
+    pub duration_s: u32,
+    /// The Android app the call was in ("WhatsApp"), "" for the phone's own calls
+    pub app: String,
+    /// That app's package (for `AndroidApps.CallBack`)
+    pub app_package: String,
+}
+
+impl From<CallRecordDetailed> for CallRecord {
+    fn from(r: CallRecordDetailed) -> Self {
+        CallRecord { number: r.number, name: r.name, kind: r.kind, timestamp_ms: r.timestamp_ms, duration_s: r.duration_s }
+    }
 }
 
 /// An active SIM
@@ -157,6 +179,8 @@ pub trait Calls {
 
     /// Recent calls, newest first
     fn history(&self) -> zbus::Result<Vec<CallRecord>>;
+    /// `History` with the Android app each call was in (1.7)
+    fn history_detailed(&self) -> zbus::Result<Vec<CallRecordDetailed>>;
 
     /// "idle", "ringing" (incoming), "dialing" or "active"
     #[zbus(property)]

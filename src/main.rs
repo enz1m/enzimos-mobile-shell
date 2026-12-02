@@ -1120,7 +1120,12 @@ impl PhoneShell {
                 BuiltinView::Clock => self.view_clock(),
                 _ => self.view_settings(SettingsPage::Hub),
             },
-            _ if self.hw.call_state != "idle" && !(self.call_away && self.builtin_view == BuiltinView::Android) => {
+            // (the calling app's own screen when opened from here, but on the lock screen the
+            // call screen; the lock screen's keypad over it while unlocking to open the app)
+            _ if self.hw.call_state != "idle"
+                && !(self.call_away && self.builtin_view == BuiltinView::Android && !self.locked)
+                && !(self.locked && self.lock_pad && matches!(self.lock_pending_open, Some(Message::CallOpenApp))) =>
+            {
                 self.view_call_screen()
             }
             _ if self.call_ended.is_some() => self.view_call_ended(),

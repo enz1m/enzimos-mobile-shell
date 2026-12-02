@@ -17,7 +17,7 @@ mod v13;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use enzim_phone::{API_REVISION, API_VERSION, AndroidNotification, BUS_NAME, CallRecord, Contact, OBJECT_PATH, Sim, SimStatus, TextMessage};
+use enzim_phone::{API_REVISION, API_VERSION, AndroidNotification, BUS_NAME, CallRecord, CallRecordDetailed, Contact, OBJECT_PATH, Sim, SimStatus, TextMessage};
 use tokio::sync::{Mutex, mpsc};
 use zbus::fdo;
 use zbus::message::Header;
@@ -62,7 +62,7 @@ impl<T: Clone> Cached<T> {
 #[derive(Default)]
 struct Caches {
     messages: Option<Cached<TextMessage>>,
-    history: Option<Cached<CallRecord>>,
+    history: Option<Cached<CallRecordDetailed>>,
     contacts: Option<Cached<Contact>>,
     sims: Option<Cached<Sim>>,
 }
@@ -146,6 +146,13 @@ struct Calls {
     now: android::CallState,
 }
 
+impl Calls {
+    /// The call history, kept until a call starts or ends
+    async fn history_all(&self) -> fdo::Result<Vec<CallRecordDetailed>> {
+        cached!(self.caches, history, None, android::call_history())
+    }
+}
+
 #[zbus::interface(name = "org.enzim.Phone1.Calls")]
 impl Calls {
     async fn dial(&self, number: &str, sim: i32, #[zbus(header)] gate_h: Header<'_>) -> fdo::Result<()> {
@@ -183,7 +190,13 @@ impl Calls {
 
     async fn history(&self, #[zbus(header)] gate_h: Header<'_>) -> fdo::Result<Vec<CallRecord>> {
         gate(&gate_h, "calls").await?;
-        cached!(self.caches, history, None, android::call_history())
+        Ok(self.history_all().await?.into_iter().map(CallRecord::from).collect())
+    }
+
+    /// `History` with the Android app each call was in (1.7)
+    async fn history_detailed(&self, #[zbus(header)] gate_h: Header<'_>) -> fdo::Result<Vec<CallRecordDetailed>> {
+        gate(&gate_h, "calls").await?;
+        self.history_all().await
     }
 
     #[zbus(property)]
