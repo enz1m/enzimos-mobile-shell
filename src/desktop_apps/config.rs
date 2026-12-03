@@ -136,6 +136,9 @@ pub struct ShellConfig {
     /// The emoji typed last, newest first (the emoji panel's first tab)
     #[serde(default)]
     pub keyboard_recent_emoji: Vec<String>,
+    /// The emoji's skin tone (osk_emoji::TONES; 0: none)
+    #[serde(default)]
+    pub keyboard_emoji_tone: u8,
     /// Desktop ids of apps whose notifications are blocked (App info → Notifications)
     #[serde(default)]
     pub muted_notif_apps: Vec<String>,
@@ -415,6 +418,7 @@ impl Default for ShellConfig {
             keyboard_autocorrect: true,
             keyboard_auto_caps: true,
             keyboard_recent_emoji: Vec::new(),
+            keyboard_emoji_tone: 0,
             muted_notif_apps: Vec::new(),
             notif_off_channels: Vec::new(),
             notif_lock_hidden_apps: Vec::new(),

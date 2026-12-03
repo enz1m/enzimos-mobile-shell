@@ -499,12 +499,32 @@ impl PhoneShell {
         // the emoji panel: the strip's and the letter rows' place (the keyboard keeps its height)
         let body = if emoji_mode {
             let tab = self.osk_emoji_tab.min(osk_emoji::TABS.len() - 1);
+            let tone = self.config.keyboard_emoji_tone;
             let list: Vec<&str> = match osk_emoji::TABS[tab].1 {
-                Some(g) => osk_emoji::group(g).to_vec(),
+                Some(g) => osk_emoji::group(g).iter().map(|e| osk_emoji::toned(e, tone)).collect(),
                 None => self.config.keyboard_recent_emoji.iter().map(String::as_str).collect(),
             };
             const PER_ROW: usize = 8;
             let mut grid = column![].spacing(2).width(Length::Fill);
+            if osk_emoji::TABS[tab].1 == Some(emojis::Group::PeopleAndBody) {
+                // the skin tone, for every emoji that has one
+                let mut tones = row![].spacing(2).width(Length::Fill);
+                for (i, t) in osk_emoji::TONES.iter().enumerate() {
+                    let on = i as u8 == tone;
+                    tones = tones.push(
+                        button(container(text(*t).size(20.0)).width(Length::Fill).center_x(Length::Fill))
+                            .on_press(Message::OskEmojiTone(i as u8))
+                            .padding([4, 0])
+                            .width(Length::FillPortion(1))
+                            .style(move |_, _| button::Style {
+                                background: on.then_some(Background::Color(mod_bg)),
+                                border: Border { radius: 8.0.into(), ..Default::default() },
+                                ..Default::default()
+                            }),
+                    );
+                }
+                grid = grid.push(tones);
+            }
             for chunk in list.chunks(PER_ROW) {
                 let mut line = row![].spacing(2).width(Length::Fill);
                 for &e in chunk {
@@ -702,7 +722,7 @@ impl PhoneShell {
                     if let Some(e) = osk_emoji::for_word(&self.osk_compose.word)
                         && self.osk_strip.len() == 3
                     {
-                        self.osk_strip[2] = (e.to_owned(), false);
+                        self.osk_strip[2] = (osk_emoji::toned(e, self.config.keyboard_emoji_tone).to_owned(), false);
                     }
                     self.osk_cands_for = self.osk_compose.word.clone();
                     self.osk_cands = cands;
@@ -774,6 +794,11 @@ impl PhoneShell {
                         iced::widget::operation::RelativeOffset::START,
                         iced::widget::operation::Animation::Instant,
                     )
+                }
+                Message::OskEmojiTone(t) => {
+                    self.config.keyboard_emoji_tone = t.min(5);
+                    desktop_apps::save_config(&self.config);
+                    Task::none()
                 }
                 Message::OskEmoji(e) => {
                     osk_emoji::remember(&mut self.config.keyboard_recent_emoji, &e);

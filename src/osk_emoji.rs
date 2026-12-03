@@ -20,6 +20,23 @@ pub(crate) const TABS: [(&str, Option<Group>); 10] = [
     ("🏁", Some(Group::Flags)),
 ];
 
+/// The skin tones (the People tab's first row): none, light … dark
+pub(crate) const TONES: [&str; 6] = ["✋", "✋🏻", "✋🏼", "✋🏽", "✋🏾", "✋🏿"];
+
+/// `e` in skin tone `tone` (TONES' index) when it has tones, else `e`
+pub(crate) fn toned(e: &'static str, tone: u8) -> &'static str {
+    use emojis::SkinTone::*;
+    let t = match tone {
+        1 => Light,
+        2 => MediumLight,
+        3 => Medium,
+        4 => MediumDark,
+        5 => Dark,
+        _ => return e,
+    };
+    emojis::get(e).and_then(|x| x.with_skin_tone(t)).map(|x| x.as_str()).unwrap_or(e)
+}
+
 /// How many recent emoji are kept
 pub(crate) const RECENT_MAX: usize = 32;
 
@@ -133,5 +150,8 @@ mod tests {
         let mut r = vec!["a".to_owned(), "b".to_owned()];
         remember(&mut r, "b");
         assert_eq!(r, ["b", "a"]);
+        assert_eq!(toned("👍", 3), "👍🏽");
+        assert_eq!(toned("😀", 3), "😀");
+        assert_eq!(toned("👍", 0), "👍");
     }
 }

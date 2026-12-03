@@ -204,6 +204,8 @@ pub(crate) enum Message {
     /// The emoji panel: a tab, an emoji typed
     OskEmojiTab(usize),
     OskEmoji(String),
+    /// The emoji panel's skin tone
+    OskEmojiTone(u8),
     /// Paste the copied text the strip offers
     OskPasteClip,
     /// Settings → Apps → Default apps
