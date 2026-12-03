@@ -65,6 +65,21 @@ pub(crate) fn due(now: u64, archives: &[Archive]) -> bool {
     archives.iter().map(|a| a.when).max().is_none_or(|newest| now.saturating_sub(newest) >= AUTO_EVERY_SECS)
 }
 
+/// Free space where the archives go, in bytes (None: unknown)
+fn free_bytes() -> Option<u64> {
+    let d = dir();
+    let probe = if d.exists() { d } else { Path::new(crate::paths::APPS_HOME).join("Documents") };
+    let out = Command::new("df").arg("-k").arg("--output=avail").arg(&probe).output().ok()?;
+    String::from_utf8_lossy(&out.stdout).lines().nth(1)?.trim().parse::<u64>().ok().map(|k| k * 1024)
+}
+
+/// Room for one more archive: what the last one took, and 500 MB left over (the phone's own use
+/// comes first)
+pub(crate) fn room_for_one(archives: &[Archive]) -> bool {
+    let last = archives.first().map_or(64 << 20, |a| a.bytes);
+    free_bytes().is_none_or(|free| free > last + (500 << 20))
+}
+
 /// The automatic archives beyond the newest AUTO_KEEP go
 pub(crate) fn prune_auto() {
     let mut auto: Vec<Archive> = list().into_iter().filter(|a| a.name.ends_with("-auto.tar.zst")).collect();
@@ -250,7 +265,10 @@ impl crate::PhoneShell {
         iced::Task::perform(
             async move {
                 let _ = tokio::task::spawn_blocking(move || {
-                    if due(now, &list()) {
+                    let archives = list();
+                    if due(now, &archives) && !room_for_one(&archives) {
+                        log::warn!("automatic backup skipped: storage nearly full");
+                    } else if due(now, &archives) {
                         match back_up(&stamp(local), true) {
                             Ok(a) => log::info!("automatic backup: {} ({} bytes)", a.name, a.bytes),
                             Err(e) => log::warn!("automatic backup failed: {e}"),
