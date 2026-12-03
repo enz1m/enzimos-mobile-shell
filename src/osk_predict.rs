@@ -165,6 +165,16 @@ pub(crate) fn learn(ctx: Context, word: String) {
     save_soon();
 }
 
+/// Forget everything learned (Settings → Languages & input): the model in memory and on disk
+pub(crate) fn clear_learned() {
+    if let Some(e) = engine()
+        && let Ok(mut e) = e.write()
+    {
+        e.clear_user_model();
+    }
+    let _ = std::fs::remove_file(user_model());
+}
+
 /// Contacts' names: known words (never autocorrected), suggested, not saved
 pub(crate) fn set_names(words: Vec<String>) {
     let Some(e) = engine() else { return };

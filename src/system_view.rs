@@ -65,6 +65,8 @@ pub(crate) struct SysState {
     pub tz_query: String,
     /// "Reset settings" asked once (a second tap within 5 s resets)
     pub reset_armed: Option<Instant>,
+    /// "Reset learned words" asked once (a second tap within 5 s clears them)
+    pub kb_reset_armed: Option<Instant>,
     pub status: Option<String>,
     /// Backup → Linux: the archives there are, one being made, a restore asked once (a second tap
     /// within 5 s restores)
@@ -102,6 +104,8 @@ pub(crate) enum SysMsg {
     RestoreDone(Result<(), String>),
     DeleteBackup(String),
     BackupAuto(bool),
+    /// Forget the keyboard's learned words (asked twice)
+    KeyboardReset,
     KeyboardLayout(u8),
     /// A keyboard language on / off
     KeyboardLanguage(&'static str),
@@ -395,6 +399,20 @@ impl PhoneShell {
                         std::process::exit(0);
                     }
                     Err(e) => self.system.status = Some(format!("Restore failed: {e}")),
+                }
+            }
+            SysMsg::KeyboardReset => {
+                if self.system.kb_reset_armed.is_some_and(|t| t.elapsed() < Duration::from_secs(5)) {
+                    self.system.kb_reset_armed = None;
+                    self.config.keyboard_reset_at =
+                        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(1);
+                    desktop_apps::save_config(&self.config);
+                    // (the shell holding the keyboard clears it on seeing the stamp; this process
+                    // may be that shell)
+                    crate::osk_predict::clear_learned();
+                    self.system.status = Some("Learned words cleared".to_owned());
+                } else {
+                    self.system.kb_reset_armed = Some(Instant::now());
                 }
             }
             SysMsg::BackupAuto(on) => {
@@ -1073,6 +1091,20 @@ impl PhoneShell {
                 "vibrate",
                 self.config.keyboard_haptics,
                 Message::ToggleKeyboardHaptics,
+            ),
+            self.st_divider(),
+            self.st_action_row(
+                "trash-2",
+                if self.system.kb_reset_armed.is_some_and(|t| t.elapsed() < Duration::from_secs(5)) {
+                    "Tap again to forget them"
+                } else {
+                    "Reset learned words"
+                },
+                Some(self.system.status.clone().filter(|s| s.starts_with("Learned")).unwrap_or_else(|| {
+                    "The words, names and phrases the keyboard picked up from your typing".to_owned()
+                })),
+                StTone::Destructive,
+                Message::Sys(SysMsg::KeyboardReset),
             ),
         ]
         .spacing(4);

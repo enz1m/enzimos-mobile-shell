@@ -139,6 +139,10 @@ pub struct ShellConfig {
     /// A capital at the start of a sentence
     #[serde(default = "default_true")]
     pub keyboard_auto_caps: bool,
+    /// When Settings asked the keyboard to forget what it learned (seconds; the shell, which holds
+    /// the keyboard, clears it when this changes)
+    #[serde(default)]
+    pub keyboard_reset_at: u64,
     /// The emoji typed last, newest first (the emoji panel's first tab)
     #[serde(default)]
     pub keyboard_recent_emoji: Vec<String>,
@@ -426,6 +430,7 @@ impl Default for ShellConfig {
             keyboard_autocorrect: true,
             keyboard_auto_caps: true,
             keyboard_recent_emoji: Vec::new(),
+            keyboard_reset_at: 0,
             keyboard_emoji_tone: 0,
             muted_notif_apps: Vec::new(),
             notif_off_channels: Vec::new(),

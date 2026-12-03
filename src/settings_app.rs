@@ -477,6 +477,10 @@ impl PhoneShell {
             self.sched_night = None;
             self.sched_focus = None;
         }
+        if !settings_mode() && fresh.keyboard_reset_at != self.config.keyboard_reset_at {
+            // Settings asked the keyboard to forget what it learned
+            crate::osk_predict::clear_learned();
+        }
         if fresh.ui_font != self.config.ui_font {
             crate::lock_fonts::apply_ui_font(&fresh.ui_font);
         }
