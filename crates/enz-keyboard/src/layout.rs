@@ -193,6 +193,20 @@ impl Layout {
         self.keys.iter().find(|k| k.folded == Some(f))
     }
 
+    /// The keys touching `ch`'s key (left, right, and the row above and below): what a tap meant
+    /// for `ch` lands on when it misses
+    pub(crate) fn neighbours(&self, ch: char) -> Vec<char> {
+        let Some(k) = self.find(ch) else { return Vec::new() };
+        let (x, y) = (k.cx, k.cy);
+        self.keys
+            .iter()
+            .filter(|o| o.ch != k.ch)
+            // (key widths and heights: the gaps between keys make the next one ~1.1 away, the one after ≥ 2)
+            .filter(|o| ((o.cx - x) / self.key_w).abs() <= 1.6 && ((o.cy - y) / self.key_h).abs() <= 1.6)
+            .map(|o| o.ch)
+            .collect()
+    }
+
     /// Whether a key types exactly `c` (lower-case).
     pub(crate) fn has_char(&self, c: char) -> bool {
         self.keys.iter().any(|k| k.ch == c)
@@ -329,5 +343,30 @@ mod tests {
                 < 0.01
         );
         assert_eq!(l.key_at(x, y), Some('g'));
+    }
+}
+
+#[cfg(test)]
+mod neighbour_tests {
+    use super::*;
+
+    #[test]
+    fn neighbours_with_gaps() {
+        // keys 90 wide on a 100 pitch, rows 110 apart (a phone's gaps)
+        let rows = ["qwertyuiop", "asdfghjkl", "zxcvbnm"];
+        let mut keys = Vec::new();
+        for (r, row) in rows.iter().enumerate() {
+            for (i, ch) in row.chars().enumerate() {
+                let x = i as f32 * 100.0 + [0.0, 50.0, 150.0][r];
+                keys.push(Key { ch, rect: Rect::new(x, r as f32 * 110.0, 90.0, 100.0) });
+            }
+        }
+        let l = Layout::new(keys);
+        let mut n = l.neighbours('n');
+        n.sort();
+        assert_eq!(n, vec!['b', 'h', 'j', 'k', 'm']);
+        let mut t = l.neighbours('t');
+        t.sort();
+        assert_eq!(t, vec!['f', 'g', 'r', 'y']);
     }
 }

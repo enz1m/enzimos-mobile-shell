@@ -306,3 +306,25 @@ fn synthetic_english() {
 fn synthetic_german() {
     synthetic("de", &["qwertzuiopü", "asdfghjklöä", "yxcvbnm"], 0.8);
 }
+
+/// A typo that is itself a word: corrected only when the context is sure, offered when it leans,
+/// and correct text left alone
+#[test]
+fn real_words() {
+    let Some(en) = data("en") else { return };
+    let mut e = Engine::empty();
+    e.add_dictionary(en);
+    let first = |phrase: &str| {
+        let (ctx, word) = Context::split(phrase);
+        let c = e.suggest(&Input::from_word(word), &ctx, Field::Normal);
+        c.first().map(|c| (c.word.clone(), c.autocorrect)).unwrap_or_default()
+    };
+    assert_eq!(first("I want to go hone"), ("home".into(), true));
+    assert_eq!(first("call me when you get hone"), ("home".into(), true));
+    assert_eq!(first("all of out"), ("our".into(), false));
+    for ok in ["I went out", "find out", "let me know", "it was fun", "he is fine", "I think so", "in the house", "we fixed a bug", "the HDR"] {
+        let (ctx, word) = Context::split(ok);
+        let c = e.suggest(&Input::from_word(word), &ctx, Field::Normal);
+        assert!(!c.first().is_some_and(|c| c.autocorrect && c.word != word), "{ok:?} changed to {:?}", c[0].word);
+    }
+}

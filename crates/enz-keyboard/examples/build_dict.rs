@@ -280,7 +280,7 @@ fn main() {
             .map(|(k, t)| (*k, *t))
             .collect();
         tri_keys.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
-        tri_keys.truncate(30_000);
+        tri_keys.truncate(80_000);
         let tri_keep: std::collections::HashSet<(usize, usize)> =
             tri_keys.into_iter().map(|e| e.0).collect();
         let name = |i: usize| {
@@ -301,12 +301,13 @@ fn main() {
                 continue;
             }
             list.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+            // (long enough lists that a real-word typo's intended word is among them: "of our")
             list.truncate(if p == START {
-                32
+                48
             } else if trigram {
-                8
+                16
             } else {
-                12
+                40
             });
             for (c, n) in list {
                 let cost = -((c as f32 - 0.5) / total).ln();

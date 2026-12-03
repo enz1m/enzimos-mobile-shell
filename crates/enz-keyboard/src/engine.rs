@@ -23,6 +23,12 @@ const SPLIT_MAX_COST: f32 = 11.0;
 const BIGRAM_WEIGHT: f32 = 0.6;
 /// Weight of a dictionary two-word context entry against the shorter contexts.
 const TRIGRAM_WEIGHT: f32 = 0.5;
+/// A real-word typo ("of out" → "our", "go hone" → "home"): the context's model must find the
+/// other word this much likelier (nats) to offer it first in the strip (e³ ≈ 20×) …
+const REAL_WORD_MARGIN: f32 = 3.0;
+/// … and this much to autocorrect it (e⁸ ≈ 3000×: measured on held-out English text, about one
+/// correct word in 10 000 changed, before what the user has typed themselves rules words out)
+const REAL_WORD_AUTO: f32 = 8.0;
 
 /// Text prediction engine. See the crate docs for an overview.
 ///
@@ -498,7 +504,21 @@ impl Engine {
             }
         }
 
+        // a typo that is itself a word ("love out house"): only with context, see `real_word`
+        let mut real = None;
+        if ac_index.is_none() && field.autocorrects() && known && completions && n_letters >= 3 {
+            real = self.real_word(&typed, &cx);
+        }
         let mut out: Vec<Candidate> = Vec::with_capacity(p.max_candidates + 1);
+        if let Some((w, lm, margin)) = real {
+            scored.retain(|(_, _, r)| r.word != w);
+            out.push(Candidate {
+                word: apply_case(pattern, &w),
+                score: -(p.lm_weight * lm),
+                kind: CandidateKind::Correction,
+                autocorrect: margin >= REAL_WORD_AUTO,
+            });
+        }
         if let Some(i) = ac_index {
             let (total, _, r) = scored.remove(i);
             out.push(Candidate {
@@ -578,6 +598,59 @@ impl Engine {
                 shortcut: false,
             });
         }
+    }
+
+    /// Whether the static model has `word` among the words seen after the context
+    fn follows(&self, word: &str, cx: &Ctx) -> bool {
+        self.langs.iter().enumerate().any(|(li, d)| {
+            let Some(id) = d.lookup(word) else { return false };
+            let Some(prev) = cx.prev_ids[li] else { return false };
+            let tri = cx.prev2_ids[li].map_or(&[][..], |p2| d.nexts2(p2, prev));
+            d.nexts(prev).iter().chain(tri).any(|e| e.0 == id)
+        })
+    }
+
+    /// A word one adjacent key away from `typed` (itself a word) that the context wants instead:
+    /// a known follower of the previous word where `typed` isn't, `REAL_WORD_MARGIN` likelier, and
+    /// never a pair the user has undone or a word the user has written there themselves.
+    fn real_word(&self, typed: &str, cx: &Ctx) -> Option<(String, f32, f32)> {
+        // (acronyms and names with inner capitals are meant as typed: "HDR", "JACK")
+        if cx.prev_ids.iter().all(Option::is_none)
+            || typed.chars().any(|c| !c.is_alphabetic())
+            || typed.chars().skip(1).any(char::is_uppercase)
+        {
+            return None;
+        }
+        let lower = typed.to_lowercase();
+        // (a word the user writes is meant: "bug" for a programmer)
+        if self.follows(&lower, cx)
+            || self.user.is_known(&lower)
+            || self.user.prob(cx.prev2.as_deref(), cx.prev.as_deref(), &lower) > 0.0
+        {
+            return None;
+        }
+        let layout = self.layout.as_ref().or(self.fallbacks.first())?;
+        let typed_lm = self.lm_cost(&lower, cx);
+        let chars: Vec<char> = lower.chars().collect();
+        let mut best: Option<(f32, String)> = None;
+        for (i, &c) in chars.iter().enumerate() {
+            for n in layout.neighbours(c) {
+                let mut v = chars.clone();
+                v[i] = n;
+                let w: String = v.into_iter().collect();
+                if !self.langs.iter().any(|d| d.lookup(&w).is_some_and(|id| d.is_suggestible(id))) || !self.follows(&w, cx) {
+                    continue;
+                }
+                if self.blocked(&w) || self.user.is_reverted(typed, &w) {
+                    continue;
+                }
+                let lm = self.lm_cost(&w, cx);
+                if lm + REAL_WORD_MARGIN <= typed_lm && best.as_ref().is_none_or(|b| lm < b.0) {
+                    best = Some((lm, w));
+                }
+            }
+        }
+        best.map(|(lm, w)| (w, lm, typed_lm - lm))
     }
 
     fn split_candidate(&self, typed: &str, cx: &Ctx) -> Option<Raw> {
