@@ -393,6 +393,7 @@ impl PhoneShell {
                         "ring" => self.hw.ring_volume = lvl,
                         "alarm" => self.hw.alarm_volume = lvl,
                         "notification" => self.hw.notification_volume = lvl,
+                        "call" => self.hw.call_volume = lvl,
                         _ => self.hw.media_volume = lvl,
                     }
                     if now.duration_since(self.last_volume_send) >= Duration::from_millis(75) {

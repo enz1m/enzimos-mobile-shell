@@ -152,6 +152,7 @@ impl PhoneShell {
                 sound_picker: None,
                 system: Default::default(),
                 vibrate_calls: None,
+                system_sounds: None,
                 local_brightness: None,
                 last_brightness_send: past,
                 pending_brightness_flush: None,

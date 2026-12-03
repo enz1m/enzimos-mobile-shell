@@ -258,6 +258,12 @@ pub struct HardwareState {
     pub alarm_volume: i32,
     #[serde(default = "default_vol")]
     pub notification_volume: i32,
+    /// The voice call's volume (in a call)
+    #[serde(default = "default_vol")]
+    pub call_volume: i32,
+    /// The stream the volume keys changed last ("media", "ring", "call", "silenced"): the HUD's
+    #[serde(default = "default_media")]
+    pub volume_stream: String,
     #[serde(default = "default_normal")]
     pub ringer_mode: String,
     #[serde(default)]
@@ -363,6 +369,9 @@ fn default_vol() -> i32 {
 fn default_normal() -> String {
     "normal".to_owned()
 }
+fn default_media() -> String {
+    "media".to_owned()
+}
 fn default_timeout() -> i32 {
     60
 }
@@ -394,6 +403,8 @@ impl Default for HardwareState {
             ring_volume: 70,
             alarm_volume: 80,
             notification_volume: 70,
+            call_volume: default_vol(),
+            volume_stream: default_media(),
             ringer_mode: "normal".to_owned(),
             dnd_enabled: false,
             night_light: false,

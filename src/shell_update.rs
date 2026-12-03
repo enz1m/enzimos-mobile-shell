@@ -55,7 +55,7 @@ impl PhoneShell {
             Message::LockScreenNow if settings_app::settings_mode() => self.shell_action("lock"),
             Message::OpenWidgetGallery if settings_app::settings_mode() => self.shell_action("widget_gallery"),
             Message::WindowOpened(id, kind) => {
-                if matches!(kind, ShellWindowKind::Hud | ShellWindowKind::Preview | ShellWindowKind::Banner)
+                if matches!(kind, ShellWindowKind::Hud | ShellWindowKind::HudWide | ShellWindowKind::Preview | ShellWindowKind::Banner)
                     && !self.windows.contains_key(&id)
                 {
                     return Task::none();
@@ -171,6 +171,7 @@ impl PhoneShell {
                 Task::none()
             }
             Message::DismissVolumeHud => self.close_volume_hud(),
+            Message::ExpandVolumeHud => self.expand_volume_hud(),
             Message::ToggleMuteMedia => {
                 let cur = self.effective_volume("media");
                 let target = if cur > 0 { 0.0 } else { 60.0 };

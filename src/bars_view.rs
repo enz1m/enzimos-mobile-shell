@@ -287,55 +287,122 @@ impl PhoneShell {
 
     /// Volume HUD window (Android 16 volume panel): a ringer / mute button over a thick vertical
     /// pill bar with the stream's icon inside, at the right edge next to the volume keys
+    /// The stream the HUD shows: the one the volume keys changed (the call's in a call)
+    fn hud_stream(&self) -> &'static str {
+        match self.hw.volume_stream.as_str() {
+            "ring" => "ring",
+            "call" => "call",
+            _ => "media",
+        }
+    }
+
+    /// The volume HUD (Android / iOS): the stream the keys change, its quick button (mute for
+    /// media, the ringer mode for the ringer) and "…" for every stream's slider
     pub(crate) fn view_volume_hud(&self) -> Element<'_, Message> {
         let p = self.palette();
-        let vol = self.effective_volume("media");
-        let muted = vol == 0;
+        let stream = self.hud_stream();
+        let vol = self.effective_volume(stream);
         let rest = p.surface_hover;
         let pressed = p.surface_selected;
-        let ink = if muted { p.danger } else { p.text };
-        let mute_btn = button(
-            container(enz_icon(if muted { "volume-x" } else { "volume-2" }).size(15.0).tint(ink).into_element())
-                .width(Length::Fixed(36.0))
-                .height(Length::Fixed(36.0))
-                .center_x(Length::Fixed(36.0))
-                .center_y(Length::Fixed(36.0)),
-        )
-        .on_press(Message::ToggleMuteMedia)
-        .padding(0)
-        .style(move |_, st| button::Style {
-            background: Some(Background::Color(if matches!(st, button::Status::Pressed) { pressed } else { rest })),
-            border: Border { radius: 18.0.into(), ..Default::default() },
-            ..Default::default()
-        });
-        let bar = self.pill_bar(
-            "music",
-            vol as f32 / 100.0,
-            |v| Message::VolumeChanged("media", v * 100.0),
-            true,
-            36.0,
-            130.0,
-            p.surface_hover,
-        );
-        let bg = p.surface_elevated;
-        let rim = Color { a: 0.10, ..p.border };
-        let panel = container(column![mute_btn, bar].spacing(6).align_x(Alignment::Center))
-            .padding(5)
-            .style(move |_| container::Style {
-                background: Some(Background::Color(bg)),
-                border: Border { color: rim, width: 1.0, radius: 23.0.into() },
-                shadow: Shadow {
-                    color: Color::from_rgba(0.0, 0.0, 0.0, 0.35),
-                    offset: Vector::new(0.0, 4.0),
-                    blur_radius: 14.0,
-                },
+        let round = move |icon: &'static str, ink: Color, size: f32, msg: Option<Message>| -> Element<'static, Message> {
+            let b = button(
+                container(enz_icon(icon).size(size).tint(ink).into_element())
+                    .width(Length::Fixed(36.0))
+                    .height(Length::Fixed(36.0))
+                    .center_x(Length::Fixed(36.0))
+                    .center_y(Length::Fixed(36.0)),
+            )
+            .padding(0)
+            .style(move |_, st| button::Style {
+                background: Some(Background::Color(if matches!(st, button::Status::Pressed) { pressed } else { rest })),
+                border: Border { radius: 18.0.into(), ..Default::default() },
                 ..Default::default()
             });
+            match msg {
+                Some(m) => b.on_press(m).into(),
+                None => b.into(),
+            }
+        };
+        let top = match stream {
+            // the ringer: a tap goes ring → vibrate → silent (Android's volume panel)
+            "ring" => {
+                let (icon, next) = match self.hw.ringer_mode.as_str() {
+                    "vibrate" => ("vibrate", "silent"),
+                    "silent" => ("bell-off", "normal"),
+                    _ => ("bell", "vibrate"),
+                };
+                let ink = if self.hw.ringer_mode == "silent" { p.danger } else { p.text };
+                round(icon, ink, 15.0, Some(Message::SetRingerMode(next)))
+            }
+            "call" => round("phone", p.text, 15.0, None),
+            _ => {
+                let muted = vol == 0;
+                round(if muted { "volume-x" } else { "volume-2" }, if muted { p.danger } else { p.text }, 15.0, Some(Message::ToggleMuteMedia))
+            }
+        };
+        let bar_icon = match stream {
+            "ring" => "bell",
+            "call" => "phone",
+            _ => "music",
+        };
+        let bar = self.pill_bar(bar_icon, vol as f32 / 100.0, move |v| Message::VolumeChanged(stream, v * 100.0), true, 36.0, 98.0, p.surface_hover);
+        let more = round("sliders-horizontal", p.text_muted, 13.0, Some(Message::ExpandVolumeHud));
+        self.hud_panel(column![top, bar, more].spacing(6).align_x(Alignment::Center).into(), Alignment::End)
+    }
+
+    /// The opened-out HUD: media, ringer, notifications and alarm (and the call, in one), side by side
+    pub(crate) fn view_volume_hud_wide(&self) -> Element<'_, Message> {
+        let p = self.palette();
+        let mut streams: Vec<(&'static str, &'static str, &'static str)> = vec![
+            ("media", "music", "Media"),
+            ("ring", "bell", "Ring"),
+            ("notification", "message-square", "Alerts"),
+            ("alarm", "alarm-clock", "Alarm"),
+        ];
+        if self.hw.call_state != "idle" {
+            streams[0] = ("call", "phone", "Call");
+        }
+        let active = self.hud_stream();
+        let mut cols = row![].spacing(10).align_y(Alignment::End);
+        for (stream, icon, label) in streams {
+            let vol = self.effective_volume(stream);
+            let bar = self.pill_bar(icon, vol as f32 / 100.0, move |v| Message::VolumeChanged(stream, v * 100.0), true, 36.0, 140.0, p.surface_hover);
+            let ink = if stream == active { p.accent } else { p.text_muted };
+            cols = cols.push(
+                column![bar, text(label).size(10.5).color(ink).wrapping(iced::widget::text::Wrapping::None)]
+                    .spacing(5)
+                    .width(Length::Fixed(48.0))
+                    .align_x(Alignment::Center),
+            );
+        }
+        self.hud_panel(cols.into(), Alignment::End)
+    }
+
+    /// The HUD's floating card, at the window's right edge
+    fn hud_panel<'a>(&self, content: Element<'a, Message>, align: Alignment) -> Element<'a, Message> {
+        let p = self.palette();
+        let bg = p.surface_elevated;
+        let rim = Color { a: 0.10, ..p.border };
+        let panel = container(content).padding(5).style(move |_| container::Style {
+            background: Some(Background::Color(bg)),
+            border: Border { color: rim, width: 1.0, radius: 23.0.into() },
+            shadow: Shadow {
+                color: Color::from_rgba(0.0, 0.0, 0.0, 0.35),
+                offset: Vector::new(0.0, 4.0),
+                blur_radius: 14.0,
+            },
+            ..Default::default()
+        });
+        let h = match align {
+            Alignment::Start => iced::alignment::Horizontal::Left,
+            Alignment::Center => iced::alignment::Horizontal::Center,
+            Alignment::End => iced::alignment::Horizontal::Right,
+        };
         container(panel)
             .padding(Padding { top: 6.0, right: 10.0, bottom: 0.0, left: 0.0 })
             .width(Length::Fill)
             .height(Length::Fill)
-            .align_x(iced::alignment::Horizontal::Right)
+            .align_x(h)
             .into()
     }
 }

@@ -40,6 +40,26 @@ pub(crate) enum SoundMsg {
     Picked(&'static str, Option<SoundList>),
     VibrateCalls(bool),
     VibrateSet(Option<bool>),
+    /// Android's system sounds (charging, lock, touch, dial pad): on / off each
+    System(Option<serde_json::Value>),
+    SystemSet(&'static str, bool),
+}
+
+/// Android's own system sounds, off unless turned on here (enzUI's design: only calls, notifications
+/// and alarms make sound): (key, title, subtitle, icon)
+const SYSTEM_SOUNDS: [(&str, &str, &str, &str); 4] = [
+    ("charging", "Charging sound", "When a charger is connected", "battery-charging"),
+    ("lock", "Screen lock sound", "When the screen locks and unlocks", "lock"),
+    ("touch", "Touch sounds", "A click on taps in Android apps", "pointer"),
+    ("dialpad", "Dial pad tones", "Tones while dialling in a call", "grid-3x3"),
+];
+
+/// Android's system sound switches (off the UI thread)
+pub(crate) fn load_system_task() -> Task<Message> {
+    Task::perform(
+        async { tokio::task::spawn_blocking(|| svc(serde_json::json!({ "op": "sound.system_get" }))).await.ok().flatten() },
+        |v| Message::Sound(SoundMsg::System(v)),
+    )
 }
 
 fn svc(req: serde_json::Value) -> Option<serde_json::Value> {
@@ -121,6 +141,26 @@ impl PhoneShell {
                 }
                 Task::none()
             }
+            SoundMsg::System(v) => {
+                if v.is_some() {
+                    self.system_sounds = v;
+                }
+                Task::none()
+            }
+            SoundMsg::SystemSet(key, on) => {
+                if let Some(serde_json::Value::Object(m)) = self.system_sounds.as_mut() {
+                    m.insert(key.to_owned(), serde_json::Value::Bool(on));
+                }
+                Task::perform(
+                    async move {
+                        tokio::task::spawn_blocking(move || svc(serde_json::json!({ "op": "sound.system_set", "key": key, "on": on })))
+                            .await
+                            .ok()
+                            .flatten()
+                    },
+                    |v| Message::Sound(SoundMsg::System(v)),
+                )
+            }
             SoundMsg::VibrateCalls(on) => {
                 self.vibrate_calls = Some(on);
                 Task::perform(
@@ -173,6 +213,26 @@ impl PhoneShell {
                 .switch(self.vibrate_calls.unwrap_or(true), |on| Message::Sound(SoundMsg::VibrateCalls(on)))
                 .into_element(),
         );
+        enz_preferences_group(col).bordered(true).into_element()
+    }
+
+    /// The System sounds group: Android's own sounds, each switchable (off by default)
+    pub(crate) fn system_sound_rows<'a>(&'a self, toks: PreferencesRowTokens) -> Element<'a, Message> {
+        let mut col = column![].spacing(2);
+        for (i, (key, title, sub, icon)) in SYSTEM_SOUNDS.iter().enumerate() {
+            if i > 0 {
+                col = col.push(self.st_divider());
+            }
+            let on = self.system_sounds.as_ref().and_then(|v| v.get(*key)?.as_bool()).unwrap_or(false);
+            col = col.push(
+                enz_preferences_row(*title)
+                    .subtitle(*sub)
+                    .icon(*icon)
+                    .tokens(toks)
+                    .switch(on, move |v| Message::Sound(SoundMsg::SystemSet(key, v)))
+                    .into_element(),
+            );
+        }
         enz_preferences_group(col).bordered(true).into_element()
     }
 

@@ -85,6 +85,7 @@ impl PhoneShell {
             BuiltinView::Settings(SettingsPage::Sound) => {
                 self.sound_picker = None;
                 fetches.push(sound_view::load_task());
+                fetches.push(sound_view::load_system_task());
             }
             BuiltinView::Settings(SettingsPage::Android) => {
                 self.android_loading = true;

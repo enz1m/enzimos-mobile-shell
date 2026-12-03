@@ -687,6 +687,8 @@ impl PhoneShell {
             self.sound_rows(row_toks),
             self.st_section("Ringer"),
             ringer_group,
+            self.st_section("System sounds"),
+            self.system_sound_rows(row_toks),
             self.st_section("Haptics"),
             enz_preferences_group(
                 column![

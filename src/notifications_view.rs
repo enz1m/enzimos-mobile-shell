@@ -517,6 +517,18 @@ impl PhoneShell {
                             if self.remember_notif_app(&app_key, &hist_name, "", None) {
                                 desktop_apps::save_config(&self.config);
                             }
+                            // the notification sound, as Android plays one for its apps (Android's
+                            // notification stream: silent / vibrate mode and Do Not Disturb hold);
+                            // the shell's own notices (screenshots, shortcuts) are silent
+                            if !self.hw.dnd_enabled
+                                && !notifications::is_quiet(n.id)
+                                && n.id < screenshot::SHELL_NOTIF_BASE
+                                && self.notif_banner_ok(&app_key)
+                            {
+                                std::thread::spawn(|| {
+                                    let _ = bridge::service(serde_json::json!({ "op": "sound.notify" }), Duration::from_secs(4));
+                                });
+                            }
                             if !self.hw.dnd_enabled && self.config.notif_banners && !notifications::is_quiet(n.id) && self.notif_banner_ok(&app_key) {
                             crate::desktop_notify::forward(
                                 &nice_app,

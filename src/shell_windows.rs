@@ -15,6 +15,29 @@ impl PhoneShell {
         task
     }
 
+    /// The HUD opened out (Android's volume panel): its small window swapped for the wide one,
+    /// which stays a little longer
+    pub(crate) fn expand_volume_hud(&mut self) -> Task<Message> {
+        if settings_app::settings_mode() {
+            return Task::none();
+        }
+        if self.hud_window.is_some_and(|id| self.windows.get(&id) == Some(&ShellWindowKind::HudWide)) {
+            return Task::none();
+        }
+        self.volume_hud_until = Some(Instant::now() + Duration::from_millis(5000));
+        let close = match self.hud_window.take() {
+            Some(old) => {
+                self.windows.remove(&old);
+                window::close(old)
+            }
+            None => Task::none(),
+        };
+        let (id, open) = open_shell_window(ShellWindowKind::HudWide, Size::new(HUD_WIDE_W, HUD_H), true);
+        self.windows.insert(id, ShellWindowKind::HudWide);
+        self.hud_window = Some(id);
+        Task::batch([open, close])
+    }
+
     /// A screenshot's picture in the corner for a moment (Android / iOS); a tap opens Photos
     pub(crate) fn show_screenshot_preview(&mut self) -> Task<Message> {
         let Some((w, h, rgba)) = screenshot::take_thumbnail() else { return Task::none() };

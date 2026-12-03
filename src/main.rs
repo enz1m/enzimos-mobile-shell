@@ -136,6 +136,8 @@ fn fmt_call_secs(secs: u64) -> String {
 /// Volume HUD window (must match the compositor's SHELL_HUD_W / SHELL_HUD_H)
 const HUD_W: f32 = 64.0;
 const HUD_H: f32 = 200.0;
+/// The opened-out HUD (must match the compositor's SHELL_HUD_WIDE_W)
+const HUD_WIDE_W: f32 = 268.0;
 /// Screenshot preview window (must match the compositor's SHELL_PREVIEW_W / SHELL_PREVIEW_H)
 const PREVIEW_W: f32 = 88.0;
 const PREVIEW_H: f32 = 196.0;
@@ -238,6 +240,8 @@ enum ShellWindowKind {
     SettingsApp,
     /// Volume HUD (right edge, above apps; compositor role "hud")
     Hud,
+    /// The HUD opened out: every stream's slider (compositor role "hud-wide")
+    HudWide,
     /// Screenshot preview (bottom left, above apps; compositor role "preview")
     Preview,
     /// Notification banner over apps (under the status bar; compositor role "banner")
@@ -564,6 +568,8 @@ struct PhoneShell {
     /// Settings → System and the Android-backed rows (system_view.rs)
     system: system_view::SysState,
     vibrate_calls: Option<bool>,
+    /// Settings → Sound → System sounds: Android's switches as `sound.system_get` returns them
+    system_sounds: Option<serde_json::Value>,
     // Smooth jitter-free slider local overrides (prevents Android echo fighting finger!)
     local_brightness: Option<(f32, Instant)>,
     last_brightness_send: Instant,
@@ -798,6 +804,7 @@ impl PhoneShell {
             Some(ShellWindowKind::Switcher) => "phone-shell:switcher".to_owned(),
             Some(ShellWindowKind::SwitcherLabels) => "phone-shell:switcher-labels".to_owned(),
             Some(ShellWindowKind::Hud) => "phone-shell:hud".to_owned(),
+            Some(ShellWindowKind::HudWide) => "phone-shell:hud-wide".to_owned(),
             Some(ShellWindowKind::Preview) => "phone-shell:preview".to_owned(),
             Some(ShellWindowKind::Banner) => "phone-shell:banner".to_owned(),
             Some(ShellWindowKind::SettingsApp) => {
@@ -847,6 +854,7 @@ impl PhoneShell {
             "ring" => self.hw.ring_volume,
             "alarm" => self.hw.alarm_volume,
             "notification" => self.hw.notification_volume,
+            "call" => self.hw.call_volume,
             _ => self.hw.media_volume,
         }
     }
@@ -1111,6 +1119,7 @@ impl PhoneShell {
             Some(ShellWindowKind::Switcher) => self.view_switcher(),
             Some(ShellWindowKind::SwitcherLabels) => self.view_switcher_labels(),
             Some(ShellWindowKind::Hud) => self.view_volume_hud(),
+            Some(ShellWindowKind::HudWide) => self.view_volume_hud_wide(),
             Some(ShellWindowKind::Preview) => self.view_screenshot_preview(),
             Some(ShellWindowKind::Banner) => self.view_heads_up_overlay(0.0).unwrap_or_else(|| Space::new().into()),
             Some(ShellWindowKind::SettingsApp) => match self.builtin_view {

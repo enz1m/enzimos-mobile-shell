@@ -105,6 +105,8 @@ pub(crate) enum Message {
     OpenNotificationApp(String),
     NotifAction(u32, String),
     DismissVolumeHud,
+    /// The HUD's "…": every stream's slider
+    ExpandVolumeHud,
     ToggleMuteMedia,
     BeginPinSetup,
     CancelPinSetup,
