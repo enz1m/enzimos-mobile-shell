@@ -175,6 +175,7 @@ impl PhoneShell {
                     format!("grp:{}\u{1e}{}", item.app, item.group_keys.join("\u{1f}"))
                 };
                 let swipe_dx = self.notif_dx(&item_key);
+                let item_code = notifications::one_time_code(&format!("{} {}", item.title, item.body));
 
                 let mut body_col = column![
                     row![
@@ -210,6 +211,16 @@ impl PhoneShell {
                         );
                     }
                     body_col = body_col.push(Space::new().height(Length::Fixed(4.0))).push(br);
+                }
+                // a one-time code in it: a button copies it (the keyboard then offers it to paste)
+                if let Some(code) = item_code {
+                    body_col = body_col.push(Space::new().height(Length::Fixed(4.0))).push(
+                        enz_button(format!("Copy {code}"), Message::CopyCode(code))
+                            .kind(ButtonKind::Secondary)
+                            .size(ButtonSize::Sm)
+                            .icon("copy")
+                            .into_element(),
+                    );
                 }
                 // an Android one's buttons (Reply opens a field under the card)
                 if !item.android_actions.is_empty() {
@@ -435,6 +446,7 @@ impl PhoneShell {
             if !body.trim().is_empty() {
                 text_col = text_col.push(text(body).size(12.0).color(p.text_muted));
             }
+            let banner_code = notifications::one_time_code(&format!("{title} {body}"));
             let banner_reply = self
                 .heads_up_android
                 .as_ref()
@@ -450,6 +462,13 @@ impl PhoneShell {
                     lead,
                     text_col,
                     match (&self.heads_up_action, banner_reply) {
+                        // a one-time code: copied with a tap
+                        _ if banner_code.is_some() => {
+                            enz_button("Copy code", Message::CopyCode(banner_code.clone().unwrap_or_default()))
+                                .kind(ButtonKind::Accent)
+                                .size(ButtonSize::Sm)
+                                .into_element()
+                        }
                         // the notification's action instead of the ✕ (the banner is flicked away)
                         (Some((id, key, label)), _) => enz_button(label.clone(), Message::HeadsUpAction(*id, key.clone()))
                             .kind(ButtonKind::Accent)
@@ -812,6 +831,19 @@ impl PhoneShell {
                         },
                         |_| Message::Noop,
                     )
+                }
+                Message::CopyCode(code) => {
+                    self.status_toast = Some("Code copied".to_owned());
+                    if self.heads_up.is_some() {
+                        self.heads_up = None;
+                        self.heads_up_action = None;
+                        self.heads_up_android = None;
+                    }
+                    let banner = self.sync_banner_window();
+                    // (through the compositor: the shell's banner and panels hold no keyboard focus,
+                    // which a Wayland copy needs)
+                    bridge::send_command(&BridgeCommand::SetClipboard { text: code });
+                    banner
                 }
                 Message::BannerReply(akey) => {
                     let Some(n) = self.hw.notifications.iter().find(|n| n.key == akey) else { return Task::none() };

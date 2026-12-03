@@ -118,6 +118,8 @@ pub(crate) enum Message {
     NotifReplyText(String),
     NotifReplySend,
     NotifReplyCancel,
+    /// A notification's one-time code to the clipboard
+    CopyCode(String),
     /// A banner's Reply (its Android key): the shade opens with the reply field
     BannerReply(String),
     DismissVolumeHud,

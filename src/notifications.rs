@@ -545,3 +545,63 @@ pub fn demo_app_allowed(app_name: &str) -> bool {
     let n = app_name.to_lowercase();
     n.contains("messag") || n.contains("chats")
 }
+
+/// A one-time code in a notification ("Your verification code is 482913"): 4–8 digits (a space or
+/// dash inside allowed: "482 913") in a text that says it's a code. None for anything else (dates,
+/// amounts, phone numbers).
+pub fn one_time_code(text: &str) -> Option<String> {
+    const WORDS: [&str; 16] = [
+        "code", "otp", "pin", "passcode", "verification", "verify", "kód", "kod", "codice", "código",
+        "bestätigung", "token", "one-time", "2fa", "login", "sign-in",
+    ];
+    let lower = text.to_lowercase();
+    if !WORDS.iter().any(|w| lower.contains(w)) {
+        return None;
+    }
+    let chars: Vec<char> = text.chars().collect();
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i].is_ascii_digit() && (i == 0 || !(chars[i - 1].is_alphanumeric() || matches!(chars[i - 1], '+' | '.' | ',' | '/' | ':' | '€' | '$' | '£'))) {
+            let mut digits = String::new();
+            let mut j = i;
+            while j < chars.len() {
+                let c = chars[j];
+                if c.is_ascii_digit() {
+                    digits.push(c);
+                } else if (c == ' ' || c == '-') && j + 1 < chars.len() && chars[j + 1].is_ascii_digit() && digits.len() == 3 {
+                    // "482 913", "482-913"
+                } else {
+                    break;
+                }
+                j += 1;
+            }
+            let after = chars.get(j).copied();
+            let clean_end = !after.is_some_and(|c| c.is_alphanumeric() || matches!(c, '.' | ',' | '/' | ':' | '%'))
+                || matches!(after, Some('.') | Some(',')) && chars.get(j + 1).is_none_or(|c| c.is_whitespace());
+            if (4..=8).contains(&digits.len()) && clean_end {
+                return Some(digits);
+            }
+            i = j.max(i + 1);
+        } else {
+            i += 1;
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod code_tests {
+    use super::one_time_code;
+
+    #[test]
+    fn codes() {
+        assert_eq!(one_time_code("Your verification code is 482913").as_deref(), Some("482913"));
+        assert_eq!(one_time_code("G-482913 is your Google verification code.").as_deref(), Some("482913"));
+        assert_eq!(one_time_code("Use code 482 913 to sign in").as_deref(), Some("482913"));
+        assert_eq!(one_time_code("Your PIN: 4821.").as_deref(), Some("4821"));
+        assert_eq!(one_time_code("Meet at 1930 tonight"), None);
+        assert_eq!(one_time_code("Code for €1500.00 payment"), None);
+        assert_eq!(one_time_code("Call me on 0871234567 about the code"), None);
+        assert_eq!(one_time_code("Dein Bestätigungscode lautet 552190").as_deref(), Some("552190"));
+    }
+}

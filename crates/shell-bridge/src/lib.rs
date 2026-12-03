@@ -507,6 +507,8 @@ pub enum BridgeCommand {
     LockFrameReady,
     /// Slide the keyboard window away / back (it closes after sliding away)
     OskSlide { up: bool },
+    /// Put text on the clipboard (the compositor's, as an app's copy would)
+    SetClipboard { text: String },
     WmHome,
     WmBack,
     /// Read the next frame back for a screenshot (answered by the `screenshot_ready` gesture)
