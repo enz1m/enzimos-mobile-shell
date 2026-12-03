@@ -267,6 +267,7 @@ impl PhoneShell {
             // (the emoji panel takes the rows' place, below)
             Some(OskExtra::Emoji) | Some(OskExtra::Clipboard) => None,
             Some(OskExtra::Accents) => Some(OSK_ACCENTS),
+            None if self.osk_symbols && self.osk_symbols2 => Some(OSK_SYMBOLS2),
             None => None,
         };
         let (row1, row2): (Element<'_, Message>, Element<'_, Message>) = match extra_keys {
@@ -283,18 +284,18 @@ impl PhoneShell {
             None => (row1, row2.into()),
         };
 
-        let shift_active = self.osk_shift;
-        let shift_btn = button(
-            container(
-                enz_icon(if self.osk_caps { "arrow-big-up-dash" } else { "arrow-big-up" })
-                    .size(16.0)
-                    .tint(if shift_active { Color::WHITE } else { fg })
-                    .into_element(),
-            )
-            .width(Length::Fixed(42.0))
-            .center_x(Length::Fixed(42.0)),
-        )
-        .on_press(Message::OskToggleShift)
+        let shift_active = self.osk_shift && !self.osk_symbols;
+        // (on the symbols: the key to their second page and back)
+        let shift_face: Element<'_, Message> = if self.osk_symbols && self.osk_extra.is_none() {
+            text(if self.osk_symbols2 { "123" } else { "=\\<" }).size(13.0).color(fg).into()
+        } else {
+            enz_icon(if self.osk_caps { "arrow-big-up-dash" } else { "arrow-big-up" })
+                .size(16.0)
+                .tint(if shift_active { Color::WHITE } else { fg })
+                .into_element()
+        };
+        let shift_btn = button(container(shift_face).width(Length::Fixed(42.0)).center_x(Length::Fixed(42.0)))
+        .on_press(if self.osk_symbols && self.osk_extra.is_none() { Message::OskToggleSymbols2 } else { Message::OskToggleShift })
         .padding([9, 2])
         .style(move |_, _| button::Style {
             background: Some(Background::Color(if shift_active { accent } else { mod_bg })),
@@ -1259,8 +1260,13 @@ impl PhoneShell {
                     self.osk_shift_at = Some(Instant::now());
                     Task::none()
                 }
+                Message::OskToggleSymbols2 => {
+                    self.osk_symbols2 = !self.osk_symbols2;
+                    Task::none()
+                }
                 Message::OskToggleSymbols => {
                     self.osk_symbols = !self.osk_symbols;
+                    self.osk_symbols2 = false;
                     self.osk_extra = None;
                     self.osk_shift = false;
                     self.osk_caps = false;

@@ -109,6 +109,7 @@ impl PhoneShell {
                 osk_leaving: None,
                 osk_shift: false,
                 osk_symbols: false,
+                osk_symbols2: false,
                 osk_caps: false,
                 osk_shift_at: None,
                 osk_last_space: None,

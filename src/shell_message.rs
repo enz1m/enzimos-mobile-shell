@@ -214,6 +214,8 @@ pub(crate) enum Message {
     OskRefresh,
     /// The emoji panel: a tab, an emoji typed
     OskEmojiTab(usize),
+    /// The symbols' second page on / off
+    OskToggleSymbols2,
     OskEmoji(String),
     /// The emoji panel's skin tone
     OskEmojiTone(u8),

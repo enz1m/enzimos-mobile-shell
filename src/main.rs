@@ -405,6 +405,13 @@ enum OskExtra {
     Clipboard,
 }
 
+/// The keyboard's second symbols page (iOS's #+=, Gboard's =\<): 10 + 10 + 8 keys
+const OSK_SYMBOLS2: &[&str] = &[
+    "[", "]", "{", "}", "#", "%", "^", "*", "+", "=",
+    "_", "\\", "|", "~", "<", ">", "€", "£", "¥", "•",
+    ".", ",", "?", "!", "'", "`", "§", "°",
+];
+
 /// Accented letters (Hungarian, German, French, Spanish, Irish, Nordic …) and currency signs
 const OSK_ACCENTS: &[&str] = &[
     "á", "é", "í", "ó", "ö", "ő", "ú", "ü", "ű", "ä",
@@ -499,6 +506,8 @@ struct PhoneShell {
     osk_leaving: Option<window::Id>,
     osk_shift: bool,
     osk_symbols: bool,
+    /// The second symbols page (brackets, # % ^ * \ | ~ < >, currency …)
+    osk_symbols2: bool,
     /// Caps lock (shift tapped twice): shift stays on after a letter
     osk_caps: bool,
     /// When shift was last tapped (a second tap soon after locks it)
