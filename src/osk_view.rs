@@ -470,7 +470,21 @@ impl PhoneShell {
         });
         // the period holds the common punctuation (Gboard / iOS)
         let period: Element<'_, Message> = container(key_btn(".".to_owned(), Some(52), false, None)).width(Length::Fixed(32.0)).into();
-        let comma: Element<'_, Message> = container(key_btn(",".to_owned(), Some(51), false, None)).width(Length::Fixed(32.0)).into();
+        // the comma's place: what the field needs most ("/" in a web address, "@" in an email one)
+        let url_like = {
+            // (most apps don't say a field is a web address: its text tells)
+            let t = format!("{}{}", self.osk_ctx.before, self.osk_ctx.after);
+            !t.is_empty()
+                && !t.contains(char::is_whitespace)
+                && (t.contains("://") || t.starts_with("www.") || (t.contains('.') && t.contains('/')))
+        };
+        let comma_key = match self.osk_field() {
+            enz_keyboard::Field::Url => key_btn("/".to_owned(), Some(53), false, None),
+            enz_keyboard::Field::Normal if url_like => key_btn("/".to_owned(), Some(53), false, None),
+            enz_keyboard::Field::Email => key_btn("@".to_owned(), Some(3), true, None),
+            _ => key_btn(",".to_owned(), Some(51), false, None),
+        };
+        let comma: Element<'_, Message> = container(comma_key).width(Length::Fixed(32.0)).into();
         let mut row4 = row![sym_btn].spacing(5).width(Length::Fill);
         if self.config.keyboard_languages.len() > 1 {
             // the next language (Settings → Languages & input lists them)
