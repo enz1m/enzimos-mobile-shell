@@ -31,6 +31,22 @@ pub(crate) fn corrects(lang: &str) -> bool {
     !matches!(lang, "hu" | "uk")
 }
 
+/// Whether `typed` may be autocorrected to `to` in `lang`: always where `corrects`, and in the
+/// other languages when only accents differ ("koszonom" → köszönöm: never a wrong word form)
+pub(crate) fn may_correct(lang: &str, typed: &str, to: &str) -> bool {
+    corrects(lang) || enz_keyboard::fold(typed).to_lowercase() == enz_keyboard::fold(to).to_lowercase()
+}
+
+#[cfg(test)]
+mod correct_tests {
+    #[test]
+    fn accents_only() {
+        assert!(super::may_correct("hu", "koszonom", "köszönöm"));
+        assert!(!super::may_correct("hu", "kosonom", "köszönöm"));
+        assert!(super::may_correct("en", "teh", "the"));
+    }
+}
+
 fn user_model() -> PathBuf {
     crate::paths::home().join(".local/share/enzui/keyboard/user.bin")
 }

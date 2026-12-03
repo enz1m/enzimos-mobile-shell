@@ -825,12 +825,15 @@ impl PhoneShell {
                     if req != self.osk_gen {
                         return Task::none();
                     }
-                    let bold = self.config.keyboard_autocorrect
-                        && self.osk_field().autocorrects()
-                        && osk_predict::corrects(&self.config.keyboard_language);
+                    let bold = self.config.keyboard_autocorrect && self.osk_field().autocorrects();
+                    let lang = self.config.keyboard_language.clone();
+                    let typed = self.osk_compose.word.clone();
                     self.osk_strip = enz_keyboard::strip(&cands)
                         .iter()
-                        .map(|c| c.map(|c| (c.word.clone(), bold && c.autocorrect)).unwrap_or_default())
+                        .map(|c| {
+                            c.map(|c| (c.word.clone(), bold && c.autocorrect && osk_predict::may_correct(&lang, &typed, &c.word)))
+                                .unwrap_or_default()
+                        })
                         .collect();
                     // the emoji the word names, in the right slot ("pizza" → 🍕)
                     if let Some(e) = osk_emoji::for_word(&self.osk_compose.word)
@@ -1577,13 +1580,13 @@ impl PhoneShell {
         }
         let mut final_word = word.clone();
         if !word.is_empty() && sep != '\'' && sep != '-' {
-            if self.config.keyboard_autocorrect
-                && field.autocorrects()
-                && osk_predict::corrects(&self.config.keyboard_language)
-                && self.osk_strip_on()
-            {
+            if self.config.keyboard_autocorrect && field.autocorrects() && self.osk_strip_on() {
                 let cands = if self.osk_cands_for == word { self.osk_cands.clone() } else { osk_predict::suggest(&word, &self.osk_compose.taps, &ctx, field) };
-                if let Some(best) = cands.first().filter(|c| c.autocorrect && c.word != word) {
+                let lang = self.config.keyboard_language.clone();
+                if let Some(best) = cands
+                    .first()
+                    .filter(|c| c.autocorrect && c.word != word && osk_predict::may_correct(&lang, &word, &c.word))
+                {
                     bridge::send_command(&BridgeCommand::InputReplace { delete: word.chars().count() as u32, text: best.word.clone() });
                     final_word = best.word.clone();
                     self.osk_compose.correction = Some(osk_compose::Correction { typed: word.clone(), corrected: final_word.clone(), sep: sep.to_string() });
