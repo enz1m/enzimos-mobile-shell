@@ -125,6 +125,7 @@ impl PhoneShell {
                 osk_emoji_search: None,
                 notif_reply: None,
                 osk_clip: None,
+                osk_clip_is_code: false,
                 osk_clip_history: Vec::new(),
                 osk_strip_down: None,
                 osk_contacts_at: None,

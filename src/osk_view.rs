@@ -1440,7 +1440,7 @@ impl PhoneShell {
             r = r.push(
                 button(
                     row![
-                        enz_icon("clipboard").size(12.0).tint(muted).into_element(),
+                        enz_icon(if self.osk_clip_is_code { "key-round" } else { "clipboard" }).size(12.0).tint(muted).into_element(),
                         text(shown).size(13.5).color(fg).wrapping(iced::widget::text::Wrapping::None),
                     ]
                     .spacing(6)

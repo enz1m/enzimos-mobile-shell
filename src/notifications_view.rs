@@ -565,6 +565,7 @@ impl PhoneShell {
                             // a one-time code just in: the keyboard offers it (memory only)
                             if let Some(code) = notifications::one_time_code(&format!("{} {}", n.summary, n.body)) {
                                 self.osk_clip = Some((code, Instant::now()));
+                                self.osk_clip_is_code = true;
                             }
                             let (nice_app, icon) =
                                 notifications::humanize_app_with_icon(&n.app_name, &n.app_icon);

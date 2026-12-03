@@ -534,6 +534,8 @@ struct PhoneShell {
     osk_strip_down: Option<(usize, Instant)>,
     /// Text copied lately (and when): the strip offers it until a key is typed (osk_clip_offer)
     osk_clip: Option<(String, Instant)>,
+    /// The offer is a one-time code from a notification (a key, not the clipboard, in the chip)
+    osk_clip_is_code: bool,
     /// The texts copied while the shell runs, newest first (memory only: copies are often
     /// passwords; nothing goes to disk)
     osk_clip_history: Vec<String>,

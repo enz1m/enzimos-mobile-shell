@@ -136,6 +136,7 @@ impl PhoneShell {
                                         && let Some(code) = notifications::one_time_code(&format!("{} {}", n.title, n.text))
                                     {
                                         self.osk_clip = Some((code, Instant::now()));
+                                        self.osk_clip_is_code = true;
                                     }
                                     // a new Android notification shows its banner over apps too (heads-up):
                                     // dismissable ones posted just now, not ongoing status ones
@@ -278,6 +279,7 @@ impl PhoneShell {
                         self.osk_clip_history.insert(0, t.clone());
                         self.osk_clip_history.truncate(20);
                         self.osk_clip = Some((t, Instant::now()));
+                        self.osk_clip_is_code = false;
                         Task::none()
                     }
                     BridgeEvent::Gesture(gesture) => match gesture.as_str() {
