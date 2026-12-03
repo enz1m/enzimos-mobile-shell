@@ -233,23 +233,29 @@ impl PhoneShell {
         leaving
     }
 
-    /// The keyboard put away with nothing else changing (hide key, Back, the field let go): in
-    /// the App Library it slides down with the search bar riding on it, then closes
+    /// The keyboard put away with nothing else changing (hide key, Back, the field let go): it
+    /// slides down (the app under it takes the room back at once), then closes; in the App Library
+    /// the search bar rides down on it
     pub(crate) fn dismiss_osk_window(&mut self) -> Task<Message> {
         let Some(id) = self.osk_window else { return Task::none() };
-        if !self.drawer_visible || self.osk_leaving.is_some() {
+        if self.osk_leaving.is_some() {
             return self.close_osk_window();
         }
+        // (what the keyboard learned, to disk)
+        osk_predict::save();
         self.osk_window = None;
         self.osk_leaving = Some(id);
-        self.drawer_kb.set(0.0);
+        bridge::send_command(&BridgeCommand::OskSlide { up: false });
+        let close = Task::perform(async { tokio::time::sleep(Duration::from_millis(300)).await }, move |_| Message::OskLeft(id));
+        if !self.drawer_visible {
+            return close;
+        }
         // the bar moves with the keyboard: its frames reach the screen a little later, so it
         // starts together with it (no head start going down)
-        bridge::send_command(&BridgeCommand::OskSlide { up: false });
+        self.drawer_kb.set(0.0);
         // the search field lets go too (iOS / Android): a tap on it then brings the keyboard
         // back (the compositor shows it for a field newly focused, not one tapped again)
         let unfocus = iced::widget::operation::focus(iced::widget::Id::new("__none__"));
-        let close = Task::perform(async { tokio::time::sleep(Duration::from_millis(300)).await }, move |_| Message::OskLeft(id));
         Task::batch([unfocus, close])
     }
 }
