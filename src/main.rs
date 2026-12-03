@@ -518,6 +518,8 @@ struct PhoneShell {
     osk_tools: bool,
     /// The emoji panel's tab (osk_emoji::TABS)
     osk_emoji_tab: usize,
+    /// Text copied lately (and when): the strip offers it until a key is typed (osk_clip_offer)
+    osk_clip: Option<(String, Instant)>,
     /// Shift was turned on by auto capitals (not by the user)
     osk_auto_shift: bool,
     /// Where the finger went down on the letter key being pressed (keyboard pixels)

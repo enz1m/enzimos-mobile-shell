@@ -472,7 +472,7 @@ impl PhoneShell {
         }
         let row4 = row4.push(emoji_btn).push(comma).push(space_btn).push(period).push(ret_btn);
 
-        let top_row: Element<'_, Message> = if self.osk_strip_on() && !self.osk_tools {
+        let top_row: Element<'_, Message> = if (self.osk_strip_on() || self.osk_clip_offer().is_some()) && !self.osk_tools {
             self.osk_strip_view()
         } else if self.osk_strip_on() {
             // (back to the suggestions)
@@ -757,6 +757,16 @@ impl PhoneShell {
                     self.osk_refresh()
                 }
                 Message::OskRefresh => self.osk_refresh(),
+                Message::OskPasteClip => {
+                    let Some((clip, _)) = self.osk_clip.take() else { return Task::none() };
+                    self.osk_compose.end_word("");
+                    bridge::send_command(&BridgeCommand::InputText { text: clip });
+                    self.osk_last_space = None;
+                    if self.config.keyboard_haptics {
+                        bridge::send_command(&BridgeCommand::Haptic { ms: 6 });
+                    }
+                    self.osk_refresh()
+                }
                 Message::OskEmojiTab(i) => {
                     self.osk_emoji_tab = i.min(osk_emoji::TABS.len() - 1);
                     iced::widget::operation::snap_to(
@@ -1130,7 +1140,40 @@ impl PhoneShell {
         let muted = p.text_muted;
         let pressed = p.surface_selected;
         let mut r = row![].spacing(0).width(Length::Fill).align_y(Alignment::Center);
-        for i in 0..3 {
+        let clip = self.osk_clip_offer();
+        if let Some(clip) = clip {
+            // the copied text, to paste (a password field shows dots)
+            let shown: String = if self.osk_ctx.sensitive() {
+                "••••••••".to_owned()
+            } else {
+                let one_line = clip.split_whitespace().collect::<Vec<_>>().join(" ");
+                let mut s: String = one_line.chars().take(40).collect();
+                if one_line.chars().count() > 40 {
+                    s.push('…');
+                }
+                s
+            };
+            let chip_bg = Color { a: 0.12, ..fg };
+            r = r.push(
+                button(
+                    row![
+                        enz_icon("clipboard").size(12.0).tint(muted).into_element(),
+                        text(shown).size(13.5).color(fg).wrapping(iced::widget::text::Wrapping::None),
+                    ]
+                    .spacing(6)
+                    .align_y(Alignment::Center),
+                )
+                .on_press(Message::OskPasteClip)
+                .padding([3, 10])
+                .style(move |_, st| button::Style {
+                    background: Some(Background::Color(if matches!(st, button::Status::Pressed) { pressed } else { chip_bg })),
+                    border: Border { radius: 12.0.into(), ..Default::default() },
+                    ..Default::default()
+                }),
+            );
+            r = r.push(Space::new().width(Length::Fill));
+        }
+        for i in (0..3).filter(|_| clip.is_none()) {
             if i > 0 {
                 r = r.push(container(Space::new()).width(Length::Fixed(1.0)).height(Length::Fixed(16.0)).style(move |_| container::Style {
                     background: Some(Background::Color(Color { a: 0.25, ..muted })),
@@ -1180,8 +1223,21 @@ impl PhoneShell {
         row![tools, r, hide].spacing(2).height(Length::Fixed(25.0)).align_y(Alignment::Center).into()
     }
 
+    /// Text copied within the last minute, offered in the strip while no word is being typed
+    pub(crate) fn osk_clip_offer(&self) -> Option<&str> {
+        self.osk_clip
+            .as_ref()
+            .filter(|(_, at)| at.elapsed() < Duration::from_secs(60))
+            .filter(|_| self.osk_compose.word.is_empty())
+            .map(|(t, _)| t.as_str())
+    }
+
     /// Ask for suggestions for the word being typed (or the next word), off the UI thread
     pub(crate) fn osk_refresh(&mut self) -> Task<Message> {
+        // (typing ends the copied text's offer)
+        if !self.osk_compose.word.is_empty() {
+            self.osk_clip = None;
+        }
         if !self.osk_strip_on() {
             self.osk_strip.clear();
             self.osk_cands.clear();

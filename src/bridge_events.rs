@@ -265,6 +265,10 @@ impl PhoneShell {
                         ended
                     }
                     BridgeEvent::TextContext(ctx) => self.osk_context_changed(ctx),
+                    BridgeEvent::Clipboard(t) => {
+                        self.osk_clip = Some((t, Instant::now()));
+                        Task::none()
+                    }
                     BridgeEvent::Gesture(gesture) => match gesture.as_str() {
                         // The app processes (settings mode) have no keyboard, shade, App Library or
                         // Home: the gestures driving those are the main shell's alone

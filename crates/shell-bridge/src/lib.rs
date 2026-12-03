@@ -608,6 +608,8 @@ pub enum BridgeEvent {
     Gesture(String),
     /// The focused text field changed (the on-screen keyboard's context)
     TextContext(TextContext),
+    /// Text just copied (any app): the keyboard offers it for pasting
+    Clipboard(String),
 }
 
 /// The focused text field, from the app's text-input (the compositor's `text_context` message).
@@ -803,6 +805,11 @@ pub fn subscription() -> Subscription<BridgeEvent> {
                                         Some("text_context") => {
                                             if let Ok(ctx) = serde_json::from_value::<TextContext>(val) {
                                                 let _ = output.send(BridgeEvent::TextContext(ctx)).await;
+                                            }
+                                        }
+                                        Some("clipboard") => {
+                                            if let Some(t) = val.get("text").and_then(|v| v.as_str()) {
+                                                let _ = output.send(BridgeEvent::Clipboard(t.to_owned())).await;
                                             }
                                         }
                                         Some("gesture") => {

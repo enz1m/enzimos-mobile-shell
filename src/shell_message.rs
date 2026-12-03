@@ -197,6 +197,8 @@ pub(crate) enum Message {
     /// The emoji panel: a tab, an emoji typed
     OskEmojiTab(usize),
     OskEmoji(String),
+    /// Paste the copied text the strip offers
+    OskPasteClip,
     /// Settings → Apps → Default apps
     DefaultApps(default_apps::DefaultAppsMsg),
     /// The held delete's own chain (by when it went down: a later press starts a new one)
