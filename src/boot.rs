@@ -124,6 +124,7 @@ impl PhoneShell {
                 osk_emoji_tab: 1,
                 osk_emoji_search: None,
                 osk_clip: None,
+                osk_clip_history: Vec::new(),
                 osk_strip_down: None,
                 osk_auto_shift: false,
                 osk_tap: None,

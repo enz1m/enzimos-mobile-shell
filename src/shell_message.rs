@@ -213,6 +213,9 @@ pub(crate) enum Message {
     OskEmojiSearchKey(char),
     /// Paste the copied text the strip offers
     OskPasteClip,
+    /// The clipboard panel: paste entry i, forget them all
+    OskClipPaste(usize),
+    OskClipClear,
     /// A strip suggestion pressed / let go (a long press removes it)
     OskStripDown(usize),
     OskStripUp(usize),

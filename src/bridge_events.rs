@@ -266,6 +266,9 @@ impl PhoneShell {
                     }
                     BridgeEvent::TextContext(ctx) => self.osk_context_changed(ctx),
                     BridgeEvent::Clipboard(t) => {
+                        self.osk_clip_history.retain(|c| *c != t);
+                        self.osk_clip_history.insert(0, t.clone());
+                        self.osk_clip_history.truncate(20);
                         self.osk_clip = Some((t, Instant::now()));
                         Task::none()
                     }

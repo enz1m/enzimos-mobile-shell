@@ -401,6 +401,8 @@ pub(crate) enum SchedKind {
 enum OskExtra {
     Emoji,
     Accents,
+    /// The text copied lately (osk_clip_history)
+    Clipboard,
 }
 
 /// Accented letters (Hungarian, German, French, Spanish, Irish, Nordic …) and currency signs
@@ -527,6 +529,9 @@ struct PhoneShell {
     osk_strip_down: Option<(usize, Instant)>,
     /// Text copied lately (and when): the strip offers it until a key is typed (osk_clip_offer)
     osk_clip: Option<(String, Instant)>,
+    /// The texts copied while the shell runs, newest first (memory only: copies are often
+    /// passwords; nothing goes to disk)
+    osk_clip_history: Vec<String>,
     /// Shift was turned on by auto capitals (not by the user)
     osk_auto_shift: bool,
     /// Where the finger went down on the letter key being pressed (keyboard pixels)

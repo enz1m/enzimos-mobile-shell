@@ -138,8 +138,30 @@ impl PhoneShell {
             },
             ..Default::default()
         });
+        let clip_on = self.osk_extra == Some(OskExtra::Clipboard);
+        let clip_btn = button(
+            container(enz_icon("clipboard").size(13.0).tint(if clip_on { Color::WHITE } else { fg }).into_element())
+                .width(Length::Fill)
+                .center_x(Length::Fill),
+        )
+        .on_press(Message::OskExtra((!clip_on).then_some(OskExtra::Clipboard)))
+        .padding([5, 2])
+        .width(Length::Fill)
+        .style(move |_, status| button::Style {
+            background: Some(Background::Color(if clip_on {
+                accent
+            } else {
+                match status {
+                    button::Status::Pressed => key_pressed,
+                    _ => mod_bg,
+                }
+            })),
+            border: Border { radius: 6.0.into(), ..Default::default() },
+            ..Default::default()
+        });
         let aux_row = row![
             accent_toggle,
+            clip_btn,
             aux_btn("Esc", 1, false),
             aux_btn("Tab", 15, false),
             aux_btn("/", 53, false),
@@ -243,7 +265,7 @@ impl PhoneShell {
         };
         let extra_keys: Option<&[&str]> = match self.osk_extra {
             // (the emoji panel takes the rows' place, below)
-            Some(OskExtra::Emoji) => None,
+            Some(OskExtra::Emoji) | Some(OskExtra::Clipboard) => None,
             Some(OskExtra::Accents) => Some(OSK_ACCENTS),
             None => None,
         };
@@ -596,6 +618,52 @@ impl PhoneShell {
             .spacing(6)
             .width(Length::Fill)
             .height(Length::Fill)
+        } else if self.osk_extra == Some(OskExtra::Clipboard) {
+            // the clipboard panel: the texts copied lately, newest first (dots in a password field)
+            let masked = self.osk_ctx.sensitive();
+            let mut list = column![].spacing(4).width(Length::Fill);
+            for (i, c) in self.osk_clip_history.iter().enumerate() {
+                let one_line = c.split_whitespace().collect::<Vec<_>>().join(" ");
+                let mut shown: String = if masked { "••••••••".to_owned() } else { one_line.chars().take(90).collect() };
+                if !masked && one_line.chars().count() > 90 {
+                    shown.push('…');
+                }
+                list = list.push(
+                    button(text(shown).size(13.5).color(fg).wrapping(iced::widget::text::Wrapping::WordOrGlyph))
+                        .on_press(Message::OskClipPaste(i))
+                        .padding([8, 10])
+                        .width(Length::Fill)
+                        .style(move |_, status| button::Style {
+                            background: Some(Background::Color(match status {
+                                button::Status::Pressed => key_pressed,
+                                _ => key_bg,
+                            })),
+                            border: Border { radius: 8.0.into(), ..Default::default() },
+                            ..Default::default()
+                        }),
+                );
+            }
+            let panel: Element<'_, Message> = if self.osk_clip_history.is_empty() {
+                container(text("What you copy shows here (kept in memory only)").size(13.0).color(p.text_muted))
+                    .center_x(Length::Fill)
+                    .center_y(Length::Fill)
+                    .into()
+            } else {
+                crate::mobile_scroll(list).height(Length::Fill).width(Length::Fill).into()
+            };
+            let bar = row![
+                text("Clipboard").size(13.0).color(p.text_muted).width(Length::Fill),
+                button(text("Clear").size(13.0).color(fg))
+                    .on_press(Message::OskClipClear)
+                    .padding([3, 10])
+                    .style(move |_, _| button::Style {
+                        background: Some(Background::Color(mod_bg)),
+                        border: Border { radius: 10.0.into(), ..Default::default() },
+                        ..Default::default()
+                    }),
+            ]
+            .align_y(Alignment::Center);
+            column![bar, panel, row4].spacing(6).width(Length::Fill).height(Length::Fill)
         } else if emoji_mode {
             let tab = self.osk_emoji_tab.min(osk_emoji::TABS.len() - 1);
             let tone = self.config.keyboard_emoji_tone;
@@ -926,6 +994,23 @@ impl PhoneShell {
                         bridge::send_command(&BridgeCommand::Haptic { ms: 6 });
                     }
                     self.osk_refresh()
+                }
+                Message::OskClipPaste(i) => {
+                    let Some(clip) = self.osk_clip_history.get(i).cloned() else { return Task::none() };
+                    self.osk_clip = None;
+                    self.osk_compose.end_word("");
+                    bridge::send_command(&BridgeCommand::InputText { text: clip });
+                    self.osk_extra = None;
+                    self.osk_last_space = None;
+                    if self.config.keyboard_haptics {
+                        bridge::send_command(&BridgeCommand::Haptic { ms: 6 });
+                    }
+                    self.osk_refresh()
+                }
+                Message::OskClipClear => {
+                    self.osk_clip_history.clear();
+                    self.osk_clip = None;
+                    Task::none()
                 }
                 Message::OskEmojiTab(i) => {
                     self.osk_emoji_tab = i.min(osk_emoji::TABS.len() - 1);
