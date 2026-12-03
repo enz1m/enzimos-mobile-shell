@@ -214,7 +214,25 @@ impl PhoneShell {
             open_shell_window(ShellWindowKind::Osk, Size::new(crate::screen::w(), OSK_H), false);
         self.windows.insert(id, ShellWindowKind::Osk);
         self.osk_window = Some(id);
-        open_task
+        // contacts' names are words (not "corrected", and suggested): read now and then
+        let names = if self.osk_contacts_at.is_none_or(|t| t.elapsed() > std::time::Duration::from_secs(600)) {
+            self.osk_contacts_at = Some(std::time::Instant::now());
+            Task::perform(
+                async {
+                    let words: Vec<String> = crate::phone_api::contacts()
+                        .await
+                        .into_iter()
+                        .flat_map(|c| c.name.split(|ch: char| !ch.is_alphabetic()).map(str::to_owned).collect::<Vec<_>>())
+                        .filter(|w| w.chars().count() >= 2)
+                        .collect();
+                    osk_predict::set_names(words);
+                },
+                |()| Message::Noop,
+            )
+        } else {
+            Task::none()
+        };
+        Task::batch([open_task, names])
     }
 
     pub(crate) fn close_osk_window(&mut self) -> Task<Message> {

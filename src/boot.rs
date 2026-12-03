@@ -127,6 +127,7 @@ impl PhoneShell {
                 osk_clip: None,
                 osk_clip_history: Vec::new(),
                 osk_strip_down: None,
+                osk_contacts_at: None,
                 osk_auto_shift: false,
                 osk_tap: None,
                 osk_glide: None,

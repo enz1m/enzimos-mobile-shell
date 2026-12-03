@@ -330,3 +330,19 @@ fn corrections_for_existing_word() {
             .all(|c| !c.autocorrect && c.kind != CandidateKind::Typed)
     );
 }
+
+#[test]
+fn contact_names_are_words() {
+    let mut e = enz_keyboard::Engine::empty();
+    let mut b = enz_keyboard::DictionaryBuilder::new("en");
+    for w in ["the", "shiv", "show", "she"] {
+        b.add_word(w, 5.0, enz_keyboard::WordFlags::default());
+    }
+    e.add_dictionary(std::sync::Arc::new(b.build()));
+    assert!(!e.is_known("Siobhan"));
+    e.set_extra_words(["Siobhan".to_owned(), "O'Neill".to_owned(), "x".to_owned()]);
+    assert!(e.is_known("Siobhan"));
+    assert!(e.is_known("siobhan"));
+    let c = e.suggest(&enz_keyboard::Input::from_word("Siob"), &enz_keyboard::Context::default(), enz_keyboard::Field::Normal);
+    assert!(c.iter().any(|c| c.word == "Siobhan"), "{c:?}");
+}

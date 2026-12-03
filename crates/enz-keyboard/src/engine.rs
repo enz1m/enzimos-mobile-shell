@@ -41,6 +41,9 @@ pub struct Engine {
     fallbacks: Vec<Layout>,
     user: UserModel,
     user_dict: Dictionary,
+    /// Words the app knows to be right though no dictionary has them (contacts' names): known,
+    /// suggested, never saved
+    extra: std::collections::HashSet<String>,
     params: Params,
 }
 
@@ -86,6 +89,7 @@ impl Engine {
                 Layout::greek(),
             ],
             user: UserModel::default(),
+            extra: Default::default(),
             user_dict: DictionaryBuilder::new("user").build(),
             params: Params::default(),
         }
@@ -182,6 +186,9 @@ impl Engine {
             return true;
         }
         let lw = word.to_lowercase();
+        if self.extra.contains(&lw) {
+            return true;
+        }
         case_pattern(word) != CasePattern::AsDictionary && self.user.is_known(&lw)
     }
 
@@ -863,6 +870,19 @@ impl Engine {
         }
     }
 
+    /// Words that are right though no dictionary has them (contacts' names): known (never
+    /// autocorrected) and suggested, but not learned or saved; each call replaces the last set
+    pub fn set_extra_words(&mut self, words: impl IntoIterator<Item = String>) {
+        self.extra = words
+            .into_iter()
+            .map(|w| w.trim().to_owned())
+            .filter(|w| w.chars().count() >= 2 && w.chars().count() <= crate::dict::MAX_KEY && w.chars().all(char::is_alphabetic))
+            .filter(|w| !self.langs.iter().any(|d| d.is_valid(w)))
+            .map(|w| w.to_lowercase())
+            .collect();
+        self.rebuild_user_dict();
+    }
+
     /// Adds a word to the user's dictionary right away (e.g. "add to dictionary").
     pub fn learn_word(&mut self, word: &str) {
         let word = word.trim();
@@ -927,6 +947,12 @@ impl Engine {
         let mut b = DictionaryBuilder::new("user");
         for (w, eff) in self.user.known_words() {
             b.add_word(w, (12.0 - (1.0 + eff).ln()).max(1.0), WordFlags::default());
+        }
+        // (names: capitalised, a middling frequency)
+        for w in &self.extra {
+            if !self.user.is_known(w) {
+                b.add_word(&crate::fold::capitalize(w), 9.0, WordFlags::default());
+            }
         }
         self.user_dict = b.build();
     }

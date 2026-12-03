@@ -528,6 +528,8 @@ struct PhoneShell {
     notif_reply: Option<(String, String, i32, String)>,
     /// The emoji panel's search (its query), while it's open
     osk_emoji_search: Option<String>,
+    /// When the contacts' names were last given to the keyboard
+    osk_contacts_at: Option<Instant>,
     /// A strip suggestion pressed (which, since when): held long, it's removed
     osk_strip_down: Option<(usize, Instant)>,
     /// Text copied lately (and when): the strip offers it until a key is typed (osk_clip_offer)

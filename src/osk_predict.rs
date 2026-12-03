@@ -165,6 +165,15 @@ pub(crate) fn learn(ctx: Context, word: String) {
     save_soon();
 }
 
+/// Contacts' names: known words (never autocorrected), suggested, not saved
+pub(crate) fn set_names(words: Vec<String>) {
+    let Some(e) = engine() else { return };
+    log::info!("keyboard: {} words from contacts' names", words.len());
+    if let Ok(mut e) = e.write() {
+        e.set_extra_words(words);
+    }
+}
+
 /// A suggestion held down in the strip: never suggested again (and no longer the user's own word,
 /// so a learned typo gets corrected again)
 pub(crate) fn block(word: String) {
