@@ -150,6 +150,7 @@ const PAGES: &[(SettingsPage, &str)] = &[
     (SettingsPage::Wallpaper, "wallpaper"),
     (SettingsPage::LockScreenStyle, "lock-screen"),
     (SettingsPage::Fingerprints, "fingerprints"),
+    (SettingsPage::MedicalId, "medical-id"),
     (SettingsPage::System, "system"),
     (SettingsPage::DateTime, "date-time"),
     (SettingsPage::Languages, "languages"),
@@ -173,7 +174,7 @@ pub fn settings_parent(p: SettingsPage) -> Option<SettingsPage> {
         | SettingsPage::AppearanceLayout
         | SettingsPage::AppearanceHome => Some(SettingsPage::Appearance),
         SettingsPage::Wallpaper => Some(SettingsPage::Display),
-        SettingsPage::LockScreenStyle | SettingsPage::Fingerprints => Some(SettingsPage::Security),
+        SettingsPage::LockScreenStyle | SettingsPage::Fingerprints | SettingsPage::MedicalId => Some(SettingsPage::Security),
         SettingsPage::DateTime
         | SettingsPage::Languages
         | SettingsPage::Storage

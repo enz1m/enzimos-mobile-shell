@@ -100,6 +100,8 @@ pub(crate) enum Message {
     LockEmergencyDelete,
     LockEmergencyChecked(String, bool),
     LockEmergencyCall,
+    /// Medical ID (settings page, lock screen card)
+    Medical(medical_id::MedicalMsg),
     /// The keypad's Enter (after a reboot: Android's PIN, any length, goes to Android)
     LockPinEnter,
     /// Android's answer to `UnlockAndroid`: ok | wrongpin <timeout ms> | err …

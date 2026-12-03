@@ -89,6 +89,7 @@ impl PhoneShell {
             Message::Noop => Task::none(),
             m @ (Message::ConsentAsk(..) | Message::ConsentAnswer(..) | Message::PermsLoaded(..) | Message::PermSet(..) | Message::PermForget(..)) => self.update_permissions(m),
             Message::DefaultApps(m) => self.update_default_apps(m),
+            Message::Medical(m) => self.update_medical(m),
             Message::OskLeft(id) => {
                 if self.osk_leaving == Some(id) {
                     self.osk_leaving = None;

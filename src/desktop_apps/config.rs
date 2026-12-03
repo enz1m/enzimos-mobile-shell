@@ -42,6 +42,9 @@ pub struct ShellConfig {
     pub lock_glance: bool,
     #[serde(default)]
     pub lock_pin_hash: Option<String>,
+    /// Medical ID and emergency contacts (Settings → Security → Medical ID)
+    #[serde(default)]
+    pub medical_id: crate::medical_id::MedicalId,
     /// Suspend (SIGSTOP) apps this many seconds after they leave the screen (0 = never)
     #[serde(default = "default_suspend_after")]
     pub suspend_after_secs: u64,
@@ -387,6 +390,7 @@ impl Default for ShellConfig {
             ui_font: default_font_key(),
             lock_glance: true,
             lock_pin_hash: None,
+            medical_id: Default::default(),
             suspend_after_secs: default_suspend_after(),
             background_allowed: Vec::new(),
             hibernate_after_secs: default_hibernate_after(),

@@ -98,7 +98,26 @@ impl PhoneShell {
         } else {
             "Emergency numbers only"
         };
+        // the Medical ID, when the owner shares it here
+        let medical: Element<'_, Message> = if self.config.medical_id.on_lock && !self.config.medical_id.is_empty() {
+            button(
+                row![enz_icon("heart-pulse").size(14.0).tint(red).into_element(), text("Medical ID").size(13.5).color(Color::WHITE)]
+                    .spacing(6)
+                    .align_y(Alignment::Center),
+            )
+            .on_press(Message::Medical(crate::medical_id::MedicalMsg::ShowOnLock(true)))
+            .padding([5, 12])
+            .style(|_, _| button::Style {
+                background: Some(Background::Color(Color::from_rgba(1.0, 1.0, 1.0, 0.14))),
+                border: Border { radius: 14.0.into(), ..Default::default() },
+                ..Default::default()
+            })
+            .into()
+        } else {
+            Space::new().height(Length::Fixed(0.0)).into()
+        };
         column![
+            medical,
             text(if number.is_empty() { " ".to_owned() } else { number }).size(30.0).color(Color::WHITE),
             text(hint).size(12.0).color(if ok || self.lock_emergency.as_ref().is_some_and(|n| n.is_empty()) { red } else { p.text_muted }),
             Space::new().height(Length::Fixed(4.0)),
@@ -283,7 +302,9 @@ impl PhoneShell {
             );
         }
 
-        let unlock_section: Element<'_, Message> = if has_pin && self.lock_emergency.is_some() {
+        let unlock_section: Element<'_, Message> = if has_pin && self.lock_medical {
+            self.view_lock_medical()
+        } else if has_pin && self.lock_emergency.is_some() {
             self.view_lock_emergency()
         } else if has_pin {
             let mut dots = row![].spacing(14).align_y(Alignment::Center);
@@ -638,6 +659,7 @@ impl PhoneShell {
                     self.update(Message::ShowLockPad)
                 }
                 Message::LockEmergency(open) => {
+                    self.lock_medical = false;
                     self.lock_emergency = open.then(String::new);
                     self.lock_emergency_ok = false;
                     Task::none()
@@ -685,6 +707,7 @@ impl PhoneShell {
                 }
                 Message::HideLockPad => {
                     self.lock_emergency = None;
+                    self.lock_medical = false;
                     self.lock_pending_open = None;
                     if self.lock_pad {
                         self.animate_lock_pad(false);

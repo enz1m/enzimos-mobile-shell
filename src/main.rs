@@ -32,6 +32,7 @@ mod osk_predict;
 mod screen_inhibit;
 mod default_apps;
 mod osk_emoji;
+mod medical_id;
 mod linux_backup;
 mod app_link_view;
 mod mobile_view;
@@ -309,6 +310,8 @@ enum SettingsPage {
     LockScreenStyle,
     /// Security → Fingerprints
     Fingerprints,
+    /// Security → Medical ID (medical_id.rs)
+    MedicalId,
     /// System and its pages (system_view.rs)
     System,
     DateTime,
@@ -759,6 +762,8 @@ struct PhoneShell {
     /// The lock screen's emergency keypad (its number), and whether that number is one
     lock_emergency: Option<String>,
     lock_emergency_ok: bool,
+    /// The lock screen shows the Medical ID (from the emergency keypad)
+    lock_medical: bool,
     lock_error: Option<String>,
     /// The PIN went to Android (`UnlockAndroid`, after a reboot): waiting for its answer
     android_unlock_pending: bool,

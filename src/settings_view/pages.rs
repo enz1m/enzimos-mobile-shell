@@ -775,6 +775,17 @@ impl PhoneShell {
                     .action("", Message::OpenBuiltin(BuiltinView::Settings(SettingsPage::Fingerprints)))
                     .into_element(),
                 self.st_divider(),
+                enz_preferences_row("Medical ID")
+                    .subtitle(if self.config.medical_id.on_lock && !self.config.medical_id.is_empty() {
+                        "Shown from Emergency on the lock screen"
+                    } else {
+                        "Health details and emergency contacts"
+                    })
+                    .icon("heart-pulse")
+                    .tokens(row_toks)
+                    .action("", Message::OpenBuiltin(BuiltinView::Settings(SettingsPage::MedicalId)))
+                    .into_element(),
+                self.st_divider(),
                 // a row of this group like the others
                 enz_preferences_row("Lock Screen style")
                     .subtitle(format!(
