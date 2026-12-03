@@ -31,6 +31,7 @@ mod osk_compose;
 mod osk_predict;
 mod screen_inhibit;
 mod default_apps;
+mod osk_emoji;
 mod linux_backup;
 mod app_link_view;
 mod mobile_view;
@@ -399,14 +400,6 @@ enum OskExtra {
     Accents,
 }
 
-/// Common emoji, the keyboard's emoji panel (needs noto-fonts-emoji in the chroot)
-/// (10 + 10 on the first two rows, 8 between shift and delete on the third)
-const OSK_EMOJI: &[&str] = &[
-    "😀", "😂", "🥲", "😊", "😍", "😘", "😎", "🤔", "😅", "😭",
-    "😡", "😉", "😴", "😱", "👍", "👎", "👏", "🙏", "💪", "🙌",
-    "❤️", "🔥", "✨", "🎉", "💯", "✅", "☕", "🍺",
-];
-
 /// Accented letters (Hungarian, German, French, Spanish, Irish, Nordic …) and currency signs
 const OSK_ACCENTS: &[&str] = &[
     "á", "é", "í", "ó", "ö", "ő", "ú", "ü", "ű", "ä",
@@ -523,6 +516,8 @@ struct PhoneShell {
     osk_gen: u64,
     /// The tools row (Esc, Tab, arrows) shown instead of the suggestions
     osk_tools: bool,
+    /// The emoji panel's tab (osk_emoji::TABS)
+    osk_emoji_tab: usize,
     /// Shift was turned on by auto capitals (not by the user)
     osk_auto_shift: bool,
     /// Where the finger went down on the letter key being pressed (keyboard pixels)

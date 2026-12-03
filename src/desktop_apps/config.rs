@@ -133,6 +133,9 @@ pub struct ShellConfig {
     /// A capital at the start of a sentence
     #[serde(default = "default_true")]
     pub keyboard_auto_caps: bool,
+    /// The emoji typed last, newest first (the emoji panel's first tab)
+    #[serde(default)]
+    pub keyboard_recent_emoji: Vec<String>,
     /// Desktop ids of apps whose notifications are blocked (App info → Notifications)
     #[serde(default)]
     pub muted_notif_apps: Vec<String>,
@@ -411,6 +414,7 @@ impl Default for ShellConfig {
             keyboard_suggestions: true,
             keyboard_autocorrect: true,
             keyboard_auto_caps: true,
+            keyboard_recent_emoji: Vec::new(),
             muted_notif_apps: Vec::new(),
             notif_off_channels: Vec::new(),
             notif_lock_hidden_apps: Vec::new(),

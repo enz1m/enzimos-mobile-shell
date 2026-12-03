@@ -46,6 +46,8 @@ zvariant_utils = { git = "https://github.com/enz1m/enzim-zbus.git", rev = "e1826
 # the shell's own crates (crates/): imported under their old module names in main.rs
 shell-bridge = { path = "crates/shell-bridge" }
 enz-keyboard = { path = "crates/enz-keyboard" }
+# every emoji, by category, with names (the keyboard's emoji panel and suggestions)
+emojis = "0.9"
 shell-fonts = { path = "crates/shell-fonts" }
 shell-palette = { path = "crates/shell-palette" }
 shell-time = { path = "crates/shell-time" }

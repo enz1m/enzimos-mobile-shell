@@ -242,7 +242,8 @@ impl PhoneShell {
             .into()
         };
         let extra_keys: Option<&[&str]> = match self.osk_extra {
-            Some(OskExtra::Emoji) => Some(OSK_EMOJI),
+            // (the emoji panel takes the rows' place, below)
+            Some(OskExtra::Emoji) => None,
             Some(OskExtra::Accents) => Some(OSK_ACCENTS),
             None => None,
         };
@@ -324,7 +325,11 @@ impl PhoneShell {
                 row3 = row3.push(key_btn(shown, osk_layouts::keycode(lbl), false, origin));
             }
         }
-        row3 = row3.push(del_btn);
+        let emoji_mode = self.osk_extra == Some(OskExtra::Emoji);
+        let mut del_btn = Some(del_btn);
+        if !emoji_mode && let Some(d) = del_btn.take() {
+            row3 = row3.push(d);
+        }
 
         let sym_btn = button(
             container(
@@ -491,11 +496,74 @@ impl PhoneShell {
         } else {
             aux_row.into()
         };
-        let keyboard: Element<'_, Message> = container(
-            column![top_row, row1, row2, row3, row4]
-                .spacing(6)
-                .width(Length::Fill),
-        )
+        // the emoji panel: the strip's and the letter rows' place (the keyboard keeps its height)
+        let body = if emoji_mode {
+            let tab = self.osk_emoji_tab.min(osk_emoji::TABS.len() - 1);
+            let list: Vec<&str> = match osk_emoji::TABS[tab].1 {
+                Some(g) => osk_emoji::group(g).to_vec(),
+                None => self.config.keyboard_recent_emoji.iter().map(String::as_str).collect(),
+            };
+            const PER_ROW: usize = 8;
+            let mut grid = column![].spacing(2).width(Length::Fill);
+            for chunk in list.chunks(PER_ROW) {
+                let mut line = row![].spacing(2).width(Length::Fill);
+                for &e in chunk {
+                    line = line.push(
+                        button(container(text(e).size(25.0)).width(Length::Fill).center_x(Length::Fill))
+                            .on_press(Message::OskEmoji(e.to_owned()))
+                            .padding([5, 0])
+                            .width(Length::FillPortion(1))
+                            .style(move |_, status| button::Style {
+                                background: matches!(status, button::Status::Pressed).then_some(Background::Color(key_pressed)),
+                                border: Border { radius: 8.0.into(), ..Default::default() },
+                                ..Default::default()
+                            }),
+                    );
+                }
+                for _ in chunk.len()..PER_ROW {
+                    line = line.push(Space::new().width(Length::FillPortion(1)));
+                }
+                grid = grid.push(line);
+            }
+            let grid: Element<'_, Message> = if list.is_empty() {
+                container(text("Emoji you use show here").size(13.0).color(p.text_muted))
+                    .center_x(Length::Fill)
+                    .center_y(Length::Fill)
+                    .into()
+            } else {
+                crate::mobile_scroll(grid)
+                    .id(iced::widget::Id::new("osk-emoji"))
+                    .height(Length::Fill)
+                    .width(Length::Fill)
+                    .into()
+            };
+            let mut tabs = row![].spacing(2).width(Length::Fill).align_y(Alignment::Center);
+            for (i, (icon, _)) in osk_emoji::TABS.iter().enumerate() {
+                let on = i == tab;
+                tabs = tabs.push(
+                    button(container(text(*icon).size(16.0)).width(Length::Fill).center_x(Length::Fill))
+                        .on_press(Message::OskEmojiTab(i))
+                        .padding([5, 0])
+                        .width(Length::FillPortion(1))
+                        .style(move |_, status| button::Style {
+                            background: if on {
+                                Some(Background::Color(mod_bg))
+                            } else {
+                                matches!(status, button::Status::Pressed).then_some(Background::Color(key_pressed))
+                            },
+                            border: Border { radius: 7.0.into(), ..Default::default() },
+                            ..Default::default()
+                        }),
+                );
+            }
+            if let Some(d) = del_btn.take() {
+                tabs = tabs.push(d);
+            }
+            column![column![grid, tabs].spacing(4).height(Length::Fill), row4].spacing(6).width(Length::Fill)
+        } else {
+            column![top_row, row1, row2, row3, row4].spacing(6).width(Length::Fill)
+        };
+        let keyboard: Element<'_, Message> = container(body)
         .padding(Padding {
             top: 6.0,
             right: 6.0,
@@ -630,6 +698,12 @@ impl PhoneShell {
                         .iter()
                         .map(|c| c.map(|c| (c.word.clone(), bold && c.autocorrect)).unwrap_or_default())
                         .collect();
+                    // the emoji the word names, in the right slot ("pizza" → 🍕)
+                    if let Some(e) = osk_emoji::for_word(&self.osk_compose.word)
+                        && self.osk_strip.len() == 3
+                    {
+                        self.osk_strip[2] = (e.to_owned(), false);
+                    }
                     self.osk_cands_for = self.osk_compose.word.clone();
                     self.osk_cands = cands;
                     Task::none()
@@ -637,6 +711,26 @@ impl PhoneShell {
                 Message::OskPick(i) => {
                     let Some((word, _)) = self.osk_strip.get(i).cloned().filter(|w| !w.0.is_empty()) else { return Task::none() };
                     let typed = self.osk_compose.word.clone();
+                    // an emoji: it goes after the word, which stays ("pizza 🍕 ")
+                    if !word.chars().any(char::is_alphanumeric) {
+                        if self.osk_field().learns() && !typed.is_empty() {
+                            let ctx = osk_predict::context(&self.osk_compose.prev, self.osk_sentence_start());
+                            osk_predict::learn(ctx, typed.clone());
+                        }
+                        osk_emoji::remember(&mut self.config.keyboard_recent_emoji, &word);
+                        desktop_apps::save_config(&self.config);
+                        let lead = if typed.is_empty() { "" } else { " " };
+                        bridge::send_command(&BridgeCommand::InputText { text: format!("{lead}{word} ") });
+                        self.osk_compose.end_word(&typed);
+                        self.osk_compose.end_word("");
+                        self.osk_compose.correction = None;
+                        self.osk_compose.auto_space = true;
+                        self.osk_last_space = None;
+                        if self.config.keyboard_haptics {
+                            bridge::send_command(&BridgeCommand::Haptic { ms: 6 });
+                        }
+                        return self.osk_refresh();
+                    }
                     let text = format!("{word} ");
                     if let Some(glided) = self.osk_glided.take().filter(|_| typed.is_empty()) {
                         // another reading of the glide: it takes the glided word's place
@@ -663,6 +757,25 @@ impl PhoneShell {
                     self.osk_refresh()
                 }
                 Message::OskRefresh => self.osk_refresh(),
+                Message::OskEmojiTab(i) => {
+                    self.osk_emoji_tab = i.min(osk_emoji::TABS.len() - 1);
+                    iced::widget::operation::snap_to(
+                        iced::widget::Id::new("osk-emoji"),
+                        iced::widget::operation::RelativeOffset::START,
+                        iced::widget::operation::Animation::Instant,
+                    )
+                }
+                Message::OskEmoji(e) => {
+                    osk_emoji::remember(&mut self.config.keyboard_recent_emoji, &e);
+                    desktop_apps::save_config(&self.config);
+                    self.osk_compose.end_word("");
+                    bridge::send_command(&BridgeCommand::InputText { text: e });
+                    self.osk_last_space = None;
+                    if self.config.keyboard_haptics {
+                        bridge::send_command(&BridgeCommand::Haptic { ms: 6 });
+                    }
+                    self.osk_refresh()
+                }
                 Message::OskToggleTools => {
                     self.osk_tools = !self.osk_tools;
                     Task::none()
@@ -827,6 +940,15 @@ impl PhoneShell {
                     if extra.is_some() {
                         self.osk_symbols = false;
                     }
+                    if extra == Some(OskExtra::Emoji) {
+                        // the recent ones first, once there are some
+                        self.osk_emoji_tab = if self.config.keyboard_recent_emoji.is_empty() { 1 } else { 0 };
+                        return iced::widget::operation::snap_to(
+                            iced::widget::Id::new("osk-emoji"),
+                            iced::widget::operation::RelativeOffset::START,
+                            iced::widget::operation::Animation::Instant,
+                        );
+                    }
                     Task::none()
                 }
                 Message::OskToggleShift => {
@@ -976,6 +1098,8 @@ impl PhoneShell {
 
     /// The keyboard opens: the engine gets its languages (the current one first) and the keys
     pub(crate) fn osk_prepare(&mut self) {
+        // (it opens on the letters, wherever it was closed)
+        self.osk_extra = None;
         self.osk_compose.reset();
         self.osk_strip.clear();
         // (the field as it is now: its text isn't resent until it changes)

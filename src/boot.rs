@@ -121,6 +121,7 @@ impl PhoneShell {
                 osk_cands_for: String::new(),
                 osk_gen: 0,
                 osk_tools: false,
+                osk_emoji_tab: 1,
                 osk_auto_shift: false,
                 osk_tap: None,
                 osk_glide: None,
