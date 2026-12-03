@@ -56,14 +56,35 @@ pub(crate) fn list() -> Vec<Archive> {
     out
 }
 
-/// Back up now (blocking: a few seconds). The archive's name carries its time.
-pub(crate) fn back_up(stamp: &str) -> Result<Archive, String> {
+/// Automatic backups: one a week, the last AUTO_KEEP kept (the ones made by hand stay)
+pub(crate) const AUTO_EVERY_SECS: u64 = 7 * 24 * 3600;
+pub(crate) const AUTO_KEEP: usize = 3;
+
+/// An automatic backup is due: none yet, or the newest is older than a week
+pub(crate) fn due(now: u64, archives: &[Archive]) -> bool {
+    archives.iter().map(|a| a.when).max().is_none_or(|newest| now.saturating_sub(newest) >= AUTO_EVERY_SECS)
+}
+
+/// The automatic archives beyond the newest AUTO_KEEP go
+pub(crate) fn prune_auto() {
+    let mut auto: Vec<Archive> = list().into_iter().filter(|a| a.name.ends_with("-auto.tar.zst")).collect();
+    auto.sort_by(|a, b| b.when.cmp(&a.when));
+    for a in auto.into_iter().skip(AUTO_KEEP) {
+        let _ = delete(&a.name);
+    }
+}
+
+/// Back up now (blocking: a few seconds). The archive's name carries its time (and `-auto` for
+/// an automatic one).
+pub(crate) fn back_up(stamp: &str, auto: bool) -> Result<Archive, String> {
     let dir = dir();
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    let name = format!("enzui-linux-{stamp}.tar.zst");
+    let name = format!("enzui-linux-{stamp}{}.tar.zst", if auto { "-auto" } else { "" });
     let path = dir.join(&name);
     let tmp = dir.join(format!(".{name}.part"));
-    let mut cmd = Command::new("tar");
+    // (at low priority: an automatic one runs while the phone is in use)
+    let mut cmd = Command::new("nice");
+    cmd.arg("-n").arg("19").arg("tar");
     cmd.arg("-C").arg("/").arg("--zstd").arg("-cf").arg(&tmp);
     cmd.arg("--warning=no-file-changed").arg("--ignore-failed-read");
     for e in EXCLUDE {
@@ -139,8 +160,47 @@ mod tests {
     use super::stamp;
 
     #[test]
+    fn weekly() {
+        let a = |when| super::Archive { name: String::new(), bytes: 0, when };
+        assert!(super::due(1_000_000, &[]));
+        assert!(!super::due(1_000_000, &[a(1_000_000 - 3600)]));
+        assert!(super::due(1_000_000, &[a(1_000_000 - super::AUTO_EVERY_SECS)]));
+    }
+
+    #[test]
     fn stamps() {
         assert_eq!(stamp(0), "1970-01-01-0000");
         assert_eq!(stamp(1_796_271_300), "2026-12-03-0415");
+    }
+}
+
+impl crate::PhoneShell {
+    /// The weekly automatic backup, looked at hourly while charging (from the shell's tick)
+    pub(crate) fn auto_backup(&mut self) -> iced::Task<crate::Message> {
+        if crate::settings_app::settings_mode()
+            || !self.config.backup_auto
+            || !self.hw.battery_charging
+            || self.backup_checked.is_some_and(|t| t.elapsed() < std::time::Duration::from_secs(3600))
+        {
+            return iced::Task::none();
+        }
+        self.backup_checked = Some(std::time::Instant::now());
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+        let local = now as i64 + self.utc_offset_sec();
+        iced::Task::perform(
+            async move {
+                let _ = tokio::task::spawn_blocking(move || {
+                    if due(now, &list()) {
+                        match back_up(&stamp(local), true) {
+                            Ok(a) => log::info!("automatic backup: {} ({} bytes)", a.name, a.bytes),
+                            Err(e) => log::warn!("automatic backup failed: {e}"),
+                        }
+                        prune_auto();
+                    }
+                })
+                .await;
+            },
+            |()| crate::Message::Noop,
+        )
     }
 }

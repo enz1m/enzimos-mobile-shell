@@ -101,6 +101,7 @@ pub(crate) enum SysMsg {
     RestoreTap(String),
     RestoreDone(Result<(), String>),
     DeleteBackup(String),
+    BackupAuto(bool),
     KeyboardLayout(u8),
     /// A keyboard language on / off
     KeyboardLanguage(&'static str),
@@ -346,7 +347,7 @@ impl PhoneShell {
                 let stamp = crate::linux_backup::stamp(local);
                 return Task::perform(
                     async move {
-                        tokio::task::spawn_blocking(move || crate::linux_backup::back_up(&stamp)).await.unwrap_or_else(|e| Err(e.to_string()))
+                        tokio::task::spawn_blocking(move || crate::linux_backup::back_up(&stamp, false)).await.unwrap_or_else(|e| Err(e.to_string()))
                     },
                     |r| Message::Sys(SysMsg::BackupDone(r)),
                 );
@@ -394,6 +395,10 @@ impl PhoneShell {
                     }
                     Err(e) => self.system.status = Some(format!("Restore failed: {e}")),
                 }
+            }
+            SysMsg::BackupAuto(on) => {
+                self.config.backup_auto = on;
+                desktop_apps::save_config(&self.config);
             }
             SysMsg::DeleteBackup(name) => {
                 if let Err(e) = crate::linux_backup::delete(&name) {
@@ -1199,6 +1204,14 @@ impl PhoneShell {
                     .into_element(),
             );
         }
+        linux = linux.push(self.st_divider()).push(
+            enz_preferences_row("Back up weekly")
+                .subtitle("While charging; keeps the last 3")
+                .icon("calendar-clock")
+                .tokens(mobile_pref_row_tokens())
+                .switch(self.config.backup_auto, |on| Message::Sys(SysMsg::BackupAuto(on)))
+                .into_element(),
+        );
         col = col.push(self.st_section("Linux")).push(self.st_card(linux));
         if let Some(s) = &self.system.status {
             col = col.push(self.st_note(s.clone()));

@@ -764,6 +764,8 @@ struct PhoneShell {
     /// The lock screen's emergency keypad (its number), and whether that number is one
     lock_emergency: Option<String>,
     lock_emergency_ok: bool,
+    /// When the weekly automatic backup was last looked at (linux_backup.rs)
+    backup_checked: Option<Instant>,
     /// The lock screen shows the Medical ID (from the emergency keypad)
     lock_medical: bool,
     lock_error: Option<String>,

@@ -42,6 +42,9 @@ pub struct ShellConfig {
     pub lock_glance: bool,
     #[serde(default)]
     pub lock_pin_hash: Option<String>,
+    /// The Linux side backs itself up weekly while charging (linux_backup.rs)
+    #[serde(default = "default_true")]
+    pub backup_auto: bool,
     /// Medical ID and emergency contacts (Settings → Security → Medical ID)
     #[serde(default)]
     pub medical_id: crate::medical_id::MedicalId,
@@ -391,6 +394,7 @@ impl Default for ShellConfig {
             lock_glance: true,
             lock_pin_hash: None,
             medical_id: Default::default(),
+            backup_auto: true,
             suspend_after_secs: default_suspend_after(),
             background_allowed: Vec::new(),
             hibernate_after_secs: default_hibernate_after(),
