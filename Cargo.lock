@@ -1069,6 +1069,15 @@ version = "0.3.0-alpha.1"
 source = "git+https://github.com/enz1m/enzui.git?rev=627ed2e55c02d64d275adc7358b0e6d5026fe667#627ed2e55c02d64d275adc7358b0e6d5026fe667"
 
 [[package]]
+name = "enzui-screensaver-relay"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "tokio",
+ "zbus",
+]
+
+[[package]]
 name = "enzui-security"
 version = "0.3.0-alpha.1"
 source = "git+https://github.com/enz1m/enzui.git?rev=627ed2e55c02d64d275adc7358b0e6d5026fe667#627ed2e55c02d64d275adc7358b0e6d5026fe667"

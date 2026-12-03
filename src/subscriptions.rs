@@ -34,6 +34,8 @@ impl PhoneShell {
         subs.push(portal::subscription().map(Message::Portal));
         // Links the browser hands on (it runs apart, on its own bus)
         subs.push(link_socket::subscription().map(Message::Portal));
+        // apps keeping the screen on (a video): org.freedesktop.ScreenSaver on the shell's bus
+        subs.push(screen_inhibit::subscription().map(Message::Portal));
         // Screen off: no periodic wakeups at all (clock/weather/stats/theme poll resume on wake)
         if self.screen_off {
             return Subscription::batch(subs);

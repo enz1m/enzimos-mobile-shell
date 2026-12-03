@@ -29,6 +29,7 @@ mod sound_view;
 mod osk_layouts;
 mod osk_compose;
 mod osk_predict;
+mod screen_inhibit;
 mod app_link_view;
 mod mobile_view;
 mod music;

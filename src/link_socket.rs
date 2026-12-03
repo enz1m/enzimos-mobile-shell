@@ -5,6 +5,8 @@
 //! link". One line in (the link), one line out (`ok` / `no`). Only the apps' users (and root) may
 //! ask. Calls, texts, mail and web links go to the shell's Phone, Messages and the default apps; any
 //! other link to the Android app that takes it (phone service `org.enzim.Phone1.AndroidApps`).
+//! The line `keep-screen-on` instead keeps the screen on for as long as that connection stays open
+//! (the browser's ScreenSaver relay, while a video plays; closed, or the browser gone, it ends).
 
 use std::os::unix::fs::PermissionsExt;
 
@@ -96,6 +98,22 @@ pub fn subscription() -> Subscription<PortalNote> {
                             return;
                         }
                         let uri = line.trim_end_matches(['\n', '\r']);
+                        if uri == "keep-screen-on" {
+                            static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
+                            let key = format!("link:{}", NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+                            crate::screen_inhibit::hold(key.clone(), "the browser".into());
+                            let _ = write.write_all(b"ok\n").await;
+                            // held until the other end closes
+                            let mut rest = reader.into_inner().into_inner();
+                            let mut buf = [0u8; 64];
+                            while let Ok(n) = rest.read(&mut buf).await {
+                                if n == 0 {
+                                    break;
+                                }
+                            }
+                            crate::screen_inhibit::release(&key);
+                            return;
+                        }
                         let handled = if !link_ok(uri) {
                             false
                         } else if SHELL_SCHEMES.contains(&scheme(uri).as_str()) {

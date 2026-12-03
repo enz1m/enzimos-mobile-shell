@@ -508,6 +508,8 @@ pub enum BridgeCommand {
     InputReplace { delete: u32, text: String },
     /// The keyboard opened: the compositor sends the focused field's context now
     RequestTextContext,
+    /// Keep the screen on (an app inhibits the screen saver), or let it time out again
+    KeepScreenOn { on: bool },
     ShadeOpen,
     ShadeClose,
     DrawerOpen,

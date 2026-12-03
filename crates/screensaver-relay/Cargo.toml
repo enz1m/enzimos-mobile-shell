@@ -1,0 +1,14 @@
+[package]
+name = "enzui-screensaver-relay"
+version = "0.1.0"
+edition = "2024"
+description = "org.freedesktop.ScreenSaver on the browser's private bus, kept on through the shell's link socket"
+
+[[bin]]
+name = "enzui-screensaver-relay"
+path = "src/main.rs"
+
+[dependencies]
+libc = "0.2"
+tokio = { version = "1", features = ["rt", "net", "io-util", "time", "sync", "macros"] }
+zbus = { version = "5", default-features = false, features = ["tokio"] }

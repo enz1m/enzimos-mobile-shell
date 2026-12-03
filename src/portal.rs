@@ -9,6 +9,7 @@
 //! - Access: the shell's full-screen permission prompt, with the request's own text
 //! - AppChooser: the app used before when it is offered, else the first one offered
 //! - Email: a `mailto:` link for the default mail app
+//! - Inhibit: an app keeps the screen on (screen_inhibit.rs) until its request is closed
 
 use std::collections::HashMap;
 use std::io::Write;
@@ -182,6 +183,50 @@ impl Request {
                 libc::kill(pid as i32, libc::SIGTERM);
             }
         }
+    }
+}
+
+/// An inhibition's request object: Close (or the app exiting: the portal closes it then) ends it
+struct InhibitRequest {
+    key: String,
+}
+
+#[zbus::interface(name = "org.freedesktop.impl.portal.Request")]
+impl InhibitRequest {
+    async fn close(&self, #[zbus(object_server)] server: &zbus::ObjectServer, #[zbus(header)] hdr: zbus::message::Header<'_>) {
+        crate::screen_inhibit::release(&self.key);
+        if let Some(path) = hdr.path() {
+            let path = path.to_owned();
+            let server = server.clone();
+            // (removed after this call answers: removing it here would wait on this very call)
+            tokio::spawn(async move {
+                let _ = server.remove::<InhibitRequest, _>(path.as_ref()).await;
+            });
+        }
+    }
+}
+
+/// Keeping the screen on (flag 8, idle); logout / switch / suspend inhibitions mean nothing on a phone
+struct Inhibit;
+
+#[zbus::interface(name = "org.freedesktop.impl.portal.Inhibit")]
+impl Inhibit {
+    async fn inhibit(
+        &self,
+        #[zbus(object_server)] server: &zbus::ObjectServer,
+        handle: OwnedObjectPath,
+        app_id: &str,
+        _window: &str,
+        flags: u32,
+        options: HashMap<String, OwnedValue>,
+    ) -> u32 {
+        if flags & 8 != 0 {
+            let key = format!("portal:{}", handle.as_str());
+            let reason = text(&options, "reason").unwrap_or_default();
+            crate::screen_inhibit::hold(key.clone(), format!("{app_id}: {reason}"));
+            let _ = server.at(handle.as_ref(), InhibitRequest { key }).await;
+        }
+        0
     }
 }
 
@@ -454,6 +499,7 @@ pub fn subscription() -> Subscription<PortalNote> {
                         .serve_at(PATH, Access)?
                         .serve_at(PATH, AppChooser)?
                         .serve_at(PATH, Email { notes: tx.clone() })?
+                        .serve_at(PATH, Inhibit)?
                         .build()
                         .await
                 }
