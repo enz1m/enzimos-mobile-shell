@@ -779,6 +779,29 @@ impl PhoneShell {
                     self.osk_refresh()
                 }
                 Message::OskRefresh => self.osk_refresh(),
+                Message::OskStripDown(i) => {
+                    self.osk_strip_down = Some((i, Instant::now()));
+                    Task::none()
+                }
+                Message::OskStripUp(i) => {
+                    let held = self.osk_strip_down.take().filter(|(j, _)| *j == i).map(|(_, at)| at.elapsed());
+                    match held {
+                        Some(d) if d >= Duration::from_millis(500) => {
+                            // held: this suggestion goes (Gboard's "remove suggestion")
+                            let Some((word, _)) = self.osk_strip.get(i).cloned().filter(|w| w.0.chars().any(char::is_alphabetic)) else {
+                                return Task::none();
+                            };
+                            osk_predict::block(word.to_lowercase());
+                            if word.to_lowercase() != word {
+                                osk_predict::block(word);
+                            }
+                            bridge::send_command(&BridgeCommand::Haptic { ms: 20 });
+                            self.osk_refresh()
+                        }
+                        Some(_) => self.update(Message::OskPick(i)),
+                        None => Task::none(),
+                    }
+                }
                 Message::OskPasteClip => {
                     let Some((clip, _)) = self.osk_clip.take() else { return Task::none() };
                     self.osk_compose.end_word("");
@@ -1225,16 +1248,23 @@ impl PhoneShell {
                         .color(fg)
                         .wrapping(iced::widget::text::Wrapping::None)
                         .font(if *auto { iced::Font { weight: iced::font::Weight::Bold, ..iced::Font::DEFAULT } } else { iced::Font::DEFAULT });
-                    button(container(t).width(Length::Fill).center_x(Length::Fill).clip(true))
-                        .on_press(Message::OskPick(i))
-                        .padding([4, 2])
-                        .width(Length::Fill)
-                        .style(move |_, st| button::Style {
-                            background: matches!(st, button::Status::Pressed).then_some(Background::Color(pressed)),
-                            border: Border { radius: 6.0.into(), ..Default::default() },
-                            ..Default::default()
-                        })
-                        .into()
+                    // a tap picks it; held for half a second, it's removed
+                    let down = self.osk_strip_down.is_some_and(|(j, _)| j == i);
+                    iced::widget::mouse_area(
+                        container(t)
+                            .width(Length::Fill)
+                            .center_x(Length::Fill)
+                            .clip(true)
+                            .padding([4, 2])
+                            .style(move |_| container::Style {
+                                background: down.then_some(Background::Color(pressed)),
+                                border: Border { radius: 6.0.into(), ..Default::default() },
+                                ..Default::default()
+                            }),
+                    )
+                    .on_press(Message::OskStripDown(i))
+                    .on_release(Message::OskStripUp(i))
+                    .into()
                 }
                 None => container(Space::new()).width(Length::Fill).into(),
             };

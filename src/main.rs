@@ -521,6 +521,8 @@ struct PhoneShell {
     osk_tools: bool,
     /// The emoji panel's tab (osk_emoji::TABS)
     osk_emoji_tab: usize,
+    /// A strip suggestion pressed (which, since when): held long, it's removed
+    osk_strip_down: Option<(usize, Instant)>,
     /// Text copied lately (and when): the strip offers it until a key is typed (osk_clip_offer)
     osk_clip: Option<(String, Instant)>,
     /// Shift was turned on by auto capitals (not by the user)

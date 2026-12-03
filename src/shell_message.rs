@@ -210,6 +210,9 @@ pub(crate) enum Message {
     OskEmojiTone(u8),
     /// Paste the copied text the strip offers
     OskPasteClip,
+    /// A strip suggestion pressed / let go (a long press removes it)
+    OskStripDown(usize),
+    OskStripUp(usize),
     /// Settings → Apps → Default apps
     DefaultApps(default_apps::DefaultAppsMsg),
     /// The held delete's own chain (by when it went down: a later press starts a new one)

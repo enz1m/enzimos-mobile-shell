@@ -149,6 +149,16 @@ pub(crate) fn learn(ctx: Context, word: String) {
     save_soon();
 }
 
+/// A suggestion held down in the strip: never suggested again (and no longer the user's own word,
+/// so a learned typo gets corrected again)
+pub(crate) fn block(word: String) {
+    let Some(e) = engine() else { return };
+    if let Ok(mut e) = e.write() {
+        e.block(&word);
+    }
+    save_soon();
+}
+
 /// An autocorrection taken back: `typed` stays, and never becomes `corrected` again
 pub(crate) fn reverted(typed: String, corrected: String) {
     let Some(e) = engine() else { return };
