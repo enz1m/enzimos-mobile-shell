@@ -114,6 +114,13 @@ pub(crate) fn restore(name: &str) -> Result<(), String> {
         return Err("not a backup".into());
     }
     let path = dir().join(name);
+    // the archive sits in Android's shared storage, where any app with storage access can write:
+    // only what a backup of ours holds is put back (as root)
+    let listing = Command::new("tar").arg("--zstd").arg("-tvf").arg(&path).output().map_err(|e| format!("tar: {e}"))?;
+    if !listing.status.success() {
+        return Err("not a readable backup".into());
+    }
+    check_listing(&String::from_utf8_lossy(&listing.stdout))?;
     let mut cmd = Command::new("tar");
     cmd.arg("-C").arg("/").arg("--zstd").arg("-xpf").arg(&path);
     // only what's backed up is taken out (GNU tar drops a leading `/` and refuses `..` itself)
@@ -127,6 +134,44 @@ pub(crate) fn restore(name: &str) -> Result<(), String> {
     let only_missing = err.lines().all(|l| l.contains("Not found in archive") || l.contains("Exiting with failure status"));
     if !out.status.success() && !only_missing {
         return Err(err.lines().last().unwrap_or("tar failed").to_owned());
+    }
+    Ok(())
+}
+
+/// A `tar -tv` listing of a backup: plain files, directories and symbolic links only, no setuid
+/// or setgid bit, every path under what's backed up and none climbing out (`..`)
+fn check_listing(listing: &str) -> Result<(), String> {
+    for line in listing.lines().filter(|l| !l.trim().is_empty()) {
+        let mode = line.split_whitespace().next().unwrap_or("");
+        let kind = mode.chars().next().unwrap_or('?');
+        if !matches!(kind, '-' | 'd' | 'l' | 'h') {
+            return Err(format!("refused: a special file ({mode})"));
+        }
+        let bits: Vec<char> = mode.chars().collect();
+        if bits.len() < 10 || matches!(bits[3], 's' | 'S') || matches!(bits[6], 's' | 'S') {
+            return Err("refused: a setuid / setgid file".into());
+        }
+        // the name: after the date and time (6th field on), before a symbolic link's " -> "; a
+        // hard link's target (" link to ") must be in the backup too
+        let rest = line.split_whitespace().skip(5).collect::<Vec<_>>().join(" ");
+        let mut names: Vec<&str> = Vec::new();
+        if kind == 'h' {
+            let (n, target) = rest.split_once(" link to ").ok_or("refused: a hard link without its target")?;
+            names.push(n);
+            names.push(target);
+        } else {
+            names.push(rest.split(" -> ").next().unwrap_or(""));
+        }
+        for name in names {
+            let name = name.trim_start_matches("./");
+            if name.split('/').any(|c| c == "..") || name.starts_with('/') {
+                return Err("refused: a path outside the backup".into());
+            }
+            let inside = PATHS.iter().any(|p| name.trim_end_matches('/') == *p || name.starts_with(&format!("{p}/")));
+            if !inside {
+                return Err(format!("refused: {name} isn't part of a backup"));
+            }
+        }
     }
     Ok(())
 }
@@ -158,6 +203,21 @@ pub(crate) fn stamp(local_secs: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::stamp;
+
+    #[test]
+    fn listing() {
+        let ok = "drwx------ enzui/enzui 0 2026-12-03 03:55 home/enzui/\n-rw-r--r-- root/root 12 2026-12-03 03:55 root/.config/enzui/x.json\nlrwxrwxrwx enzui/enzui 0 2026-12-03 03:55 home/enzui/.local/a -> b c\nhrw-r--r-- enzweb/enzweb 0 2026-12-03 03:55 home/enzweb/a link to home/enzweb/b\n";
+        assert!(super::check_listing(ok).is_ok());
+        for bad in [
+            "-rwsr-xr-x root/root 10 2026-12-03 03:55 home/enzui/su\n",
+            "brw-rw-rw- root/root 8,0 2026-12-03 03:55 home/enzui/sda\n",
+            "hrw-r--r-- root/root 0 2026-12-03 03:55 home/enzui/x link to etc/shadow\n",
+            "-rw-r--r-- root/root 1 2026-12-03 03:55 etc/passwd\n",
+            "-rw-r--r-- root/root 1 2026-12-03 03:55 home/enzui/../../etc/passwd\n",
+        ] {
+            assert!(super::check_listing(bad).is_err(), "{bad}");
+        }
+    }
 
     #[test]
     fn weekly() {
@@ -204,3 +264,4 @@ impl crate::PhoneShell {
         )
     }
 }
+
