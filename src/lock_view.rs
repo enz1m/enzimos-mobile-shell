@@ -16,6 +16,113 @@ fn lerp(a: f32, b: f32, t: f32) -> f32 {
 }
 
 impl PhoneShell {
+    /// Ask Android whether the emergency keypad's number is an emergency number (off the UI thread)
+    fn lock_emergency_check(&mut self) -> Task<Message> {
+        self.lock_emergency_ok = false;
+        let Some(n) = self.lock_emergency.clone().filter(|n| !n.is_empty()) else { return Task::none() };
+        Task::perform(
+            async move {
+                let q = n.clone();
+                let ok = tokio::task::spawn_blocking(move || {
+                    bridge::service(serde_json::json!({ "op": "calls.is_emergency", "number": q }), Duration::from_secs(3))
+                })
+                .await
+                .ok()
+                .flatten()
+                .and_then(|v| v.get("emergency").and_then(|e| e.as_bool()))
+                .unwrap_or(false);
+                (n, ok)
+            },
+            |(n, ok)| Message::LockEmergencyChecked(n, ok),
+        )
+    }
+
+    /// The lock screen's emergency keypad: an emergency number only, without unlocking
+    fn view_lock_emergency(&self) -> Element<'_, Message> {
+        const K: f32 = 58.0;
+        let p = self.palette();
+        let number = self.lock_emergency.clone().unwrap_or_default();
+        let key_bg = Color { a: 0.72, ..p.surface };
+        let key_pressed = p.accent_soft;
+        let key_fg = p.text;
+        let key = |d: &'static str| -> Element<'_, Message> {
+            button(
+                container(text(d).size(22.0).color(key_fg))
+                    .width(Length::Fixed(K))
+                    .height(Length::Fixed(K))
+                    .center_x(Length::Fixed(K))
+                    .center_y(Length::Fixed(K)),
+            )
+            .on_press(Message::LockEmergencyDigit(d))
+            .padding(0)
+            .style(move |_, status| button::Style {
+                background: Some(Background::Color(match status {
+                    button::Status::Pressed => key_pressed,
+                    _ => key_bg,
+                })),
+                border: Border { color: Color::from_rgba(1.0, 1.0, 1.0, 0.10), width: 1.0, radius: (K / 2.0).into() },
+                ..Default::default()
+            })
+            .into()
+        };
+        let red = Color::from_rgb8(0xE5, 0x39, 0x35);
+        let ok = self.lock_emergency_ok;
+        let call = button(
+            container(enz_icon("phone").size(26.0).tint(Color::WHITE).into_element())
+                .width(Length::Fixed(K))
+                .height(Length::Fixed(K))
+                .center_x(Length::Fixed(K))
+                .center_y(Length::Fixed(K)),
+        )
+        .on_press_maybe(ok.then_some(Message::LockEmergencyCall))
+        .padding(0)
+        .style(move |_, _| button::Style {
+            background: Some(Background::Color(if ok { red } else { Color { a: 0.35, ..red } })),
+            border: Border { radius: (K / 2.0).into(), ..Default::default() },
+            ..Default::default()
+        });
+        let del = button(
+            container(enz_icon("delete").size(20.0).tint(p.text_muted).into_element())
+                .width(Length::Fixed(K))
+                .height(Length::Fixed(K))
+                .center_x(Length::Fixed(K))
+                .center_y(Length::Fixed(K)),
+        )
+        .on_press(Message::LockEmergencyDelete)
+        .padding(0)
+        .style(|_, _| button::Style::default());
+        let hint = if number.is_empty() {
+            "Emergency call"
+        } else if ok {
+            "Emergency number"
+        } else {
+            "Emergency numbers only"
+        };
+        column![
+            text(if number.is_empty() { " ".to_owned() } else { number }).size(30.0).color(Color::WHITE),
+            text(hint).size(12.0).color(if ok || self.lock_emergency.as_ref().is_some_and(|n| n.is_empty()) { red } else { p.text_muted }),
+            Space::new().height(Length::Fixed(4.0)),
+            row![key("1"), key("2"), key("3")].spacing(18),
+            row![key("4"), key("5"), key("6")].spacing(18),
+            row![key("7"), key("8"), key("9")].spacing(18),
+            row![key("*"), key("0"), key("#")].spacing(18),
+            row![
+                // (back to the PIN pad; the screen's own Cancel closes both)
+                button(container(text("Back").size(14.0).color(Color::WHITE)).width(Length::Fixed(K)).center_x(Length::Fixed(K)))
+                    .on_press(Message::LockEmergency(false))
+                    .padding([6, 0])
+                    .style(|_, _| button::Style::default()),
+                call,
+                del
+            ]
+            .spacing(18)
+            .align_y(Alignment::Center),
+        ]
+        .spacing(8)
+        .align_x(Alignment::Center)
+        .into()
+    }
+
     /// Start the keypad opening (`open`) or closing from wherever it is now
     pub(crate) fn animate_lock_pad(&mut self, open: bool) {
         self.lock_pad_anim = if self.config.reduce_motion {
@@ -176,7 +283,9 @@ impl PhoneShell {
             );
         }
 
-        let unlock_section: Element<'_, Message> = if has_pin {
+        let unlock_section: Element<'_, Message> = if has_pin && self.lock_emergency.is_some() {
+            self.view_lock_emergency()
+        } else if has_pin {
             let mut dots = row![].spacing(14).align_y(Alignment::Center);
             let n_dots = if android_locked { self.lock_pin_input.len().max(4) } else { 4 };
             for i in 0..n_dots {
@@ -347,6 +456,11 @@ impl PhoneShell {
                 row![digit_key("4"), digit_key("5"), digit_key("6")].spacing(18),
                 row![digit_key("7"), digit_key("8"), digit_key("9")].spacing(18),
                 row![bio_key, digit_key("0"), del_key].spacing(18),
+                // a call for help without the PIN (every phone has one)
+                button(text("Emergency").size(14.0).color(Color::WHITE))
+                    .on_press(Message::LockEmergency(true))
+                    .padding([6, 14])
+                    .style(|_, _| button::Style::default()),
             ]
             .spacing(10)
             .align_x(Alignment::Center)
@@ -523,7 +637,54 @@ impl PhoneShell {
                     });
                     self.update(Message::ShowLockPad)
                 }
+                Message::LockEmergency(open) => {
+                    self.lock_emergency = open.then(String::new);
+                    self.lock_emergency_ok = false;
+                    Task::none()
+                }
+                Message::LockEmergencyDigit(d) => {
+                    let Some(n) = self.lock_emergency.as_mut() else { return Task::none() };
+                    if n.len() < 16 {
+                        n.push_str(d);
+                    }
+                    bridge::send_command(&BridgeCommand::Haptic { ms: 6 });
+                    self.lock_emergency_check()
+                }
+                Message::LockEmergencyDelete => {
+                    if let Some(n) = self.lock_emergency.as_mut() {
+                        n.pop();
+                    }
+                    self.lock_emergency_check()
+                }
+                Message::LockEmergencyChecked(n, ok) => {
+                    // (a verdict for the number still shown)
+                    if self.lock_emergency.as_deref() == Some(n.as_str()) {
+                        self.lock_emergency_ok = ok;
+                    }
+                    Task::none()
+                }
+                Message::LockEmergencyCall => {
+                    let Some(n) = self.lock_emergency.clone().filter(|_| self.lock_emergency_ok) else { return Task::none() };
+                    self.lock_emergency = None;
+                    self.lock_emergency_ok = false;
+                    // Android checks it again and places it (an emergency number only)
+                    Task::perform(
+                        async move {
+                            tokio::task::spawn_blocking(move || {
+                                bridge::service(serde_json::json!({ "op": "calls.emergency_dial", "number": n }), Duration::from_secs(5))
+                            })
+                            .await
+                            .ok()
+                            .flatten()
+                        },
+                        |r| match r {
+                            Some(v) if v.get("ok").and_then(|o| o.as_bool()) == Some(true) => Message::Noop,
+                            _ => Message::LockEmergency(true),
+                        },
+                    )
+                }
                 Message::HideLockPad => {
+                    self.lock_emergency = None;
                     self.lock_pending_open = None;
                     if self.lock_pad {
                         self.animate_lock_pad(false);

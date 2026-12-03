@@ -93,6 +93,13 @@ pub(crate) enum Message {
     HideLockPad,
     LockPinDigit(&'static str),
     LockPinBackspace,
+    /// The lock screen's emergency keypad: open / close, a digit, delete, Android's verdict on the
+    /// number, call
+    LockEmergency(bool),
+    LockEmergencyDigit(&'static str),
+    LockEmergencyDelete,
+    LockEmergencyChecked(String, bool),
+    LockEmergencyCall,
     /// The keypad's Enter (after a reboot: Android's PIN, any length, goes to Android)
     LockPinEnter,
     /// Android's answer to `UnlockAndroid`: ok | wrongpin <timeout ms> | err …

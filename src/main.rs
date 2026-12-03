@@ -756,6 +756,9 @@ struct PhoneShell {
     /// When a tap nudged the lock screen's "Swipe up to unlock" (no PIN: a tap doesn't unlock)
     lock_hint_at: Option<Instant>,
     lock_pin_input: String,
+    /// The lock screen's emergency keypad (its number), and whether that number is one
+    lock_emergency: Option<String>,
+    lock_emergency_ok: bool,
     lock_error: Option<String>,
     /// The PIN went to Android (`UnlockAndroid`, after a reboot): waiting for its answer
     android_unlock_pending: bool,

@@ -266,6 +266,8 @@ impl PhoneShell {
                 sims: Vec::new(),
                 sms_sim: None,
                 lock_pin_input: String::new(),
+                lock_emergency: None,
+                lock_emergency_ok: false,
                 android_unlock_pending: false,
                 lock_error: None,
                 failed_pin_attempts: 0,
