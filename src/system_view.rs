@@ -90,6 +90,10 @@ pub(crate) enum SysMsg {
     OpenTerminal,
     ResetSettings,
     KeyboardLayout(u8),
+    /// A keyboard language on / off
+    KeyboardLanguage(&'static str),
+    /// Suggestions, autocorrect or auto capitals on / off
+    KeyboardOption(&'static str, bool),
     RefreshRate(Option<u32>),
     /// The phone's scale: 0 Auto, 2–4 (the compositor's display_scale.rs)
     DisplayScale(u8),
@@ -412,6 +416,29 @@ impl PhoneShell {
             }
             SysMsg::KeyboardLayout(l) => {
                 self.config.keyboard_layout = l.min(2);
+                desktop_apps::save_config(&self.config);
+            }
+            SysMsg::KeyboardLanguage(code) => {
+                // on or off (one always stays); the first one turned on becomes the current one
+                let langs = &mut self.config.keyboard_languages;
+                if let Some(i) = langs.iter().position(|l| *l == code) {
+                    if langs.len() > 1 {
+                        langs.remove(i);
+                    }
+                } else {
+                    langs.push(code.to_owned());
+                }
+                if !langs.contains(&self.config.keyboard_language) {
+                    self.config.keyboard_language = langs[0].clone();
+                }
+                desktop_apps::save_config(&self.config);
+            }
+            SysMsg::KeyboardOption(which, on) => {
+                match which {
+                    "suggestions" => self.config.keyboard_suggestions = on,
+                    "autocorrect" => self.config.keyboard_autocorrect = on,
+                    _ => self.config.keyboard_auto_caps = on,
+                }
                 desktop_apps::save_config(&self.config);
             }
             SysMsg::DisplayScale(k) => {
@@ -773,7 +800,15 @@ impl PhoneShell {
             self.st_action_row(
                 "keyboard",
                 "Languages & input",
-                Some(format!("Keyboard: {}", ["QWERTY", "QWERTZ", "AZERTY"][self.config.keyboard_layout.min(2) as usize])),
+                Some(format!(
+                    "Keyboard: {}",
+                    self.config
+                        .keyboard_languages
+                        .iter()
+                        .map(|c| crate::osk_layouts::lang(c).native)
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )),
                 StTone::Normal,
                 go(SettingsPage::Languages),
             ),
@@ -895,8 +930,48 @@ impl PhoneShell {
                 .map(|(i, n)| (None, (*n).to_owned(), l as usize == i, Message::Sys(SysMsg::KeyboardLayout(i as u8))))
                 .collect(),
         );
+        // the languages: tap one on or off (the globe key goes through those on)
+        let mut langs = column![].spacing(2);
+        for (i, l) in crate::osk_layouts::LANGS.iter().enumerate() {
+            if i > 0 {
+                langs = langs.push(self.st_divider());
+            }
+            let on = self.config.keyboard_languages.iter().any(|c| c == l.code);
+            let row = enz_preferences_row(l.native);
+            // (English is English in both)
+            let row = if l.native == l.english { row } else { row.subtitle(l.english) };
+            langs = langs.push(
+                row.tokens(mobile_pref_row_tokens())
+                    .switch(on, move |_| Message::Sys(SysMsg::KeyboardLanguage(l.code)))
+                    .into_element(),
+            );
+        }
         let kb = column![
-            self.st_field("Layout", None, layouts),
+            self.st_field("English layout", None, layouts),
+            self.st_divider(),
+            self.sys_switch(
+                "Suggestions",
+                "Words above the keys as you type, and the next word",
+                "sparkles",
+                self.config.keyboard_suggestions,
+                Message::Sys(SysMsg::KeyboardOption("suggestions", !self.config.keyboard_suggestions)),
+            ),
+            self.st_divider(),
+            self.sys_switch(
+                "Autocorrect",
+                "Fix a mistyped word on space; Backspace right after undoes it",
+                "spell-check",
+                self.config.keyboard_autocorrect,
+                Message::Sys(SysMsg::KeyboardOption("autocorrect", !self.config.keyboard_autocorrect)),
+            ),
+            self.st_divider(),
+            self.sys_switch(
+                "Auto capitals",
+                "A capital letter at the start of a sentence",
+                "case-upper",
+                self.config.keyboard_auto_caps,
+                Message::Sys(SysMsg::KeyboardOption("caps", !self.config.keyboard_auto_caps)),
+            ),
             self.st_divider(),
             self.sys_switch(
                 "Key vibration",
@@ -908,9 +983,12 @@ impl PhoneShell {
         ]
         .spacing(4);
         let mut col = column![
+            self.st_section("Keyboard languages"),
+            self.st_card(langs),
+            self.st_note("With several on, the globe key goes from one to the next. Suggestions use each one's dictionary."),
             self.st_section("On-screen keyboard"),
             self.st_card(kb),
-            self.st_note("Hold a letter for its accents. No word suggestions, autocorrect or spell check yet."),
+            self.st_note("Hold a letter for its accents. Words you type are learned on this phone only (never in password fields)."),
         ]
         .spacing(6);
         let locale = if self.hw.locale.is_empty() { "Android's".to_owned() } else { self.hw.locale.clone() };

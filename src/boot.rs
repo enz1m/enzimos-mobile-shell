@@ -19,6 +19,10 @@ impl PhoneShell {
             app_lifecycle::thaw_orphans();
             // Android's media index follows Linux's changes in ~/Pictures, ~/Downloads, …
             storage_sync::start();
+            // the keyboard's dictionaries, loaded in the background (the current language first)
+            let mut langs = vec![config.keyboard_language.clone()];
+            langs.extend(config.keyboard_languages.iter().filter(|l| **l != config.keyboard_language).cloned());
+            osk_predict::start(langs);
         }
         // First run on the shared theme file: carry over the shell's old dark/light choice
         if theme::theme_path().map(|p| !p.exists()).unwrap_or(false) {
@@ -108,6 +112,19 @@ impl PhoneShell {
                 osk_caps: false,
                 osk_shift_at: None,
                 osk_last_space: None,
+                osk_ctx: Default::default(),
+                osk_compose: Default::default(),
+                osk_strip: Vec::new(),
+                osk_cands: Vec::new(),
+                osk_cands_for: String::new(),
+                osk_gen: 0,
+                osk_tools: false,
+                osk_auto_shift: false,
+                osk_tap: None,
+                osk_glide: None,
+                osk_glided: None,
+                osk_layout_sent: String::new(),
+                osk_langs_sent: Vec::new(),
                 osk_extra: None,
                 osk_delete_held: None,
                 osk_space: None,

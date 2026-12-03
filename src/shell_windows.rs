@@ -198,6 +198,7 @@ impl PhoneShell {
         if self.osk_window.is_some() {
             return Task::none();
         }
+        self.osk_prepare();
         if self.drawer_visible {
             self.drawer_kb.set(1.0);
         }
@@ -215,6 +216,8 @@ impl PhoneShell {
     }
 
     pub(crate) fn close_osk_window(&mut self) -> Task<Message> {
+        // (what the keyboard learned, to disk)
+        osk_predict::save();
         let leaving = match self.osk_leaving.take() {
             Some(id) => {
                 self.windows.remove(&id);

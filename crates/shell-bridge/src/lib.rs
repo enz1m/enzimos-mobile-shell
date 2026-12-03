@@ -504,6 +504,10 @@ pub enum BridgeCommand {
     InputKey { keycode: u32, shift: bool },
     /// Type text the key codes cannot (emoji, accented letters) into the focused field
     InputText { text: String },
+    /// Replace the `delete` characters before the cursor with `text` (autocorrect, suggestions)
+    InputReplace { delete: u32, text: String },
+    /// The keyboard opened: the compositor sends the focused field's context now
+    RequestTextContext,
     ShadeOpen,
     ShadeClose,
     DrawerOpen,
@@ -600,6 +604,34 @@ pub enum BridgeEvent {
     Disconnected,
     State(HardwareState),
     Gesture(String),
+    /// The focused text field changed (the on-screen keyboard's context)
+    TextContext(TextContext),
+}
+
+/// The focused text field, from the app's text-input (the compositor's `text_context` message).
+/// Password / PIN / sensitive fields come without their text.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct TextContext {
+    /// A text field is focused (with text-input)
+    pub active: bool,
+    /// Text right before and after the cursor (a few hundred bytes at most)
+    pub before: String,
+    pub after: String,
+    /// Some text is selected
+    pub selection: bool,
+    /// The app sent its text (else `before` / `after` are unknown, not empty)
+    pub has_text: bool,
+    /// `zwp_text_input_v3` content purpose and hint bits
+    pub purpose: u32,
+    pub hint: u32,
+}
+
+impl TextContext {
+    /// A password, PIN or other sensitive field: no suggestions, nothing learned
+    pub fn sensitive(&self) -> bool {
+        matches!(self.purpose, 8 | 9) || self.hint & 0x80 != 0 || self.hint & 0x40 != 0
+    }
 }
 
 pub fn bridge_socket_path() -> String {
@@ -764,6 +796,11 @@ pub fn subscription() -> Subscription<BridgeEvent> {
                                             {
                                                 let _ =
                                                     output.send(BridgeEvent::State(hw)).await;
+                                            }
+                                        }
+                                        Some("text_context") => {
+                                            if let Ok(ctx) = serde_json::from_value::<TextContext>(val) {
+                                                let _ = output.send(BridgeEvent::TextContext(ctx)).await;
                                             }
                                         }
                                         Some("gesture") => {

@@ -1,0 +1,36 @@
+enz-keyboard
+============
+
+The code of this crate is covered by the repository's licence (MIT).
+
+The dictionary files in data/ are generated from third-party data:
+
+1. Word lists: Android Open Source Project, LatinIME
+   https://android.googlesource.com/platform/packages/inputmethods/LatinIME
+   directory dictionaries/ (*_wordlist.combined.gz)
+
+   Copyright (c) 2008, The Android Open Source Project
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use these files except in compliance with the License.
+   You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+
+   Modifications: words, frequencies, flags and whitelisted shortcuts were
+   converted to the enz-keyboard format; frequencies were turned into
+   rank-based costs and mixed with sentence frequencies (below); lists were
+   capped at 200,000 words; German ae/oe/ue spellings were added as shortcuts.
+
+2. Next-word statistics and word frequencies: Tatoeba, https://tatoeba.org
+   Sentences by the Tatoeba contributors, licensed under Creative Commons
+   Attribution 2.0 France (CC BY 2.0 FR),
+   https://creativecommons.org/licenses/by/2.0/fr/
+   Only counts derived from the sentences are included (word frequencies and
+   the most frequent following words); no sentences are distributed.

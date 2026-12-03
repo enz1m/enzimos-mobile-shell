@@ -26,6 +26,9 @@ mod android_lock_view;
 mod messages_view;
 mod phone_view;
 mod sound_view;
+mod osk_layouts;
+mod osk_compose;
+mod osk_predict;
 mod app_link_view;
 mod mobile_view;
 mod music;
@@ -445,7 +448,7 @@ fn osk_alternates(label: &str) -> &'static [&'static str] {
         "d" => &["đ"],
         "g" => &["ğ"],
         "." => &["?", "!", ",", "'", "\"", "-", ":", "@"],
-        _ => &[],
+        other => osk_layouts::extra_alternates(other),
     }
 }
 
@@ -501,6 +504,30 @@ struct PhoneShell {
     osk_shift_at: Option<Instant>,
     /// When space was last typed (a second space soon after types ". ", as on Android / iOS)
     osk_last_space: Option<Instant>,
+    /// The focused field's text around the cursor and kind (from the app's text-input)
+    osk_ctx: bridge::TextContext,
+    /// The word being typed, its context and the last autocorrection
+    osk_compose: osk_compose::Composer,
+    /// The suggestion strip's three words (and whether space puts the word in)
+    osk_strip: Vec<(String, bool)>,
+    /// The engine's last answer and the word it was for
+    osk_cands: Vec<enz_keyboard::Candidate>,
+    osk_cands_for: String,
+    /// Bumped per request: an older answer is dropped
+    osk_gen: u64,
+    /// The tools row (Esc, Tab, arrows) shown instead of the suggestions
+    osk_tools: bool,
+    /// Shift was turned on by auto capitals (not by the user)
+    osk_auto_shift: bool,
+    /// Where the finger went down on the letter key being pressed (keyboard pixels)
+    osk_tap: Option<(f32, f32)>,
+    /// A glide across the letters in progress: its path (keyboard pixels)
+    osk_glide: Option<Vec<(f32, f32)>>,
+    /// The word the last glide put in (a suggestion tapped next replaces it)
+    osk_glided: Option<String>,
+    /// What the touch model and the dictionaries were last given
+    osk_layout_sent: String,
+    osk_langs_sent: Vec<String>,
     /// The emoji or accented-letter panel in place of the letters
     osk_extra: Option<OskExtra>,
     /// Delete is held down since (it repeats)

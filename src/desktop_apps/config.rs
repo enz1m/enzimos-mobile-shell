@@ -118,6 +118,21 @@ pub struct ShellConfig {
     /// The on-screen keyboard's letters: 0 QWERTY, 1 QWERTZ, 2 AZERTY
     #[serde(default)]
     pub keyboard_layout: u8,
+    /// The keyboard's languages (osk_layouts.rs codes), in the order the globe key goes through
+    #[serde(default = "default_keyboard_languages")]
+    pub keyboard_languages: Vec<String>,
+    /// The language the keyboard types in now
+    #[serde(default = "default_keyboard_language")]
+    pub keyboard_language: String,
+    /// Word suggestions above the keys, and next-word predictions
+    #[serde(default = "default_true")]
+    pub keyboard_suggestions: bool,
+    /// Correct a mistyped word on space / punctuation (Backspace right after takes it back)
+    #[serde(default = "default_true")]
+    pub keyboard_autocorrect: bool,
+    /// A capital at the start of a sentence
+    #[serde(default = "default_true")]
+    pub keyboard_auto_caps: bool,
     /// Desktop ids of apps whose notifications are blocked (App info → Notifications)
     #[serde(default)]
     pub muted_notif_apps: Vec<String>,
@@ -391,6 +406,11 @@ impl Default for ShellConfig {
             battery_saver: false,
             status_battery_percent: false,
             keyboard_layout: 0,
+            keyboard_languages: default_keyboard_languages(),
+            keyboard_language: default_keyboard_language(),
+            keyboard_suggestions: true,
+            keyboard_autocorrect: true,
+            keyboard_auto_caps: true,
             muted_notif_apps: Vec::new(),
             notif_off_channels: Vec::new(),
             notif_lock_hidden_apps: Vec::new(),
@@ -434,6 +454,14 @@ impl Default for ShellConfig {
 }
 
 /// `$XDG_CONFIG_HOME/enzui-mobile/settings.json` (desktop parity: `enzui-shell/settings.json`)
+fn default_keyboard_languages() -> Vec<String> {
+    vec!["en".to_owned()]
+}
+
+fn default_keyboard_language() -> String {
+    "en".to_owned()
+}
+
 pub fn config_path() -> PathBuf {
     let home = crate::paths::home().to_string_lossy().into_owned();
     let base = std::env::var("XDG_CONFIG_HOME")

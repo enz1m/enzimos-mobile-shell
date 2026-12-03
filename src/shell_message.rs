@@ -178,6 +178,22 @@ pub(crate) enum Message {
     OskKeyHold(String, Instant),
     /// An alternate chosen from a held key's row
     OskAltChosen(String),
+    /// A letter key without a key code of its own lifted (committed as text)
+    OskTextTap(String),
+    /// The globe key: the keyboard's next language
+    OskNextLanguage,
+    /// A letter key went down at (x, y) in the keyboard (the touch model's point)
+    OskKeyDownAt(String, f32, f32),
+    /// The finger moved while on a letter key (keyboard pixels): a glide, past a little way
+    OskGlide(f32, f32),
+    /// Suggestions arrived (request number)
+    OskSuggestions(u64, Vec<enz_keyboard::Candidate>),
+    /// A suggestion tapped (its place in the strip)
+    OskPick(usize),
+    /// The suggestions / the tools row
+    OskToggleTools,
+    /// Ask the predictions again (after a language change)
+    OskRefresh,
     /// The held delete's own chain (by when it went down: a later press starts a new one)
     OskDeleteRepeat(Instant),
     OskDeleteUp,

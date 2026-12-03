@@ -1,0 +1,13 @@
+[package]
+name = "enz-keyboard"
+version = "0.1.0"
+edition = "2024"
+description = "Text prediction for the on-screen keyboard: dictionaries, touch model, corrections, next-word prediction, learning and glide typing."
+
+[lib]
+name = "enz_keyboard"
+
+[dependencies]
+# deflate for the dictionary files (pure Rust)
+miniz_oxide = "0.8"
+

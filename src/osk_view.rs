@@ -23,7 +23,9 @@ impl PhoneShell {
         let pressed_label = self.osk_pressed.clone();
         let alt_label = self.osk_alt.clone();
         let upper = self.osk_shift;
-        let key_btn = move |label: String, keycode: u32, force_shift: bool| -> Element<'_, Message> {
+        // keycode: a key of the US keymap; None: a letter committed as text (ü, й …)
+        // origin: the key's top left in the letter grid (osk_key_rects), for the touch model
+        let key_btn = move |label: String, keycode: Option<u32>, force_shift: bool, origin: Option<(f32, f32)>| -> Element<'_, Message> {
             let held = alt_label.as_deref() == Some(label.as_str());
             let pressed = held || pressed_label.as_deref() == Some(label.as_str());
             let face = container(text(label.clone()).size(15.5).color(fg))
@@ -74,10 +76,19 @@ impl PhoneShell {
                 .width(bubble_w)
                 .padding(0.0)
                 .into_element();
-            iced::widget::mouse_area(face)
-                .on_press(Message::OskKeyDown(label))
-                .on_release(Message::OskKeyTap(keycode, force_shift))
-                .into()
+            let tap = match keycode {
+                Some(code) => Message::OskKeyTap(code, force_shift),
+                None => Message::OskTextTap(label.to_lowercase()),
+            };
+            let area = iced::widget::mouse_area(face).on_release(tap);
+            match origin {
+                // a letter: the touch point, and a slide across the letters (glide typing)
+                Some((ox, oy)) => area
+                    .on_press_at(move |pt| Message::OskKeyDownAt(label.clone(), ox + pt.x, oy + pt.y))
+                    .on_drag(move |pt| Message::OskGlide(ox + pt.x, oy + pt.y))
+                    .into(),
+                None => area.on_press(Message::OskKeyDown(label)).into(),
+            }
         };
 
         let aux_btn = move |label: &'static str, keycode: u32, shift: bool| -> Element<'_, Message> {
@@ -164,25 +175,31 @@ impl PhoneShell {
         let make_row = |keys: &[(&str, u32, bool)]| -> Element<'_, Message> {
             let mut r = row![].spacing(4).width(Length::Fill);
             for &(lbl, code, fshift) in keys {
-                let text_lbl = if !self.osk_symbols && self.osk_shift {
-                    lbl.to_uppercase()
-                } else {
-                    lbl.to_owned()
-                };
-                r = r.push(key_btn(text_lbl, code, fshift));
+                r = r.push(key_btn(lbl.to_owned(), Some(code), fshift, None));
             }
             r.into()
         };
-
-        // Settings → Languages & input: QWERTY, QWERTZ or AZERTY
-        let layout = (self.config.keyboard_layout as usize).min(OSK_LETTERS.len() - 1);
+        // a language's letters (Settings → Languages & input; English: QWERTY / QWERTZ / AZERTY)
+        let letters = osk_layouts::rows(&self.config.keyboard_language, self.config.keyboard_layout);
+        let rects = self.osk_key_rects();
+        let shift = self.osk_shift;
+        let letter_row = |row: usize| -> Element<'_, Message> {
+            let keys = letters[row];
+            let mut r = row![].spacing(osk_row_spacing(keys.len())).width(Length::Fill);
+            for (i, lbl) in keys.iter().enumerate() {
+                let shown = if shift { lbl.to_uppercase() } else { (*lbl).to_owned() };
+                let origin = rects[row].get(i).map(|k| (k.1, k.2));
+                r = r.push(key_btn(shown, osk_layouts::keycode(lbl), false, origin));
+            }
+            r.into()
+        };
         let row1: Element<'_, Message> = if self.osk_symbols {
             make_row(&[
                 ("1", 2, false), ("2", 3, false), ("3", 4, false), ("4", 5, false), ("5", 6, false),
                 ("6", 7, false), ("7", 8, false), ("8", 9, false), ("9", 10, false), ("0", 11, false),
             ])
         } else {
-            make_row(OSK_LETTERS[layout].0)
+            letter_row(0)
         };
 
         let row2_inner: Element<'_, Message> = if self.osk_symbols {
@@ -191,10 +208,10 @@ impl PhoneShell {
                 (")", 11, true), ("$", 5, true), ("&", 8, true), ("@", 3, true),
             ])
         } else {
-            make_row(OSK_LETTERS[layout].1)
+            letter_row(1)
         };
-        // nine keys sit half a key in from the edges; AZERTY's ten fill the row
-        let inset = if self.osk_symbols || OSK_LETTERS[layout].1.len() < 10 { 14 } else { 0 };
+        // a shorter second row sits half a key in from the edges; a full one fills the row
+        let inset = if self.osk_symbols || letters[1].len() < letters[0].len() { 14 } else { 0 };
         let row2 = container(row2_inner).padding([0, inset]).width(Length::Fill);
 
         // the emoji / accent panel: keys that type text
@@ -293,23 +310,19 @@ impl PhoneShell {
                 row3 = row3.push(text_key(k));
             }
         }
-        let r3_keys: &[(&str, u32, bool)] = if extra_keys.is_some() {
-            &[]
-        } else if self.osk_symbols {
-            &[
+        if extra_keys.is_none() && self.osk_symbols {
+            for &(lbl, code, fshift) in &[
                 ("?", 53, true), ("!", 2, true), ("'", 40, false), ("\"", 40, true),
                 ("_", 12, true), ("=", 13, false), ("+", 13, true),
-            ]
-        } else {
-            OSK_LETTERS[layout].2
-        };
-        for &(lbl, code, fshift) in r3_keys {
-            let text_lbl = if !self.osk_symbols && self.osk_shift {
-                lbl.to_uppercase()
-            } else {
-                lbl.to_owned()
-            };
-            row3 = row3.push(key_btn(text_lbl, code, fshift));
+            ] {
+                row3 = row3.push(key_btn(lbl.to_owned(), Some(code), fshift, None));
+            }
+        } else if extra_keys.is_none() {
+            for (i, lbl) in letters[2].iter().enumerate() {
+                let shown = if shift { lbl.to_uppercase() } else { (*lbl).to_owned() };
+                let origin = rects[2].get(i).map(|k| (k.1, k.2));
+                row3 = row3.push(key_btn(shown, osk_layouts::keycode(lbl), false, origin));
+            }
         }
         row3 = row3.push(del_btn);
 
@@ -344,7 +357,14 @@ impl PhoneShell {
         let cursoring = self.osk_space.is_some_and(|h| h.cursor);
         let space_btn = iced::widget::mouse_area(
             container(
-                text(if cursoring { "◀  cursor  ▶" } else { "space" })
+                text(if cursoring {
+                    "◀  cursor  ▶"
+                } else if self.config.keyboard_languages.len() > 1 {
+                    // several languages: the space bar says which one types now (Gboard)
+                    osk_layouts::lang(&self.config.keyboard_language).native
+                } else {
+                    "space"
+                })
                     .size(13.0)
                     .wrapping(iced::widget::text::Wrapping::None)
                     .color(if cursoring { fg } else { p.text_muted }),
@@ -421,14 +441,58 @@ impl PhoneShell {
             ..Default::default()
         });
         // the period holds the common punctuation (Gboard / iOS)
-        let period: Element<'_, Message> = container(key_btn(".".to_owned(), 52, false)).width(Length::Fixed(32.0)).into();
-        let comma: Element<'_, Message> = container(key_btn(",".to_owned(), 51, false)).width(Length::Fixed(32.0)).into();
-        let row4 = row![sym_btn, emoji_btn, comma, space_btn, period, ret_btn]
-            .spacing(5)
-            .width(Length::Fill);
+        let period: Element<'_, Message> = container(key_btn(".".to_owned(), Some(52), false, None)).width(Length::Fixed(32.0)).into();
+        let comma: Element<'_, Message> = container(key_btn(",".to_owned(), Some(51), false, None)).width(Length::Fixed(32.0)).into();
+        let mut row4 = row![sym_btn].spacing(5).width(Length::Fill);
+        if self.config.keyboard_languages.len() > 1 {
+            // the next language (Settings → Languages & input lists them)
+            row4 = row4.push(
+                button(
+                    container(enz_icon("globe").size(16.0).tint(fg).into_element())
+                        .width(Length::Fixed(30.0))
+                        .center_x(Length::Fixed(30.0)),
+                )
+                .on_press(Message::OskNextLanguage)
+                .padding([9, 2])
+                .style(move |_, status| button::Style {
+                    background: Some(Background::Color(match status {
+                        button::Status::Pressed => key_pressed,
+                        _ => mod_bg,
+                    })),
+                    border: Border { radius: 7.0.into(), ..Default::default() },
+                    shadow: key_shadow,
+                    ..Default::default()
+                }),
+            );
+        }
+        let row4 = row4.push(emoji_btn).push(comma).push(space_btn).push(period).push(ret_btn);
 
-        container(
-            column![aux_row, row1, row2, row3, row4]
+        let top_row: Element<'_, Message> = if self.osk_strip_on() && !self.osk_tools {
+            self.osk_strip_view()
+        } else if self.osk_strip_on() {
+            // (back to the suggestions)
+            row![
+                button(container(enz_icon("sparkles").size(13.0).tint(fg).into_element()).width(Length::Fill).center_x(Length::Fill))
+                    .on_press(Message::OskToggleTools)
+                    .padding([5, 2])
+                    .width(Length::Fixed(34.0))
+                    .style(move |_, status| button::Style {
+                        background: Some(Background::Color(match status {
+                            button::Status::Pressed => key_pressed,
+                            _ => mod_bg,
+                        })),
+                        border: Border { radius: 6.0.into(), ..Default::default() },
+                        ..Default::default()
+                    }),
+                aux_row,
+            ]
+            .spacing(4)
+            .into()
+        } else {
+            aux_row.into()
+        };
+        let keyboard: Element<'_, Message> = container(
+            column![top_row, row1, row2, row3, row4]
                 .spacing(6)
                 .width(Length::Fill),
         )
@@ -445,7 +509,12 @@ impl PhoneShell {
             border: Border::default(),
             ..Default::default()
         })
-        .into()
+        .into();
+        // a glide's trail under the finger (drawn only while gliding; always in the tree, so a
+        // glide starting doesn't change the widgets under the finger)
+        let points = self.osk_glide.clone().unwrap_or_default();
+        let trail = iced::widget::canvas(GlideTrail { points, color: accent }).width(Length::Fill).height(Length::Fill);
+        iced::widget::stack![keyboard, trail].into()
     }
 
     /// The on-screen keyboard's keys and modes
@@ -467,12 +536,31 @@ impl PhoneShell {
                         && self
                             .osk_last_space
                             .is_some_and(|t| t.elapsed() < Duration::from_millis(700));
-                    if double_space {
+                    // the word logic: a letter joins the word, a separator ends it (autocorrect,
+                    // learning), other keys (arrows, Esc, Tab) start afresh
+                    let shift_now = force_shift || self.osk_shift;
+                    let mut handled = false;
+                    if !double_space {
+                        if let Some(l) = osk_layouts::letter_of(keycode) {
+                            let l = if shift_now { l.to_ascii_uppercase() } else { l };
+                            self.osk_typed_letter(&l.to_string());
+                        } else {
+                            match osk_key_char(keycode, shift_now) {
+                                Some(c) if osk_compose::word_char(c) => self.osk_typed_letter(&c.to_string()),
+                                Some(c) => handled = self.osk_word_end(c),
+                                None => self.osk_compose.reset(),
+                            }
+                        }
+                    }
+                    if handled {
+                        self.osk_last_space = None;
+                    } else if double_space {
                         // ". " for two spaces in a row (Android / iOS): back over the first space
                         for (code, shift) in [(14, false), (52, false), (SPACE, false)] {
                             bridge::send_command(&BridgeCommand::InputKey { keycode: code, shift });
                         }
                         self.osk_last_space = None;
+                        self.osk_compose.end_sentence();
                         // a sentence starts: the next letter is a capital
                         if !self.osk_symbols {
                             self.osk_shift = true;
@@ -488,10 +576,16 @@ impl PhoneShell {
                     if self.config.keyboard_haptics {
                         bridge::send_command(&BridgeCommand::Haptic { ms: 6 });
                     }
-                    Task::none()
+                    self.osk_refresh()
                 }
                 Message::OskText(text) => {
                     let text = if self.osk_shift { text.to_uppercase() } else { text };
+                    // a letter (ü, й …) joins the word; an emoji ends it
+                    if text.chars().all(osk_compose::word_char) {
+                        self.osk_typed_letter(&text);
+                    } else {
+                        self.osk_compose.end_word("");
+                    }
                     bridge::send_command(&BridgeCommand::InputText { text });
                     self.osk_last_space = None;
                     if self.osk_shift && !self.osk_caps {
@@ -500,6 +594,77 @@ impl PhoneShell {
                     if self.config.keyboard_haptics {
                         bridge::send_command(&BridgeCommand::Haptic { ms: 6 });
                     }
+                    self.osk_refresh()
+                }
+                Message::OskKeyDownAt(label, x, y) => {
+                    self.osk_tap = Some((x, y));
+                    self.osk_glide = None;
+                    self.update(Message::OskKeyDown(label))
+                }
+                Message::OskGlide(x, y) => {
+                    // a slide of more than half a key turns the press into a glide (in fields
+                    // with suggestions: the word comes from them)
+                    let Some(start) = self.osk_tap else { return Task::none() };
+                    let glides = self.osk_strip_on();
+                    match self.osk_glide.as_mut() {
+                        Some(path) => {
+                            if path.last().is_none_or(|p: &(f32, f32)| (p.0 - x).hypot(p.1 - y) > 4.0) {
+                                path.push((x, y));
+                            }
+                        }
+                        None if glides && (start.0 - x).hypot(start.1 - y) > 24.0 => {
+                            self.osk_glide = Some(vec![start, (x, y)]);
+                            self.osk_pressed = None;
+                            self.osk_alt = None;
+                        }
+                        None => {}
+                    }
+                    Task::none()
+                }
+                Message::OskSuggestions(req, cands) => {
+                    if req != self.osk_gen {
+                        return Task::none();
+                    }
+                    let bold = self.config.keyboard_autocorrect && self.osk_field().autocorrects();
+                    self.osk_strip = enz_keyboard::strip(&cands)
+                        .iter()
+                        .map(|c| c.map(|c| (c.word.clone(), bold && c.autocorrect)).unwrap_or_default())
+                        .collect();
+                    self.osk_cands_for = self.osk_compose.word.clone();
+                    self.osk_cands = cands;
+                    Task::none()
+                }
+                Message::OskPick(i) => {
+                    let Some((word, _)) = self.osk_strip.get(i).cloned().filter(|w| !w.0.is_empty()) else { return Task::none() };
+                    let typed = self.osk_compose.word.clone();
+                    let text = format!("{word} ");
+                    if let Some(glided) = self.osk_glided.take().filter(|_| typed.is_empty()) {
+                        // another reading of the glide: it takes the glided word's place
+                        bridge::send_command(&BridgeCommand::InputReplace { delete: glided.chars().count() as u32 + 1, text });
+                    } else if typed.is_empty() {
+                        bridge::send_command(&BridgeCommand::InputText { text });
+                    } else {
+                        bridge::send_command(&BridgeCommand::InputReplace { delete: typed.chars().count() as u32, text });
+                    }
+                    if self.osk_field().learns() {
+                        let ctx = osk_predict::context(&self.osk_compose.prev, self.osk_sentence_start());
+                        osk_predict::learn(ctx, word.clone());
+                    }
+                    self.osk_compose.end_word(&word);
+                    self.osk_compose.correction = None;
+                    self.osk_compose.auto_space = true;
+                    self.osk_last_space = None;
+                    if self.osk_shift && !self.osk_caps {
+                        self.osk_shift = false;
+                    }
+                    if self.config.keyboard_haptics {
+                        bridge::send_command(&BridgeCommand::Haptic { ms: 6 });
+                    }
+                    self.osk_refresh()
+                }
+                Message::OskRefresh => self.osk_refresh(),
+                Message::OskToggleTools => {
+                    self.osk_tools = !self.osk_tools;
                     Task::none()
                 }
                 Message::OskKeyDown(label) => {
@@ -526,11 +691,41 @@ impl PhoneShell {
                 }
                 Message::OskKeyTap(code, shift) => {
                     self.osk_pressed = None;
+                    if let Some(path) = self.osk_glide.take() {
+                        return self.osk_glide_done(path);
+                    }
                     // a hold showed the alternates: the lift leaves them up to choose from
                     if self.osk_alt.is_some() {
                         return Task::none();
                     }
                     self.update(Message::OskKey(code, shift))
+                }
+                Message::OskNextLanguage => {
+                    let langs = &self.config.keyboard_languages;
+                    if langs.len() > 1 {
+                        let i = langs.iter().position(|l| *l == self.config.keyboard_language).unwrap_or(0);
+                        self.config.keyboard_language = langs[(i + 1) % langs.len()].clone();
+                        desktop_apps::save_config(&self.config);
+                        self.osk_symbols = false;
+                        self.osk_extra = None;
+                        self.osk_compose.reset();
+                        self.osk_prepare();
+                        // (the new language's predictions; the engine swaps its order in a moment)
+                        let refresh = self.osk_refresh();
+                        let later = Task::perform(async { tokio::time::sleep(Duration::from_millis(250)).await }, |()| Message::OskRefresh);
+                        return Task::batch([refresh, later]);
+                    }
+                    Task::none()
+                }
+                Message::OskTextTap(text) => {
+                    self.osk_pressed = None;
+                    if let Some(path) = self.osk_glide.take() {
+                        return self.osk_glide_done(path);
+                    }
+                    if self.osk_alt.is_some() {
+                        return Task::none();
+                    }
+                    self.update(Message::OskText(text))
                 }
                 Message::OskKeyUp => {
                     self.osk_pressed = None;
@@ -552,6 +747,8 @@ impl PhoneShell {
                     if let Some(mut hold) = self.osk_space {
                         if !hold.cursor && (x - hold.x0).abs() > SLIDE {
                             hold.cursor = true;
+                            // (the cursor moves away from the word)
+                            self.osk_compose.reset();
                             hold.last = x;
                             if self.config.keyboard_haptics {
                                 bridge::send_command(&BridgeCommand::Haptic { ms: 10 });
@@ -577,6 +774,19 @@ impl PhoneShell {
                     _ => Task::none(),
                 },
                 Message::OskDeleteDown => {
+                    // right after an autocorrection: what was typed comes back (and stays)
+                    let correction = self.osk_compose.correction.clone();
+                    if let osk_compose::Back::Revert { delete, text, typed } = self.osk_compose.backspace() {
+                        bridge::send_command(&BridgeCommand::InputReplace { delete, text });
+                        if let Some(c) = correction {
+                            osk_predict::reverted(typed, c.corrected);
+                        }
+                        if self.config.keyboard_haptics {
+                            bridge::send_command(&BridgeCommand::Haptic { ms: 10 });
+                        }
+                        self.osk_last_space = None;
+                        return self.osk_refresh();
+                    }
                     bridge::send_command(&BridgeCommand::InputKey { keycode: 14, shift: false });
                     if self.config.keyboard_haptics {
                         bridge::send_command(&BridgeCommand::Haptic { ms: 6 });
@@ -584,16 +794,18 @@ impl PhoneShell {
                     self.osk_last_space = None;
                     let since = Instant::now();
                     self.osk_delete_held = Some(since);
-                    Task::perform(
+                    let repeat = Task::perform(
                         async { tokio::time::sleep(Duration::from_millis(450)).await },
                         move |()| Message::OskDeleteRepeat(since),
-                    )
+                    );
+                    Task::batch([repeat, self.osk_refresh()])
                 }
                 Message::OskDeleteRepeat(chain) => {
                     // a lost lift never deletes for ever
                     match self.osk_delete_held {
                         Some(since) if since == chain && since.elapsed() < Duration::from_secs(10) => {
                             bridge::send_command(&BridgeCommand::InputKey { keycode: 14, shift: false });
+                            self.osk_compose.backspace();
                             Task::perform(
                                 async { tokio::time::sleep(Duration::from_millis(70)).await },
                                 move |()| Message::OskDeleteRepeat(chain),
@@ -645,43 +857,370 @@ impl PhoneShell {
     }
 }
 
-type OskRow = &'static [(&'static str, u32, bool)];
+/// A glide's path over the keys: a stroke that fades towards its start
+struct GlideTrail {
+    /// In the letter grid (osk_key_rects), whose top is below the strip
+    points: Vec<(f32, f32)>,
+    color: Color,
+}
 
-/// The letter rows of each layout: (label, evdev key code, shifted). A letter keeps its own key
-/// code wherever it sits (the compositor's keymap is US), so only the places change
-const OSK_LETTERS: [(OskRow, OskRow, OskRow); 3] = [
-    (
-        &[("q", 16, false), ("w", 17, false), ("e", 18, false), ("r", 19, false), ("t", 20, false), ("y", 21, false), ("u", 22, false), ("i", 23, false), ("o", 24, false), ("p", 25, false)],
-        &[("a", 30, false), ("s", 31, false), ("d", 32, false), ("f", 33, false), ("g", 34, false), ("h", 35, false), ("j", 36, false), ("k", 37, false), ("l", 38, false)],
-        &[("z", 44, false), ("x", 45, false), ("c", 46, false), ("v", 47, false), ("b", 48, false), ("n", 49, false), ("m", 50, false)],
-    ),
-    (
-        &[("q", 16, false), ("w", 17, false), ("e", 18, false), ("r", 19, false), ("t", 20, false), ("z", 44, false), ("u", 22, false), ("i", 23, false), ("o", 24, false), ("p", 25, false)],
-        &[("a", 30, false), ("s", 31, false), ("d", 32, false), ("f", 33, false), ("g", 34, false), ("h", 35, false), ("j", 36, false), ("k", 37, false), ("l", 38, false)],
-        &[("y", 21, false), ("x", 45, false), ("c", 46, false), ("v", 47, false), ("b", 48, false), ("n", 49, false), ("m", 50, false)],
-    ),
-    (
-        &[("a", 30, false), ("z", 44, false), ("e", 18, false), ("r", 19, false), ("t", 20, false), ("y", 21, false), ("u", 22, false), ("i", 23, false), ("o", 24, false), ("p", 25, false)],
-        &[("q", 16, false), ("s", 31, false), ("d", 32, false), ("f", 33, false), ("g", 34, false), ("h", 35, false), ("j", 36, false), ("k", 37, false), ("l", 38, false), ("m", 50, false)],
-        &[("w", 17, false), ("x", 45, false), ("c", 46, false), ("v", 47, false), ("b", 48, false), ("n", 49, false)],
-    ),
-];
+impl<M> iced::widget::canvas::Program<M> for GlideTrail {
+    type State = ();
 
-#[cfg(test)]
-mod layout_tests {
-    use super::OSK_LETTERS;
+    fn draw(
+        &self,
+        _state: &(),
+        renderer: &iced::Renderer,
+        _theme: &iced::Theme,
+        bounds: iced::Rectangle,
+        _cursor: iced::mouse::Cursor,
+    ) -> Vec<iced::widget::canvas::Geometry> {
+        use iced::widget::canvas::{Frame, Path, Stroke, LineCap, LineJoin};
+        // the grid's top in the window: padding, the strip and the gap under it
+        const TOP: f32 = 6.0 + 25.0 + 6.0;
+        let n = self.points.len();
+        if n < 2 {
+            return Vec::new();
+        }
+        let mut frame = Frame::new(renderer, bounds.size());
+        // the last 40 points, older ones fainter and thinner
+        let from = n.saturating_sub(40);
+        for i in (from + 1)..n {
+            let (a, b) = (self.points[i - 1], self.points[i]);
+            let t = (i - from) as f32 / (n - from) as f32;
+            frame.stroke(
+                &Path::line(Point::new(a.0, a.1 + TOP), Point::new(b.0, b.1 + TOP)),
+                Stroke::default()
+                    .with_width(2.0 + 5.0 * t)
+                    .with_color(Color { a: 0.25 + 0.6 * t, ..self.color })
+                    .with_line_cap(LineCap::Round)
+                    .with_line_join(LineJoin::Round),
+            );
+        }
+        vec![frame.into_geometry()]
+    }
+}
 
-    #[test]
-    fn every_layout_has_each_letter_once_with_its_own_code() {
-        let us: std::collections::HashMap<&str, u32> =
-            [OSK_LETTERS[0].0, OSK_LETTERS[0].1, OSK_LETTERS[0].2].concat().iter().map(|k| (k.0, k.1)).collect();
-        assert_eq!(us.len(), 26);
-        for l in OSK_LETTERS {
-            let keys = [l.0, l.1, l.2].concat();
-            assert_eq!(keys.len(), 26);
-            for (label, code, _) in keys {
-                assert_eq!(us[label], code, "{label}");
+/// The gap between letter keys (rows of eleven or twelve keys get narrower gaps)
+pub(crate) fn osk_row_spacing(keys: usize) -> f32 {
+    if keys > 10 { 3.0 } else { 4.0 }
+}
+
+/// What a key of the US keymap types (the separators the word logic needs)
+fn osk_key_char(code: u32, shift: bool) -> Option<char> {
+    Some(match (code, shift) {
+        (57, _) => ' ',
+        (28, _) => '\n',
+        (52, false) => '.',
+        (51, false) => ',',
+        (53, true) => '?',
+        (2, true) => '!',
+        (39, true) => ':',
+        (39, false) => ';',
+        (40, false) => '\'',
+        (40, true) => '"',
+        (12, false) => '-',
+        (c @ 2..=10, false) => char::from(b'1' + (c - 2) as u8),
+        (11, false) => '0',
+        _ => return None,
+    })
+}
+
+impl PhoneShell {
+    /// The letter keys' rectangles (label, x, y, w, h) in the keyboard's own pixels, as view_osk
+    /// lays them out: the touch model's geometry and each tap's origin
+    pub(crate) fn osk_key_rects(&self) -> [Vec<(&'static str, f32, f32, f32, f32)>; 3] {
+        const PAD: f32 = 6.0;
+        const KEY_H: f32 = 38.0;
+        const ROW_GAP: f32 = 6.0;
+        let w = crate::screen::w() - 2.0 * PAD;
+        let rows = osk_layouts::rows(&self.config.keyboard_language, self.config.keyboard_layout);
+        let mut out: [Vec<(&'static str, f32, f32, f32, f32)>; 3] = Default::default();
+        for (r, keys) in rows.iter().enumerate() {
+            let n = keys.len().max(1) as f32;
+            let gap = osk_row_spacing(keys.len());
+            let (start, avail, gap) = match r {
+                1 => {
+                    let inset = if rows[1].len() < rows[0].len() { 14.0 } else { 0.0 };
+                    (inset, w - 2.0 * inset, gap)
+                }
+                // between the shift key (46) and Delete (46), 4 apart
+                2 => (50.0, w - 46.0 - 46.0 - 8.0, 4.0),
+                _ => (0.0, w, gap),
+            };
+            let kw = (avail - gap * (n - 1.0)) / n;
+            let y = r as f32 * (KEY_H + ROW_GAP);
+            for (i, k) in keys.iter().enumerate() {
+                out[r].push((k, PAD + start + i as f32 * (kw + gap), y, kw, KEY_H));
             }
         }
+        out
+    }
+
+    /// The touch model gets the letter keys' rectangles (the keyboard opening, a language change)
+    pub(crate) fn osk_sync_layout(&mut self) {
+        let rects = self.osk_key_rects();
+        let sig = format!("{}|{}|{}", self.config.keyboard_language, self.config.keyboard_layout, crate::screen::w());
+        if self.osk_layout_sent == sig {
+            return;
+        }
+        let keys: Vec<(char, f32, f32, f32, f32)> = rects
+            .iter()
+            .flatten()
+            .filter_map(|(l, x, y, w, h)| l.chars().next().map(|c| (c, *x, *y, *w, *h)))
+            .collect();
+        if osk_predict::set_layout_px(keys) {
+            self.osk_layout_sent = sig;
+        }
+    }
+
+    /// The keyboard opens: the engine gets its languages (the current one first) and the keys
+    pub(crate) fn osk_prepare(&mut self) {
+        self.osk_compose.reset();
+        self.osk_strip.clear();
+        // (the field as it is now: its text isn't resent until it changes)
+        bridge::send_command(&BridgeCommand::RequestTextContext);
+        let mut langs = vec![self.config.keyboard_language.clone()];
+        langs.extend(self.config.keyboard_languages.iter().filter(|l| **l != self.config.keyboard_language).cloned());
+        if langs != self.osk_langs_sent && osk_predict::ready() {
+            osk_predict::set_languages(langs.clone());
+            self.osk_langs_sent = langs;
+        }
+        self.osk_sync_layout();
+    }
+
+    pub(crate) fn osk_field(&self) -> enz_keyboard::Field {
+        osk_predict::field(self.osk_ctx.purpose, self.osk_ctx.sensitive())
+    }
+
+    /// Suggestions show: the setting on, a field that takes them, and the app telling its text
+    pub(crate) fn osk_strip_on(&self) -> bool {
+        self.config.keyboard_suggestions && self.osk_ctx.active && self.osk_ctx.has_text && self.osk_field().suggests()
+    }
+
+    /// The three suggestions over the keys (the likeliest in the middle, bold when space will
+    /// put it in), each a tap to put it in
+    pub(crate) fn osk_strip_view(&self) -> Element<'_, Message> {
+        let p = self.palette();
+        let fg = p.text;
+        let muted = p.text_muted;
+        let pressed = p.surface_selected;
+        let mut r = row![].spacing(0).width(Length::Fill).align_y(Alignment::Center);
+        for i in 0..3 {
+            if i > 0 {
+                r = r.push(container(Space::new()).width(Length::Fixed(1.0)).height(Length::Fixed(16.0)).style(move |_| container::Style {
+                    background: Some(Background::Color(Color { a: 0.25, ..muted })),
+                    ..Default::default()
+                }));
+            }
+            let cell: Element<'_, Message> = match self.osk_strip.get(i).filter(|w| !w.0.is_empty()) {
+                Some((word, auto)) => {
+                    let t = text(word.clone())
+                        .size(14.5)
+                        .color(fg)
+                        .wrapping(iced::widget::text::Wrapping::None)
+                        .font(if *auto { iced::Font { weight: iced::font::Weight::Bold, ..iced::Font::DEFAULT } } else { iced::Font::DEFAULT });
+                    button(container(t).width(Length::Fill).center_x(Length::Fill).clip(true))
+                        .on_press(Message::OskPick(i))
+                        .padding([4, 2])
+                        .width(Length::Fill)
+                        .style(move |_, st| button::Style {
+                            background: matches!(st, button::Status::Pressed).then_some(Background::Color(pressed)),
+                            border: Border { radius: 6.0.into(), ..Default::default() },
+                            ..Default::default()
+                        })
+                        .into()
+                }
+                None => container(Space::new()).width(Length::Fill).into(),
+            };
+            r = r.push(cell);
+        }
+        // the tools row (Esc, Tab, arrows …) instead
+        let tools = button(container(enz_icon("chevrons-left-right").size(13.0).tint(muted).into_element()).center_x(Length::Fixed(30.0)))
+            .on_press(Message::OskToggleTools)
+            .padding([5, 2])
+            .style(move |_, st| button::Style {
+                background: matches!(st, button::Status::Pressed).then_some(Background::Color(pressed)),
+                border: Border { radius: 6.0.into(), ..Default::default() },
+                ..Default::default()
+            });
+        // the keyboard away
+        let hide = button(container(enz_icon("chevron-down").size(14.0).tint(muted).into_element()).center_x(Length::Fixed(30.0)))
+            .on_press(Message::CloseOsk)
+            .padding([5, 2])
+            .style(move |_, st| button::Style {
+                background: matches!(st, button::Status::Pressed).then_some(Background::Color(pressed)),
+                border: Border { radius: 6.0.into(), ..Default::default() },
+                ..Default::default()
+            });
+        row![tools, r, hide].spacing(2).height(Length::Fixed(25.0)).align_y(Alignment::Center).into()
+    }
+
+    /// Ask for suggestions for the word being typed (or the next word), off the UI thread
+    pub(crate) fn osk_refresh(&mut self) -> Task<Message> {
+        if !self.osk_strip_on() {
+            self.osk_strip.clear();
+            self.osk_cands.clear();
+            return Task::none();
+        }
+        self.osk_gen = self.osk_gen.wrapping_add(1);
+        let req = self.osk_gen;
+        let word = self.osk_compose.word.clone();
+        let taps = self.osk_compose.taps.clone();
+        let start = self.osk_sentence_start();
+        let ctx = osk_predict::context(&self.osk_compose.prev, start);
+        let field = self.osk_field();
+        Task::perform(
+            async move {
+                tokio::task::spawn_blocking(move || {
+                    if word.is_empty() { osk_predict::predict_next(&ctx, field) } else { osk_predict::suggest(&word, &taps, &ctx, field) }
+                })
+                .await
+                .unwrap_or_default()
+            },
+            move |c| Message::OskSuggestions(req, c),
+        )
+    }
+
+    /// A sentence starts where the word being typed starts
+    fn osk_sentence_start(&self) -> bool {
+        if !self.osk_ctx.has_text {
+            return self.osk_compose.prev.is_empty();
+        }
+        let before = &self.osk_ctx.before;
+        let cut = before.len().saturating_sub(self.osk_compose.word.len());
+        let head = if before.is_char_boundary(cut) && before[cut..] == self.osk_compose.word { &before[..cut] } else { before.as_str() };
+        osk_compose::sentence_start(head)
+    }
+
+    /// Auto capitals: shift on at a sentence's start (the user's own shift stays as it is)
+    fn osk_auto_caps(&mut self) {
+        let field_ok = matches!(self.osk_field(), enz_keyboard::Field::Normal | enz_keyboard::Field::Name);
+        if !self.config.keyboard_auto_caps || !field_ok || self.osk_caps || self.osk_symbols || !self.osk_compose.word.is_empty() {
+            return;
+        }
+        let start = if self.osk_ctx.has_text { osk_compose::sentence_start(&self.osk_ctx.before) } else { false };
+        if start && !self.osk_shift {
+            self.osk_shift = true;
+            self.osk_auto_shift = true;
+        } else if !start && self.osk_auto_shift {
+            self.osk_shift = false;
+            self.osk_auto_shift = false;
+        }
+    }
+
+    /// The focused field changed (the app's text-input): its text and kind
+    pub(crate) fn osk_context_changed(&mut self, ctx: bridge::TextContext) -> Task<Message> {
+        // another kind of field, or none: the word starts afresh (a first report for the field
+        // the keyboard opened on keeps what was typed: sync follows it)
+        let focus_changed = !ctx.active || (self.osk_ctx.active && ctx.purpose != self.osk_ctx.purpose);
+        self.osk_ctx = ctx;
+        if focus_changed {
+            self.osk_compose.reset();
+            self.osk_tools = false;
+        }
+        let (word, prev) = (self.osk_compose.word.clone(), self.osk_compose.prev.clone());
+        if self.osk_ctx.has_text {
+            self.osk_compose.sync(&self.osk_ctx.before);
+        }
+        self.osk_auto_caps();
+        if focus_changed || word != self.osk_compose.word || prev != self.osk_compose.prev || self.osk_strip.is_empty() {
+            return self.osk_refresh();
+        }
+        Task::none()
+    }
+
+    /// A glide ended: its likeliest word goes in (with a space after it, as a picked suggestion),
+    /// the other readings wait in the strip
+    fn osk_glide_done(&mut self, path: Vec<(f32, f32)>) -> Task<Message> {
+        self.osk_tap = None;
+        let start = self.osk_sentence_start();
+        let ctx = osk_predict::context(&self.osk_compose.prev, start);
+        let cands = osk_predict::decode_gesture(&path, &ctx);
+        let Some(best) = cands.first() else { return Task::none() };
+        let mut word = best.word.clone();
+        if self.osk_caps {
+            word = word.to_uppercase();
+        } else if self.osk_shift {
+            let mut cs = word.chars();
+            word = cs.next().map(|f| f.to_uppercase().chain(cs).collect()).unwrap_or_default();
+        }
+        // (after a word typed by taps, a space first)
+        let lead = if self.osk_compose.word.is_empty() { "" } else { " " };
+        bridge::send_command(&BridgeCommand::InputText { text: format!("{lead}{word} ") });
+        if !lead.is_empty() {
+            let typed = self.osk_compose.word.clone();
+            self.osk_compose.end_word(&typed);
+        }
+        if self.osk_field().learns() {
+            osk_predict::learn(ctx, word.clone());
+        }
+        self.osk_compose.end_word(&word);
+        self.osk_compose.correction = None;
+        self.osk_compose.auto_space = true;
+        self.osk_glided = Some(word.clone());
+        if self.osk_shift && !self.osk_caps {
+            self.osk_shift = false;
+        }
+        self.osk_auto_shift = false;
+        // the strip: the other readings (tap one to swap it in)
+        self.osk_gen = self.osk_gen.wrapping_add(1);
+        self.osk_strip = enz_keyboard::strip(&cands).iter().map(|c| c.map(|c| (c.word.clone(), false)).unwrap_or_default()).collect();
+        self.osk_cands.clear();
+        self.osk_cands_for.clear();
+        if self.config.keyboard_haptics {
+            bridge::send_command(&BridgeCommand::Haptic { ms: 8 });
+        }
+        Task::none()
+    }
+
+    /// A letter (or digit) went into the word
+    fn osk_typed_letter(&mut self, s: &str) {
+        self.osk_glided = None;
+        let at = self.osk_tap.take();
+        self.osk_compose.letter(s, at);
+        self.osk_auto_shift = false;
+    }
+
+    /// A space, punctuation or a new line ends the word: autocorrect it (when sure), learn it,
+    /// and say whether the separator was typed here already (a picked word's space taken back)
+    fn osk_word_end(&mut self, sep: char) -> bool {
+        let word = self.osk_compose.word.clone();
+        let field = self.osk_field();
+        let start = self.osk_sentence_start();
+        let ctx = osk_predict::context(&self.osk_compose.prev, start);
+        let mut done = false;
+        // a picked suggestion's space: punctuation takes its place ("word, ")
+        if self.osk_compose.auto_space && word.is_empty() && ",.!?;:".contains(sep) {
+            bridge::send_command(&BridgeCommand::InputReplace { delete: 1, text: format!("{sep} ") });
+            self.osk_compose.auto_space = false;
+            done = true;
+        }
+        let mut final_word = word.clone();
+        if !word.is_empty() && sep != '\'' && sep != '-' {
+            if self.config.keyboard_autocorrect && field.autocorrects() && self.osk_strip_on() {
+                let cands = if self.osk_cands_for == word { self.osk_cands.clone() } else { osk_predict::suggest(&word, &self.osk_compose.taps, &ctx, field) };
+                if let Some(best) = cands.first().filter(|c| c.autocorrect && c.word != word) {
+                    bridge::send_command(&BridgeCommand::InputReplace { delete: word.chars().count() as u32, text: best.word.clone() });
+                    final_word = best.word.clone();
+                    self.osk_compose.correction = Some(osk_compose::Correction { typed: word.clone(), corrected: final_word.clone(), sep: sep.to_string() });
+                }
+            }
+            if field.learns() && self.osk_strip_on() {
+                osk_predict::learn(ctx, final_word.clone());
+            }
+        }
+        if !word.is_empty() || !done {
+            if matches!(sep, '.' | '!' | '?' | '\n') {
+                let keep = self.osk_compose.correction.take();
+                self.osk_compose.end_sentence();
+                self.osk_compose.correction = keep;
+            } else if sep == ' ' || sep == ',' || sep == ';' || sep == ':' {
+                self.osk_compose.end_word(&final_word);
+            } else if sep != '\'' && sep != '-' {
+                self.osk_compose.end_word("");
+            }
+        }
+        done
     }
 }
