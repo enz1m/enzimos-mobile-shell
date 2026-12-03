@@ -927,10 +927,21 @@ impl PhoneShell {
                     // a lost lift never deletes for ever
                     match self.osk_delete_held {
                         Some(since) if since == chain && since.elapsed() < Duration::from_secs(10) => {
-                            bridge::send_command(&BridgeCommand::InputKey { keycode: 14, shift: false });
-                            self.osk_compose.backspace();
+                            // held on: after 1.5 s whole words go (iOS, Gboard), when the field
+                            // tells its text
+                            let words = since.elapsed() >= Duration::from_millis(1500) && self.osk_ctx.has_text;
+                            let n = if words { last_word_len(&self.osk_ctx.before) } else { 1 };
+                            for _ in 0..n {
+                                bridge::send_command(&BridgeCommand::InputKey { keycode: 14, shift: false });
+                                self.osk_compose.backspace();
+                            }
+                            if words {
+                                // (the field's next report catches up; until then, ours)
+                                let keep = self.osk_ctx.before.chars().count().saturating_sub(n);
+                                self.osk_ctx.before = self.osk_ctx.before.chars().take(keep).collect();
+                            }
                             Task::perform(
-                                async { tokio::time::sleep(Duration::from_millis(70)).await },
+                                async move { tokio::time::sleep(Duration::from_millis(if words { 220 } else { 70 })).await },
                                 move |()| Message::OskDeleteRepeat(chain),
                             )
                         }
@@ -1402,5 +1413,37 @@ impl PhoneShell {
             }
         }
         done
+    }
+}
+
+/// How many characters the last word before the caret takes, with the spaces after it (at least 1)
+fn last_word_len(before: &str) -> usize {
+    let chars: Vec<char> = before.chars().collect();
+    let mut i = chars.len();
+    while i > 0 && chars[i - 1].is_whitespace() {
+        i -= 1;
+    }
+    if i > 0 && !osk_compose::word_char(chars[i - 1]) {
+        // punctuation goes on its own
+        i -= 1;
+    } else {
+        while i > 0 && osk_compose::word_char(chars[i - 1]) {
+            i -= 1;
+        }
+    }
+    (chars.len() - i).max(1)
+}
+
+#[cfg(test)]
+mod delete_tests {
+    use super::last_word_len;
+
+    #[test]
+    fn words() {
+        assert_eq!(last_word_len("hello world"), 5);
+        assert_eq!(last_word_len("hello world  "), 7);
+        assert_eq!(last_word_len("end."), 1);
+        assert_eq!(last_word_len("für"), 3);
+        assert_eq!(last_word_len(""), 1);
     }
 }
