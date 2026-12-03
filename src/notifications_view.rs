@@ -435,6 +435,11 @@ impl PhoneShell {
             if !body.trim().is_empty() {
                 text_col = text_col.push(text(body).size(12.0).color(p.text_muted));
             }
+            let banner_reply = self
+                .heads_up_android
+                .as_ref()
+                .map(|(k, _)| k.clone())
+                .filter(|k| self.hw.notifications.iter().any(|n| n.key == *k && n.actions.iter().any(|a| a.reply)));
             let known = self.notif_icon_app(raw_app);
             let lead: Element<'_, Message> = match known {
                 Some(app) => self.render_app_badge(app, 34.0, false),
@@ -444,13 +449,18 @@ impl PhoneShell {
                 row![
                     lead,
                     text_col,
-                    match &self.heads_up_action {
+                    match (&self.heads_up_action, banner_reply) {
                         // the notification's action instead of the ✕ (the banner is flicked away)
-                        Some((id, key, label)) => enz_button(label.clone(), Message::HeadsUpAction(*id, key.clone()))
+                        (Some((id, key, label)), _) => enz_button(label.clone(), Message::HeadsUpAction(*id, key.clone()))
                             .kind(ButtonKind::Accent)
                             .size(ButtonSize::Sm)
                             .into_element(),
-                        None => enz_circle_icon_btn("x", Message::DismissHeadsUp, &p),
+                        // an Android message's Reply: answered from the shade, above the keyboard
+                        (None, Some(akey)) => enz_button("Reply", Message::BannerReply(akey))
+                            .kind(ButtonKind::Accent)
+                            .size(ButtonSize::Sm)
+                            .into_element(),
+                        (None, None) => enz_circle_icon_btn("x", Message::DismissHeadsUp, &p),
                     },
                 ]
                 .spacing(10)
@@ -802,6 +812,21 @@ impl PhoneShell {
                         },
                         |_| Message::Noop,
                     )
+                }
+                Message::BannerReply(akey) => {
+                    let Some(n) = self.hw.notifications.iter().find(|n| n.key == akey) else { return Task::none() };
+                    let Some(index) = n.actions.iter().find(|a| a.reply).map(|a| a.index) else { return Task::none() };
+                    self.notif_reply = Some((n.shell_key(), akey, index, String::new()));
+                    self.heads_up = None;
+                    self.heads_up_action = None;
+                    self.heads_up_android = None;
+                    let banner = self.sync_banner_window();
+                    let shade = self.open_or_switch_shade(crate::ShadeTab::Notifications);
+                    // (focused once the shade's window is there; the keyboard comes with the first
+                    // touch in it, as the compositor gives the shade text input only then)
+                    let focus = Task::perform(async { tokio::time::sleep(Duration::from_millis(350)).await }, |()| Message::Noop)
+                        .then(|_| iced::widget::operation::focus(iced::widget::Id::new("notif-reply")));
+                    Task::batch([banner, shade, focus])
                 }
                 Message::NotifReplyText(t) => {
                     if let Some(r) = self.notif_reply.as_mut() {

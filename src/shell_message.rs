@@ -118,6 +118,8 @@ pub(crate) enum Message {
     NotifReplyText(String),
     NotifReplySend,
     NotifReplyCancel,
+    /// A banner's Reply (its Android key): the shade opens with the reply field
+    BannerReply(String),
     DismissVolumeHud,
     /// The HUD's "…": every stream's slider
     ExpandVolumeHud,

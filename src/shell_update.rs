@@ -138,7 +138,7 @@ impl PhoneShell {
                 }
             }
             m @ (Message::SetGlassTuning(..) | Message::SetPanelFx(..) | Message::SetGlassOption(..) | Message::SetGlassClockOpacity(..) | Message::ResetPanelFx | Message::ResetGlassTuning) => self.update_glass(m),
-            m @ (Message::ClearNotifGroup(..) | Message::NotifAction(..) | Message::AndroidNotifAction(..) | Message::NotifReplyText(..) | Message::NotifReplySend | Message::NotifReplyCancel | Message::DismissNotification(..) | Message::ClearAllNotifications | Message::NotifSwipeStart(..) | Message::NotifSwipeMove(..) | Message::NotifSwipeEnd | Message::NotifFlingTick | Message::RecentSwipeStart(..) | Message::RecentSwipeMove(..) | Message::RecentSwipeEnd) => self.update_notifications(m),
+            m @ (Message::ClearNotifGroup(..) | Message::NotifAction(..) | Message::AndroidNotifAction(..) | Message::NotifReplyText(..) | Message::NotifReplySend | Message::NotifReplyCancel | Message::BannerReply(..) | Message::DismissNotification(..) | Message::ClearAllNotifications | Message::NotifSwipeStart(..) | Message::NotifSwipeMove(..) | Message::NotifSwipeEnd | Message::NotifFlingTick | Message::RecentSwipeStart(..) | Message::RecentSwipeMove(..) | Message::RecentSwipeEnd) => self.update_notifications(m),
             Message::LockScreenNow => {
                 crate::desktop_lock::lock_desktop();
                 self.activate_lockscreen(true)
