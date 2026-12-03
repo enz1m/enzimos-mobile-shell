@@ -93,7 +93,9 @@ impl PhoneShell {
         }
         let _ = toks;
         let page = column![].spacing(8);
-        page.push(self.st_section(format!("{} apps", apps.len())))
+        page.push(self.st_section("Default apps"))
+            .push(self.default_apps_rows())
+            .push(self.st_section(format!("{} apps", apps.len())))
             .push(enz_preferences_group(list).bordered(true).into_element())
             .into()
     }

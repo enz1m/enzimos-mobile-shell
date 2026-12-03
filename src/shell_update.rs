@@ -88,6 +88,7 @@ impl PhoneShell {
             m @ (Message::LinuxNotif(..) | Message::HeadsUpTick | Message::BannerDown(..) | Message::BannerDrag(..) | Message::BannerUp(..) | Message::DeleteWebShortcut(..) | Message::HeadsUpAction(..) | Message::DismissHeadsUp | Message::ToggleNotifGroup(..)) => self.update_heads_up(m),
             Message::Noop => Task::none(),
             m @ (Message::ConsentAsk(..) | Message::ConsentAnswer(..) | Message::PermsLoaded(..) | Message::PermSet(..) | Message::PermForget(..)) => self.update_permissions(m),
+            Message::DefaultApps(m) => self.update_default_apps(m),
             Message::OskLeft(id) => {
                 if self.osk_leaving == Some(id) {
                     self.osk_leaving = None;

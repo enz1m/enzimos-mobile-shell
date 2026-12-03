@@ -82,6 +82,10 @@ impl PhoneShell {
             BuiltinView::Settings(SettingsPage::Bluetooth) => {
                 fetches.push(fetch_items(BridgeCommand::GetBluetoothDevices, Message::BtDevicesLoaded));
             }
+            BuiltinView::Settings(SettingsPage::Apps) => {
+                self.default_app_picker = None;
+                fetches.push(default_apps::load_task());
+            }
             BuiltinView::Settings(SettingsPage::Sound) => {
                 self.sound_picker = None;
                 fetches.push(sound_view::load_task());

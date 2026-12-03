@@ -194,6 +194,8 @@ pub(crate) enum Message {
     OskToggleTools,
     /// Ask the predictions again (after a language change)
     OskRefresh,
+    /// Settings → Apps → Default apps
+    DefaultApps(default_apps::DefaultAppsMsg),
     /// The held delete's own chain (by when it went down: a later press starts a new one)
     OskDeleteRepeat(Instant),
     OskDeleteUp,

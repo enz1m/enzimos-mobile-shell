@@ -30,6 +30,7 @@ mod osk_layouts;
 mod osk_compose;
 mod osk_predict;
 mod screen_inhibit;
+mod default_apps;
 mod app_link_view;
 mod mobile_view;
 mod music;
@@ -507,6 +508,9 @@ struct PhoneShell {
     osk_last_space: Option<Instant>,
     /// The focused field's text around the cursor and kind (from the app's text-input)
     osk_ctx: bridge::TextContext,
+    /// Settings → Apps → Default apps: each category's current app and candidates, the open picker
+    default_apps: Vec<(&'static str, Option<String>, Vec<default_apps::Candidate>)>,
+    default_app_picker: Option<&'static str>,
     /// The word being typed, its context and the last autocorrection
     osk_compose: osk_compose::Composer,
     /// The suggestion strip's three words (and whether space puts the word in)

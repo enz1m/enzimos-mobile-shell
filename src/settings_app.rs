@@ -429,6 +429,9 @@ impl PhoneShell {
             BuiltinView::Settings(SettingsPage::Sound) if self.sound_picker.is_some() => {
                 self.update(Message::Sound(sound_view::SoundMsg::Open(None)))
             }
+            BuiltinView::Settings(SettingsPage::Apps) if self.default_app_picker.is_some() => {
+                self.update(Message::DefaultApps(default_apps::DefaultAppsMsg::Open(None)))
+            }
             BuiltinView::Settings(p) if p != SettingsPage::Hub => {
                 let up = self.settings_back(p).unwrap_or(SettingsPage::Hub);
                 self.open_builtin_view(BuiltinView::Settings(up))

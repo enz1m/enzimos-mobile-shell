@@ -113,6 +113,8 @@ impl PhoneShell {
                 osk_shift_at: None,
                 osk_last_space: None,
                 osk_ctx: Default::default(),
+                default_apps: Vec::new(),
+                default_app_picker: None,
                 osk_compose: Default::default(),
                 osk_strip: Vec::new(),
                 osk_cands: Vec::new(),

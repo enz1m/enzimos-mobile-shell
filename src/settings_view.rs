@@ -25,7 +25,11 @@ impl PhoneShell {
             SettingsPage::Battery => "Battery & Hardware",
             SettingsPage::Security => "Security & Lockscreen",
             SettingsPage::About => "About Phone",
-            SettingsPage::Apps => "Apps",
+            SettingsPage::Apps => self
+                .default_app_picker
+                .and_then(|k| default_apps::CATEGORIES.iter().find(|x| x.0 == k))
+                .map(|x| x.1)
+                .unwrap_or("Apps"),
             SettingsPage::AppDetail => "App info",
             SettingsPage::ControlCenter => "Control Center",
             SettingsPage::ScreenTime => "Screen Time",
@@ -55,6 +59,8 @@ impl PhoneShell {
             Message::CloseBuiltin
         } else if page == SettingsPage::Sound && self.sound_picker.is_some() {
             Message::Sound(sound_view::SoundMsg::Open(None))
+        } else if page == SettingsPage::Apps && self.default_app_picker.is_some() {
+            Message::DefaultApps(default_apps::DefaultAppsMsg::Open(None))
         } else {
             Message::OpenBuiltin(BuiltinView::Settings(self.settings_back(page).unwrap_or(SettingsPage::Hub)))
         };
@@ -91,6 +97,7 @@ impl PhoneShell {
             SettingsPage::Network => self.view_network_page(),
             SettingsPage::Bluetooth => self.view_bluetooth_page(),
             SettingsPage::Appearance => self.view_appearance_body(),
+            SettingsPage::Apps if self.default_app_picker.is_some() => self.view_default_app_picker(self.default_app_picker.unwrap_or("browser")),
             SettingsPage::Apps => self.view_apps_settings(),
             SettingsPage::AppDetail => self.view_app_detail(),
             SettingsPage::Display => self.view_display_page(),
