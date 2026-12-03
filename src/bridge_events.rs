@@ -129,6 +129,14 @@ impl PhoneShell {
                                 if self.seen_android_notifs.insert(key) {
                                     let (app, icon) = notifications::humanize_app(&n.app);
                                     self.record_notif_history(app.clone(), &n.app, icon, &n.title, &n.text, n.when, true);
+                                    // a one-time code just in: the keyboard offers it (memory only,
+                                    // not the clipboard), as iOS's "From Messages" does
+                                    if primed
+                                        && n.when + 120 >= now_s
+                                        && let Some(code) = notifications::one_time_code(&format!("{} {}", n.title, n.text))
+                                    {
+                                        self.osk_clip = Some((code, Instant::now()));
+                                    }
                                     // a new Android notification shows its banner over apps too (heads-up):
                                     // dismissable ones posted just now, not ongoing status ones
                                     if primed
