@@ -532,6 +532,9 @@ impl PhoneShell {
             };
         }
         match action {
+            // (Settings restored a backup: start again to read the restored settings, without
+            // writing the old ones over them)
+            "restart" => std::process::exit(0),
             "lock" => self.update(Message::LockScreenNow),
             "widget_gallery" => {
                 bridge::send_command(&BridgeCommand::WmHome);

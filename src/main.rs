@@ -31,6 +31,7 @@ mod osk_compose;
 mod osk_predict;
 mod screen_inhibit;
 mod default_apps;
+mod linux_backup;
 mod app_link_view;
 mod mobile_view;
 mod music;

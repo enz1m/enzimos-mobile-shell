@@ -66,6 +66,11 @@ pub(crate) struct SysState {
     /// "Reset settings" asked once (a second tap within 5 s resets)
     pub reset_armed: Option<Instant>,
     pub status: Option<String>,
+    /// Backup → Linux: the archives there are, one being made, a restore asked once (a second tap
+    /// within 5 s restores)
+    pub backups: Vec<crate::linux_backup::Archive>,
+    pub backup_busy: bool,
+    pub restore_armed: Option<(String, Instant)>,
 }
 
 #[derive(Debug, Clone)]
@@ -89,6 +94,13 @@ pub(crate) enum SysMsg {
     UpdatesChecked(Result<Vec<String>, String>),
     OpenTerminal,
     ResetSettings,
+    BackupsLoaded(Vec<crate::linux_backup::Archive>),
+    BackupNow,
+    BackupDone(Result<crate::linux_backup::Archive, String>),
+    /// Restore this archive (asked twice)
+    RestoreTap(String),
+    RestoreDone(Result<(), String>),
+    DeleteBackup(String),
     KeyboardLayout(u8),
     /// A keyboard language on / off
     KeyboardLanguage(&'static str),
@@ -135,8 +147,16 @@ pub(crate) fn tasks_for(page: SettingsPage) -> Vec<Task<Message>> {
             t
         }
         SettingsPage::Storage => vec![storage_task()],
+        SettingsPage::Backup => vec![load_task(), backups_task()],
         _ => Vec::new(),
     }
+}
+
+fn backups_task() -> Task<Message> {
+    Task::perform(
+        async { tokio::task::spawn_blocking(crate::linux_backup::list).await.unwrap_or_default() },
+        |v| Message::Sys(SysMsg::BackupsLoaded(v)),
+    )
 }
 
 fn size(b: u64) -> String {
@@ -313,6 +333,74 @@ impl PhoneShell {
 
     pub(crate) fn update_sys(&mut self, m: SysMsg) -> Task<Message> {
         match m {
+            SysMsg::BackupsLoaded(v) => {
+                self.system.backups = v;
+            }
+            SysMsg::BackupNow => {
+                if self.system.backup_busy {
+                    return Task::none();
+                }
+                self.system.backup_busy = true;
+                let local = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+                    + self.utc_offset_sec();
+                let stamp = crate::linux_backup::stamp(local);
+                return Task::perform(
+                    async move {
+                        tokio::task::spawn_blocking(move || crate::linux_backup::back_up(&stamp)).await.unwrap_or_else(|e| Err(e.to_string()))
+                    },
+                    |r| Message::Sys(SysMsg::BackupDone(r)),
+                );
+            }
+            SysMsg::BackupDone(r) => {
+                self.system.backup_busy = false;
+                self.system.status = Some(match r {
+                    Ok(a) => format!("Backed up ({})", size(a.bytes)),
+                    Err(e) => format!("Backup failed: {e}"),
+                });
+                return backups_task();
+            }
+            SysMsg::RestoreTap(name) => {
+                let again = self.system.restore_armed.as_ref().is_some_and(|(n, t)| *n == name && t.elapsed() < Duration::from_secs(5));
+                if !again {
+                    self.system.restore_armed = Some((name, Instant::now()));
+                    return Task::none();
+                }
+                self.system.restore_armed = None;
+                self.system.backup_busy = true;
+                return Task::perform(
+                    async move {
+                        tokio::task::spawn_blocking(move || {
+                            // the apps let go of their files first (they'd write theirs back)
+                            for user in ["enzui", "enzweb"] {
+                                let _ = std::process::Command::new("pkill").args(["-u", user]).status();
+                            }
+                            std::thread::sleep(Duration::from_millis(600));
+                            crate::linux_backup::restore(&name)
+                        })
+                        .await
+                        .unwrap_or_else(|e| Err(e.to_string()))
+                    },
+                    |r| Message::Sys(SysMsg::RestoreDone(r)),
+                );
+            }
+            SysMsg::RestoreDone(r) => {
+                self.system.backup_busy = false;
+                match r {
+                    Ok(()) => {
+                        // the shell starts again to read its restored settings, and this app goes
+                        // (neither may write its old settings over them)
+                        bridge::send_command(&BridgeCommand::ShellAction { action: "restart".to_owned() });
+                        std::process::exit(0);
+                    }
+                    Err(e) => self.system.status = Some(format!("Restore failed: {e}")),
+                }
+            }
+            SysMsg::DeleteBackup(name) => {
+                if let Err(e) = crate::linux_backup::delete(&name) {
+                    self.system.status = Some(format!("Couldn't delete it: {e}"));
+                }
+                return backups_task();
+            }
             SysMsg::Reload => return load_task(),
             SysMsg::Loaded(items) => {
                 // (nothing back: Android or the bridge didn't answer; the rows stay hidden, the
@@ -1087,12 +1175,39 @@ impl PhoneShell {
             }
             None => col = col.push(self.sys_unready().unwrap_or_else(|| self.st_note("This Android has no backup screen."))),
         }
-        col.push(self.st_section("Linux"))
-            .push(self.st_note(
-                "The Linux system and its apps' own data (/home/enzui: mail accounts, app settings) aren't backed up yet. \
-                 Copy what you need from Files, or keep it in the shared folders.",
-            ))
-            .into()
+        // Linux: the apps' and the shell's own data, as an archive in Android's Documents
+        let busy = self.system.backup_busy;
+        let mut linux = column![self.st_action_row(
+            "archive",
+            if busy { "Working…" } else { "Back up now" },
+            Some("Mail accounts, notes, the browser's bookmarks and history, settings".to_owned()),
+            StTone::Accent,
+            if busy { Message::Noop } else { Message::Sys(SysMsg::BackupNow) },
+        )]
+        .spacing(2);
+        let offset = self.utc_offset_sec();
+        for a in &self.system.backups {
+            let armed = self.system.restore_armed.as_ref().is_some_and(|(n, t)| *n == a.name && t.elapsed() < Duration::from_secs(5));
+            let when = crate::linux_backup::stamp(a.when as i64 + offset);
+            let label = format!("{} {}:{}", &when[..10], &when[11..13], &when[13..15]);
+            linux = linux.push(self.st_divider()).push(
+                enz_preferences_row(label)
+                    .subtitle(if armed { "Tap Restore again: the apps close and enzUI restarts".to_owned() } else { size(a.bytes) })
+                    .icon("history")
+                    .tokens(mobile_pref_row_tokens())
+                    .action(if armed { "Restore?" } else { "Restore" }, Message::Sys(SysMsg::RestoreTap(a.name.clone())))
+                    .into_element(),
+            );
+        }
+        col = col.push(self.st_section("Linux")).push(self.st_card(linux));
+        if let Some(s) = &self.system.status {
+            col = col.push(self.st_note(s.clone()));
+        }
+        col.push(self.st_note(
+            "Kept in Documents › enzUI backups (Android's storage: it outlives reinstalling enzUI, and Android's backup can include it). \
+             Shared folders are Android's already; caches stay out. Saved passwords open only on the phone that saved them.",
+        ))
+        .into()
     }
 
     pub(crate) fn view_updates_page(&self) -> Element<'_, Message> {
