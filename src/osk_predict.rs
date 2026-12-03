@@ -24,6 +24,13 @@ fn dict_codes(langs: &[String]) -> Vec<String> {
         .collect()
 }
 
+/// Whether the keyboard may autocorrect in `lang`: not where the dictionary is made from a small
+/// corpus (Hungarian, Ukrainian: many correct word forms are missing from it, and would be
+/// "corrected"); those get suggestions and predictions only
+pub(crate) fn corrects(lang: &str) -> bool {
+    !matches!(lang, "hu" | "uk")
+}
+
 fn user_model() -> PathBuf {
     crate::paths::home().join(".local/share/enzui/keyboard/user.bin")
 }

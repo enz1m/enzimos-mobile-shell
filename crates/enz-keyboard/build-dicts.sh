@@ -39,3 +39,17 @@ for l in $langs; do
     ./target/release/examples/build_dict --wordlist "$work/aosp/$a.gz" --locale "$c" \
         --out "$here/data/$c.dict" --sentences "$work/tatoeba/$t.tsv"
 done
+
+# languages without an AOSP list: the word list comes from the sentences (tatoeba-wordlist.py)
+for l in hu:hun:Magyar uk:ukr:Українська; do
+    c=$(echo "$l" | cut -d: -f1)
+    t=$(echo "$l" | cut -d: -f2)
+    d=$(echo "$l" | cut -d: -f3)
+    if [ "$offline" != "--offline" ] && [ ! -s "$work/tatoeba/$t.tsv" ]; then
+        curl -sf -o "$work/tatoeba/$t.tsv.bz2" "$tatoeba/$t/${t}_sentences.tsv.bz2"
+        bunzip2 -f "$work/tatoeba/$t.tsv.bz2"
+    fi
+    python3 "$here/tatoeba-wordlist.py" "$work/tatoeba/$t.tsv" "$c" "$d" "$work/$c-tatoeba.gz"
+    ./target/release/examples/build_dict --wordlist "$work/$c-tatoeba.gz" --locale "$c" \
+        --out "$here/data/$c.dict" --sentences "$work/tatoeba/$t.tsv"
+done

@@ -34,3 +34,6 @@ The dictionary files in data/ are generated from third-party data:
    https://creativecommons.org/licenses/by/2.0/fr/
    Only counts derived from the sentences are included (word frequencies and
    the most frequent following words); no sentences are distributed.
+   For Hungarian (hu) and Ukrainian (uk), which AOSP has no word list for,
+   the word list itself is made from these counts (tatoeba-wordlist.py): the
+   words seen at least twice, with their frequencies.
