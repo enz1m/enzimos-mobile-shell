@@ -471,16 +471,9 @@ impl PhoneShell {
         // the period holds the common punctuation (Gboard / iOS)
         let period: Element<'_, Message> = container(key_btn(".".to_owned(), Some(52), false, None)).width(Length::Fixed(32.0)).into();
         // the comma's place: what the field needs most ("/" in a web address, "@" in an email one)
-        let url_like = {
-            // (most apps don't say a field is a web address: its text tells)
-            let t = format!("{}{}", self.osk_ctx.before, self.osk_ctx.after);
-            !t.is_empty()
-                && !t.contains(char::is_whitespace)
-                && (t.contains("://") || t.starts_with("www.") || (t.contains('.') && t.contains('/')))
-        };
         let comma_key = match self.osk_field() {
             enz_keyboard::Field::Url => key_btn("/".to_owned(), Some(53), false, None),
-            enz_keyboard::Field::Normal if url_like => key_btn("/".to_owned(), Some(53), false, None),
+            enz_keyboard::Field::Normal if self.osk_url_like() => key_btn("/".to_owned(), Some(53), false, None),
             enz_keyboard::Field::Email => key_btn("@".to_owned(), Some(3), true, None),
             _ => key_btn(",".to_owned(), Some(51), false, None),
         };
@@ -1431,8 +1424,22 @@ impl PhoneShell {
     }
 
     /// Suggestions show: the setting on, a field that takes them, and the app telling its text
+    /// (not a web address: words are noise there)
     pub(crate) fn osk_strip_on(&self) -> bool {
-        self.config.keyboard_suggestions && self.osk_ctx.active && self.osk_ctx.has_text && self.osk_field().suggests()
+        self.config.keyboard_suggestions
+            && self.osk_ctx.active
+            && self.osk_ctx.has_text
+            && self.osk_field().suggests()
+            && !self.osk_url_like()
+    }
+
+    /// The field holds a web address (most apps don't say a field is one: its text tells)
+    pub(crate) fn osk_url_like(&self) -> bool {
+        if self.osk_field() == enz_keyboard::Field::Url {
+            return true;
+        }
+        let t = format!("{}{}", self.osk_ctx.before, self.osk_ctx.after);
+        !t.is_empty() && !t.contains(char::is_whitespace) && (t.contains("://") || t.starts_with("www.") || (t.contains('.') && t.contains('/')))
     }
 
     /// The three suggestions over the keys (the likeliest in the middle, bold when space will
