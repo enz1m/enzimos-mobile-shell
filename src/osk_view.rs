@@ -968,6 +968,9 @@ impl PhoneShell {
                 }
                 Message::OskStripUp(i) => {
                     let held = self.osk_strip_down.take().filter(|(j, _)| *j == i).map(|(_, at)| at.elapsed());
+                    if i == usize::MAX {
+                        return Task::none();
+                    }
                     match held {
                         Some(d) if d >= Duration::from_millis(500) => {
                             // held: this suggestion goes (Gboard's "remove suggestion")
@@ -1483,6 +1486,8 @@ impl PhoneShell {
                     )
                     .on_press(Message::OskStripDown(i))
                     .on_release(Message::OskStripUp(i))
+                    // (dragged off: neither picked nor removed)
+                    .on_exit(Message::OskStripUp(usize::MAX))
                     .into()
                 }
                 None => container(Space::new()).width(Length::Fill).into(),
