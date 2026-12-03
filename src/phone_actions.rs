@@ -23,7 +23,10 @@ impl PhoneShell {
                 Message::CopyNumber(n) => {
                     self.phone_expanded = None;
                     self.status_toast = Some("Number copied".to_owned());
-                    iced::clipboard::write(n).map(|_| Message::Noop)
+                    // (through the compositor: a Wayland copy needs keyboard focus, which the
+                    // shell's windows don't always hold)
+                    bridge::send_command(&BridgeCommand::SetClipboard { text: n });
+                    Task::none()
                 }
                 Message::CallBackInApp(package, number, name) => {
                     // the phone service finds the contact's call entry in the app (else the app
