@@ -67,6 +67,8 @@ impl PhoneShell {
             group_keys: Vec<String>,
             /// An Android notification's package (its key is "user|package|id|tag|uid")
             android_pkg: Option<String>,
+            /// An Android notification's buttons: (index, title, takes a reply)
+            android_actions: Vec<(i32, String, bool)>,
         }
 
         let mut items: Vec<DisplayNotif> = Vec::new();
@@ -89,6 +91,7 @@ impl PhoneShell {
                 actions: n.actions.clone(),
                 group_keys: Vec::new(),
                 android_pkg: None,
+                android_actions: Vec::new(),
             });
         }
         for n in &self.hw.notifications {
@@ -114,6 +117,7 @@ impl PhoneShell {
                 actions: Vec::new(),
                 group_keys: Vec::new(),
                 android_pkg: n.key.split('|').nth(1).map(str::to_owned),
+                android_actions: n.actions.iter().map(|a| (a.index, a.title.clone(), a.reply)).collect(),
             });
         }
 
@@ -206,6 +210,27 @@ impl PhoneShell {
                         );
                     }
                     body_col = body_col.push(Space::new().height(Length::Fixed(4.0))).push(br);
+                }
+                // an Android one's buttons (Reply opens a field under the card)
+                if !item.android_actions.is_empty() {
+                    let replying = self.notif_reply.as_ref().filter(|r| r.0 == item_key);
+                    if replying.is_some() {
+                        // (the field is pinned above the keyboard: view_shade)
+                        body_col = body_col
+                            .push(Space::new().height(Length::Fixed(4.0)))
+                            .push(text("Replying…").size(12.0).color(p.accent));
+                    } else {
+                        let mut br = row![].spacing(8);
+                        for (index, title, _) in item.android_actions.iter().take(3) {
+                            br = br.push(
+                                enz_button(title.clone(), Message::AndroidNotifAction(item_key.clone(), *index))
+                                    .kind(ButtonKind::Secondary)
+                                    .size(ButtonSize::Sm)
+                                    .into_element(),
+                            );
+                        }
+                        body_col = body_col.push(Space::new().height(Length::Fixed(4.0))).push(br);
+                    }
                 }
                 // Taps are told from swipes on release (NotifSwipeEnd): no button here, it
                 // would take the touch and the card couldn't be swiped
@@ -757,6 +782,48 @@ impl PhoneShell {
                         web_downloads::open(path);
                     }
                     Task::none()
+                }
+                Message::AndroidNotifAction(shell_key, index) => {
+                    let Some(n) = self.hw.notifications.iter().find(|n| n.shell_key() == shell_key) else { return Task::none() };
+                    let reply = n.actions.iter().any(|a| a.index == index && a.reply);
+                    if reply {
+                        // a reply button: the field opens under the card
+                        self.notif_reply = Some((shell_key, n.key.clone(), index, String::new()));
+                        // (focused: the keyboard comes up with it)
+                        return iced::widget::operation::focus(iced::widget::Id::new("notif-reply"));
+                    }
+                    let key = n.key.clone();
+                    Task::perform(
+                        async move {
+                            tokio::task::spawn_blocking(move || {
+                                bridge::service(serde_json::json!({ "op": "notif.action", "key": key, "index": index }), Duration::from_secs(4))
+                            })
+                            .await
+                        },
+                        |_| Message::Noop,
+                    )
+                }
+                Message::NotifReplyText(t) => {
+                    if let Some(r) = self.notif_reply.as_mut() {
+                        r.3 = t;
+                    }
+                    Task::none()
+                }
+                Message::NotifReplyCancel => {
+                    self.notif_reply = None;
+                    Task::none()
+                }
+                Message::NotifReplySend => {
+                    let Some((_, key, index, text)) = self.notif_reply.take().filter(|r| !r.3.trim().is_empty()) else { return Task::none() };
+                    Task::perform(
+                        async move {
+                            tokio::task::spawn_blocking(move || {
+                                bridge::service(serde_json::json!({ "op": "notif.action", "key": key, "index": index, "text": text }), Duration::from_secs(4))
+                            })
+                            .await
+                        },
+                        |_| Message::Noop,
+                    )
                 }
                 Message::NotifAction(id, key) => {
                     // Tell the app, then the notification is done (spec: closed after an action)

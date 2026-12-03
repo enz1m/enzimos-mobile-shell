@@ -160,6 +160,8 @@ impl PhoneShell {
         if self.notif_menu.as_ref().is_some_and(|m| m.in_shade) {
             self.notif_menu = None;
         }
+        // (and a reply being written)
+        self.notif_reply = None;
         if self.shade_visible {
             self.shade_visible = false;
             bridge::send_command(&BridgeCommand::ShadeClose);

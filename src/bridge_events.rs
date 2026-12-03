@@ -350,6 +350,7 @@ impl PhoneShell {
                             self.press_origin = None;
                             self.long_press_fired = false;
                             self.shade_visible = false;
+                            self.notif_reply = None;
                             self.close_osk_window()
                         }
                         "drawer_opened" => {

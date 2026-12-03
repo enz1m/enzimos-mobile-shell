@@ -123,6 +123,7 @@ impl PhoneShell {
                 osk_tools: false,
                 osk_emoji_tab: 1,
                 osk_emoji_search: None,
+                notif_reply: None,
                 osk_clip: None,
                 osk_clip_history: Vec::new(),
                 osk_strip_down: None,

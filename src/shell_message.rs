@@ -113,6 +113,11 @@ pub(crate) enum Message {
     ToggleHideLockscreenNotifs,
     OpenNotificationApp(String),
     NotifAction(u32, String),
+    /// An Android notification's button (its shell key, action index); a reply one opens a field
+    AndroidNotifAction(String, i32),
+    NotifReplyText(String),
+    NotifReplySend,
+    NotifReplyCancel,
     DismissVolumeHud,
     /// The HUD's "…": every stream's slider
     ExpandVolumeHud,

@@ -128,7 +128,7 @@ impl PhoneShell {
         .height(Length::Fill)
         .center_x(Length::Fill);
 
-        let shade_col = if combined {
+        let mut shade_col = if combined {
             column![body, dismiss_scrim.height(Length::Fixed(18.0))]
         } else {
             column![
@@ -137,11 +137,39 @@ impl PhoneShell {
                 dismiss_scrim,
             ]
         };
+        // an Android notification's reply being written: the field at the bottom, above the
+        // keyboard (the cards would be under it)
+        if let Some((key, _, _, draft)) = &self.notif_reply {
+            let to = self.hw.notifications.iter().find(|n| n.shell_key() == *key).map(|n| n.title.clone()).unwrap_or_default();
+            let bar = column![
+                text(format!("Reply to {to}")).size(12.0).color(p.text_muted),
+                row![
+                    iced::widget::text_input("Reply", draft)
+                        .id(iced::widget::Id::new("notif-reply"))
+                        .on_input(Message::NotifReplyText)
+                        .on_submit(Message::NotifReplySend)
+                        .padding([8, 10])
+                        .size(14.0)
+                        .width(Length::Fill),
+                    enz_button("Send", Message::NotifReplySend).kind(ButtonKind::Primary).size(ButtonSize::Sm).into_element(),
+                    enz_button("Cancel", Message::NotifReplyCancel).kind(ButtonKind::Quiet).size(ButtonSize::Sm).into_element(),
+                ]
+                .spacing(6)
+                .align_y(Alignment::Center),
+            ]
+            .spacing(4);
+            shade_col = shade_col.push(container(bar).padding(10).width(Length::Fill).style(move |_| container::Style {
+                background: Some(Background::Color(p.surface)),
+                border: Border { color: p.border, width: 1.0, radius: 14.0.into() },
+                ..Default::default()
+            }));
+        }
+        let bottom = if self.notif_reply.is_some() && self.osk_window.is_some() { OSK_H + NAV_BAR_H + 8.0 } else { NAV_BAR_H + 8.0 };
         let shade_content = container(shade_col.spacing(14).width(Length::Fill).height(Length::Fill))
         .padding(Padding {
             top: self.status_bar_h() + 10.0,
             right: 16.0,
-            bottom: NAV_BAR_H + 8.0,
+            bottom,
             left: 16.0,
         })
         .width(Length::Fill)
