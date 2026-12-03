@@ -23,7 +23,11 @@ fn main() {
                     n += 1;
                     if let Some(x) = c.first().filter(|x| x.autocorrect && x.word != core) {
                         fp += 1;
-                        println!("  ...{} [{}→{}]", &text[off.saturating_sub(30)..off], core, x.word);
+                        let mut from = off.saturating_sub(30);
+                        while !text.is_char_boundary(from) {
+                            from += 1;
+                        }
+                        println!("  ...{} [{}→{}]", &text[from..off], core, x.word);
                     }
                 }
                 start = end + 1;
