@@ -517,13 +517,15 @@ impl Engine {
             real = self.real_word(&typed, &cx);
         }
         let mut out: Vec<Candidate> = Vec::with_capacity(p.max_candidates + 1);
-        if let Some((w, lm, margin)) = real {
+        if let Some((w, lm, margin, last)) = real {
             scored.retain(|(_, _, r)| r.word != w);
             out.push(Candidate {
                 word: apply_case(pattern, &w),
                 score: -(p.lm_weight * lm),
                 kind: CandidateKind::Correction,
-                autocorrect: margin >= REAL_WORD_AUTO,
+                // (only the last letter: an inflection more often than a typo, "compressi" /
+                // "compresso"; offered, not put in)
+                autocorrect: margin >= REAL_WORD_AUTO && !last,
             });
         }
         if let Some(i) = ac_index {
@@ -620,7 +622,7 @@ impl Engine {
     /// A word one adjacent key away from `typed` (itself a word) that the context wants instead:
     /// a known follower of the previous word where `typed` isn't, `REAL_WORD_MARGIN` likelier, and
     /// never a pair the user has undone or a word the user has written there themselves.
-    fn real_word(&self, typed: &str, cx: &Ctx) -> Option<(String, f32, f32)> {
+    fn real_word(&self, typed: &str, cx: &Ctx) -> Option<(String, f32, f32, bool)> {
         // (acronyms and names with inner capitals are meant as typed: "HDR", "JACK")
         if cx.prev_ids.iter().all(Option::is_none)
             || typed.chars().any(|c| !c.is_alphabetic())
@@ -639,7 +641,7 @@ impl Engine {
         let layout = self.layout.as_ref().or(self.fallbacks.first())?;
         let typed_lm = self.lm_cost(&lower, cx);
         let chars: Vec<char> = lower.chars().collect();
-        let mut best: Option<(f32, String)> = None;
+        let mut best: Option<(f32, String, bool)> = None;
         for (i, &c) in chars.iter().enumerate() {
             for n in layout.neighbours(c) {
                 let mut v = chars.clone();
@@ -653,11 +655,11 @@ impl Engine {
                 }
                 let lm = self.lm_cost(&w, cx);
                 if lm + REAL_WORD_MARGIN <= typed_lm && best.as_ref().is_none_or(|b| lm < b.0) {
-                    best = Some((lm, w));
+                    best = Some((lm, w, i + 1 == chars.len()));
                 }
             }
         }
-        best.map(|(lm, w)| (w, lm, typed_lm - lm))
+        best.map(|(lm, w, last)| (w, lm, typed_lm - lm, last))
     }
 
     fn split_candidate(&self, typed: &str, cx: &Ctx) -> Option<Raw> {
