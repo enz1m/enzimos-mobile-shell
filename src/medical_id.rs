@@ -166,6 +166,31 @@ impl PhoneShell {
                 .spacing(8),
             );
         }
+        // Android's Emergency SOS (unset: Android's default, on)
+        let android = |k: &str| self.system.android.get(k).map(String::as_str).unwrap_or("");
+        let sos = android("secure/emergency_gesture_enabled") != "0";
+        let sos_sound = android("secure/emergency_gesture_sound_enabled") == "1";
+        let mut sos_rows = column![
+            enz_preferences_row("Emergency SOS")
+                .subtitle("Press the power button 5 times quickly: a countdown you can cancel, then an emergency call")
+                .icon("siren")
+                .tokens(mobile_pref_row_tokens())
+                .switch(sos, |on| Message::Sys(crate::system_view::SysMsg::Set("secure/emergency_gesture_enabled", if on { "1" } else { "0" }.to_owned())))
+                .into_element(),
+        ]
+        .spacing(2);
+        if sos {
+            sos_rows = sos_rows.push(self.st_divider()).push(
+                enz_preferences_row("Countdown alarm")
+                    .subtitle("A loud sound during the countdown")
+                    .icon("volume-2")
+                    .tokens(mobile_pref_row_tokens())
+                    .switch(sos_sound, |on| {
+                        Message::Sys(crate::system_view::SysMsg::Set("secure/emergency_gesture_sound_enabled", if on { "1" } else { "0" }.to_owned()))
+                    })
+                    .into_element(),
+            );
+        }
         column![
             enz_preferences_group(
                 enz_preferences_row("Show when locked")
@@ -177,6 +202,7 @@ impl PhoneShell {
             )
             .bordered(true)
             .into_element(),
+            enz_preferences_group(sos_rows).bordered(true).into_element(),
             self.st_section("Medical ID"),
             self.st_card(fields),
             self.st_section("Emergency contacts"),

@@ -149,6 +149,7 @@ pub(crate) fn tasks_for(page: SettingsPage) -> Vec<Task<Message>> {
         }
         SettingsPage::Storage => vec![storage_task()],
         SettingsPage::Backup => vec![load_task(), backups_task()],
+        SettingsPage::MedicalId => vec![load_task()],
         _ => Vec::new(),
     }
 }
