@@ -497,7 +497,106 @@ impl PhoneShell {
             aux_row.into()
         };
         // the emoji panel: the strip's and the letter rows' place (the keyboard keeps its height)
-        let body = if emoji_mode {
+        let body = if emoji_mode && self.osk_emoji_search.is_some() {
+            // the emoji search: what's typed, what matches, and letters of its own
+            let q = self.osk_emoji_search.clone().unwrap_or_default();
+            let hits = osk_emoji::search(&q, 24);
+            let tone = self.config.keyboard_emoji_tone;
+            let mut results = row![].spacing(2);
+            for &e in &hits {
+                let e = osk_emoji::toned(e, tone);
+                results = results.push(
+                    button(text(e).size(24.0))
+                        .on_press(Message::OskEmoji(e.to_owned()))
+                        .padding([4, 6])
+                        .style(move |_, status| button::Style {
+                            background: matches!(status, button::Status::Pressed).then_some(Background::Color(key_pressed)),
+                            border: Border { radius: 8.0.into(), ..Default::default() },
+                            ..Default::default()
+                        }),
+                );
+            }
+            let results: Element<'_, Message> = if hits.is_empty() {
+                container(text(if q.is_empty() { "Type to search emoji" } else { "No emoji found" }).size(13.0).color(p.text_muted))
+                    .height(Length::Fixed(40.0))
+                    .center_y(Length::Fixed(40.0))
+                    .into()
+            } else {
+                iced::widget::scrollable(results)
+                    .direction(iced::widget::scrollable::Direction::Horizontal(
+                        iced::widget::scrollable::Scrollbar::new().width(0).scroller_width(0).margin(0),
+                    ))
+                    .height(Length::Fixed(40.0))
+                    .into()
+            };
+            let header = row![
+                enz_icon("search").size(14.0).tint(p.text_muted).into_element(),
+                text(if q.is_empty() { " ".to_owned() } else { q.clone() }).size(15.0).color(fg).width(Length::Fill),
+                button(text("Done").size(13.0).color(fg))
+                    .on_press(Message::OskEmojiSearch(false))
+                    .padding([3, 10])
+                    .style(move |_, _| button::Style {
+                        background: Some(Background::Color(mod_bg)),
+                        border: Border { radius: 10.0.into(), ..Default::default() },
+                        ..Default::default()
+                    }),
+            ]
+            .spacing(8)
+            .align_y(Alignment::Center);
+            let letters = osk_layouts::rows("en", self.config.keyboard_layout);
+            let search_key = move |l: &'static str| -> Element<'_, Message> {
+                let c = l.chars().next().unwrap_or(' ');
+                button(container(text(l).size(17.0).color(fg)).width(Length::Fill).center_x(Length::Fill))
+                    .on_press(Message::OskEmojiSearchKey(c))
+                    .padding([8, 0])
+                    .width(Length::Fill)
+                    .style(move |_, status| button::Style {
+                        background: Some(Background::Color(match status {
+                            button::Status::Pressed => key_pressed,
+                            _ => key_bg,
+                        })),
+                        border: Border { radius: 7.0.into(), ..Default::default() },
+                        shadow: key_shadow,
+                        ..Default::default()
+                    })
+                    .into()
+            };
+            let line = |keys: &'static [&'static str]| keys.iter().fold(row![].spacing(4).width(Length::Fill), |r, k| r.push(search_key(k)));
+            let space_del = row![
+                button(container(text("space").size(12.0).color(p.text_muted)).width(Length::Fill).center_x(Length::Fill))
+                    .on_press(Message::OskEmojiSearchKey(' '))
+                    .padding([10, 0])
+                    .width(Length::Fixed(52.0))
+                    .style(move |_, _| button::Style {
+                        background: Some(Background::Color(key_bg)),
+                        border: Border { radius: 7.0.into(), ..Default::default() },
+                        shadow: key_shadow,
+                        ..Default::default()
+                    }),
+                line(letters[2]),
+                button(container(enz_icon("delete").size(16.0).tint(fg).into_element()).center_x(Length::Fixed(46.0)))
+                    .on_press(Message::OskEmojiSearchKey('\u{8}'))
+                    .padding([10, 0])
+                    .style(move |_, _| button::Style {
+                        background: Some(Background::Color(mod_bg)),
+                        border: Border { radius: 7.0.into(), ..Default::default() },
+                        shadow: key_shadow,
+                        ..Default::default()
+                    }),
+            ]
+            .spacing(5)
+            .width(Length::Fill);
+            column![
+                header,
+                results,
+                line(letters[0]),
+                container(line(letters[1])).padding([0, 14]),
+                space_del,
+            ]
+            .spacing(6)
+            .width(Length::Fill)
+            .height(Length::Fill)
+        } else if emoji_mode {
             let tab = self.osk_emoji_tab.min(osk_emoji::TABS.len() - 1);
             let tone = self.config.keyboard_emoji_tone;
             let list: Vec<&str> = match osk_emoji::TABS[tab].1 {
@@ -557,7 +656,20 @@ impl PhoneShell {
                     .width(Length::Fill)
                     .into()
             };
-            let mut tabs = row![].spacing(2).width(Length::Fill).align_y(Alignment::Center);
+            let mut tabs = row![
+                button(container(enz_icon("search").size(15.0).tint(fg).into_element()).width(Length::Fill).center_x(Length::Fill))
+                    .on_press(Message::OskEmojiSearch(true))
+                    .padding([6, 0])
+                    .width(Length::FillPortion(1))
+                    .style(move |_, status| button::Style {
+                        background: matches!(status, button::Status::Pressed).then_some(Background::Color(key_pressed)),
+                        border: Border { radius: 7.0.into(), ..Default::default() },
+                        ..Default::default()
+                    })
+            ]
+            .spacing(2)
+            .width(Length::Fill)
+            .align_y(Alignment::Center);
             for (i, (icon, _)) in osk_emoji::TABS.iter().enumerate() {
                 let on = i == tab;
                 tabs = tabs.push(
@@ -820,6 +932,23 @@ impl PhoneShell {
                         iced::widget::operation::Animation::Instant,
                     )
                 }
+                Message::OskEmojiSearch(open) => {
+                    self.osk_emoji_search = open.then(String::new);
+                    Task::none()
+                }
+                Message::OskEmojiSearchKey(c) => {
+                    if let Some(q) = self.osk_emoji_search.as_mut() {
+                        if c == '\u{8}' {
+                            q.pop();
+                        } else if q.chars().count() < 30 {
+                            q.push(c);
+                        }
+                    }
+                    if self.config.keyboard_haptics {
+                        bridge::send_command(&BridgeCommand::Haptic { ms: 6 });
+                    }
+                    Task::none()
+                }
                 Message::OskEmojiTone(t) => {
                     self.config.keyboard_emoji_tone = t.min(5);
                     desktop_apps::save_config(&self.config);
@@ -1011,6 +1140,7 @@ impl PhoneShell {
                     if extra.is_some() {
                         self.osk_symbols = false;
                     }
+                    self.osk_emoji_search = None;
                     if extra == Some(OskExtra::Emoji) {
                         // the recent ones first, once there are some
                         self.osk_emoji_tab = if self.config.keyboard_recent_emoji.is_empty() { 1 } else { 0 };
@@ -1171,6 +1301,7 @@ impl PhoneShell {
     pub(crate) fn osk_prepare(&mut self) {
         // (it opens on the letters, wherever it was closed)
         self.osk_extra = None;
+        self.osk_emoji_search = None;
         self.osk_compose.reset();
         self.osk_strip.clear();
         // (the field as it is now: its text isn't resent until it changes)

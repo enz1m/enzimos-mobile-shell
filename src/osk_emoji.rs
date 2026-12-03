@@ -128,6 +128,35 @@ pub(crate) fn for_word(word: &str) -> Option<&'static str> {
     })
 }
 
+/// Emoji whose name or shortcode matches `query` (every word of it starts a word there), the
+/// ones whose name starts with it first; at most `max`
+pub(crate) fn search(query: &str, max: usize) -> Vec<&'static str> {
+    let q: Vec<String> = query.to_lowercase().split_whitespace().map(str::to_owned).collect();
+    if q.is_empty() {
+        return Vec::new();
+    }
+    let mut hits: Vec<(u8, &'static str)> = Vec::new();
+    for e in emojis::iter() {
+        let name = e.name().to_lowercase();
+        let words: Vec<&str> = name.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
+        let codes: Vec<String> = e.shortcodes().map(|c| c.to_lowercase()).collect();
+        let all = q.iter().all(|t| words.iter().any(|w| w.starts_with(t.as_str())) || codes.iter().any(|c| c.split('_').any(|p| p.starts_with(t.as_str()))));
+        if all {
+            let whole = q.join(" ");
+            let rank = if name == whole || name == format!("{whole} face") || codes.iter().any(|c| *c == whole.replace(' ', "_")) {
+                0
+            } else if name.starts_with(q[0].as_str()) {
+                1
+            } else {
+                2
+            };
+            hits.push((rank, e.as_str()));
+        }
+    }
+    hits.sort_by_key(|h| h.0);
+    hits.into_iter().map(|h| h.1).take(max).collect()
+}
+
 /// `recent` with `e` first (once), at most RECENT_MAX long
 pub(crate) fn remember(recent: &mut Vec<String>, e: &str) {
     recent.retain(|r| r != e);
@@ -153,5 +182,9 @@ mod tests {
         assert_eq!(toned("👍", 3), "👍🏽");
         assert_eq!(toned("😀", 3), "😀");
         assert_eq!(toned("👍", 0), "👍");
+        assert_eq!(search("pizza", 5).first(), Some(&"🍕"));
+        assert!(matches!(search("cat", 5).first(), Some(&"🐈") | Some(&"🐱")));
+        assert!(search("red heart", 5).contains(&"❤️"));
+        assert!(search("", 5).is_empty());
     }
 }

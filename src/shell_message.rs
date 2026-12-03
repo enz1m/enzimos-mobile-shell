@@ -208,6 +208,9 @@ pub(crate) enum Message {
     OskEmoji(String),
     /// The emoji panel's skin tone
     OskEmojiTone(u8),
+    /// The emoji search: open / close, a letter (`\u{8}` deletes)
+    OskEmojiSearch(bool),
+    OskEmojiSearchKey(char),
     /// Paste the copied text the strip offers
     OskPasteClip,
     /// A strip suggestion pressed / let go (a long press removes it)

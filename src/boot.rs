@@ -122,6 +122,7 @@ impl PhoneShell {
                 osk_gen: 0,
                 osk_tools: false,
                 osk_emoji_tab: 1,
+                osk_emoji_search: None,
                 osk_clip: None,
                 osk_strip_down: None,
                 osk_auto_shift: false,

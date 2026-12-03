@@ -521,6 +521,8 @@ struct PhoneShell {
     osk_tools: bool,
     /// The emoji panel's tab (osk_emoji::TABS)
     osk_emoji_tab: usize,
+    /// The emoji panel's search (its query), while it's open
+    osk_emoji_search: Option<String>,
     /// A strip suggestion pressed (which, since when): held long, it's removed
     osk_strip_down: Option<(usize, Instant)>,
     /// Text copied lately (and when): the strip offers it until a key is typed (osk_clip_offer)
