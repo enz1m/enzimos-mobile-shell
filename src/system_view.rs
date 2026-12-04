@@ -1436,6 +1436,8 @@ impl PhoneShell {
             }
         }
         sys = sys.push(self.st_divider());
+        // (the Android app waiting to be installed is offered whatever the last run was)
+        let android_pending = self.system.update_run.as_ref().is_some_and(|r| r.android_pending && r.state != "running");
         let run = self.system.update_run.as_ref().filter(|r| !r.state.is_empty() && r.state != "idle");
         let pending: &[PendingUpdate] = match &self.system.updates {
             Some(Ok(v)) => v,
@@ -1465,7 +1467,7 @@ impl PhoneShell {
                 ));
                 notes.push("Tap to try again. Nothing is half-installed: each package is replaced whole.".to_owned());
             }
-            Some("done") if run.unwrap().android_pending => {
+            _ if android_pending => {
                 sys = sys.push(self.st_action_row(
                     "rotate-cw",
                     "Restart to finish",
