@@ -138,6 +138,10 @@ impl PhoneShell {
         }
 
         let mut list = column![].spacing(8).width(Length::Fill);
+        // the apps' work in progress first (activity.rs)
+        if let Some(a) = self.view_activities() {
+            list = list.push(a);
+        }
         if items.is_empty() {
             list = list.push(
                 container(

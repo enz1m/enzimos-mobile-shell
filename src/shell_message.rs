@@ -153,6 +153,8 @@ pub(crate) enum Message {
     Ai(crate::ai_view::AiMsg),
     /// Focus modes
     Focus(crate::focus::FocusMsg),
+    /// The apps' work in progress, looked at again
+    ActivityTick,
     /// The search index, built
     SearchIndex(std::sync::Arc<crate::search::Index>),
     /// Settings → About: collect logs for a bug report, and where they went

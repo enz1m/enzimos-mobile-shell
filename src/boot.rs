@@ -332,6 +332,7 @@ impl PhoneShell {
                 battery_care: None,
                 sms_filter: 0,
                 focus_sched: None,
+                activity: Vec::new(),
                 focus_editing: None,
                 ai_url_draft: None,
                 ai_model_draft: None,

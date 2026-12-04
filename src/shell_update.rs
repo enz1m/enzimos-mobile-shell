@@ -275,6 +275,8 @@ impl PhoneShell {
                 if !settings_app::settings_mode() {
                     self.observe_screen_time();
                     crate::link::ensure();
+                    crate::activity::start();
+                    self.activity = crate::activity::jobs();
                 }
                 let alarm_check = if !settings_app::settings_mode()
                     && self.next_alarm_read.is_none_or(|t| t.elapsed() > Duration::from_secs(600))
@@ -330,6 +332,13 @@ impl PhoneShell {
             Message::Link(m) => self.update_link(m),
             Message::Ai(m) => self.update_ai(m),
             Message::Focus(m) => self.update_focus(m),
+            Message::ActivityTick => {
+                let now = crate::activity::jobs();
+                if now != self.activity {
+                    self.activity = now;
+                }
+                Task::none()
+            }
             Message::SmsFilter(f) => {
                 self.sms_filter = f;
                 Task::none()
