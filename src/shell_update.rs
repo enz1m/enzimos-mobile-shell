@@ -328,6 +328,23 @@ impl PhoneShell {
             Message::LockTimerTick => Task::none(),
             Message::Screen(m) => self.update_screen(m),
             Message::Link(m) => self.update_link(m),
+            Message::CollectLogs => {
+                if self.logs_busy {
+                    return Task::none();
+                }
+                self.logs_busy = true;
+                self.logs_result = None;
+                let offset = self.utc_offset_sec();
+                Task::perform(
+                    async move { tokio::task::spawn_blocking(move || crate::bug_report::collect(offset)).await.unwrap_or_else(|e| Err(e.to_string())) },
+                    Message::LogsCollected,
+                )
+            }
+            Message::LogsCollected(r) => {
+                self.logs_busy = false;
+                self.logs_result = Some(r);
+                Task::none()
+            }
             Message::SearchIndex(ix) => {
                 self.search_index = Some(ix);
                 Task::none()

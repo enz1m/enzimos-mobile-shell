@@ -125,6 +125,27 @@ impl PhoneShell {
                 self.fact_row("Storage", format!("{} free of {}", gb(st_free as f64), gb(st_total as f64))),
                 self.fact_row("Up time", uptime()),
             ]),
+            self.st_section("Problems"),
+            {
+                let mut c = column![
+                    text("For a bug report: the logs of Android's side and the Linux side, in one file. Logs can hold personal details (notification titles, Wi-Fi names): look through it before you send it.")
+                        .size(12.5)
+                        .color(p.text_muted),
+                    self.st_button(Some("file-archive"), if self.logs_busy { "Collecting…" } else { "Collect logs" }, StTone::Normal, Message::CollectLogs),
+                ]
+                .spacing(8);
+                match &self.logs_result {
+                    Some(Ok(path)) => {
+                        let shown = crate::paths::for_apps(path);
+                        let folder = shown.parent().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default();
+                        c = c.push(text(format!("Saved: Documents › enzimOS logs › {}", path.file_name().and_then(|n| n.to_str()).unwrap_or(""))).size(13.0).color(p.text));
+                        c = c.push(self.st_button(Some("folder-open"), "Show in Files", StTone::Normal, Message::OpenFromAndroid(folder, None)));
+                    }
+                    Some(Err(e)) => c = c.push(text(e.clone()).size(13.0).color(p.danger)),
+                    None => {}
+                }
+                Element::<Message>::from(c)
+            },
         ]
         .spacing(8)
         .into()

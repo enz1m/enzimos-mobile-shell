@@ -151,6 +151,9 @@ pub(crate) enum Message {
     Link(crate::link::LinkMsg),
     /// The search index, built
     SearchIndex(std::sync::Arc<crate::search::Index>),
+    /// Settings → About: collect logs for a bug report, and where they went
+    CollectLogs,
+    LogsCollected(Result<std::path::PathBuf, String>),
     /// The "Call ended" moment is over
     CallEndedDone,
     CallDtmf(&'static str),

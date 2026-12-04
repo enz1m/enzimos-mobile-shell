@@ -328,6 +328,8 @@ impl PhoneShell {
                 ring_serial: 0,
                 recorded_file: None,
                 search_index: None,
+                logs_busy: false,
+                logs_result: None,
                 link_status: None,
                 link_addr: String::new(),
                 link_note: None,
