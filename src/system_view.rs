@@ -356,15 +356,15 @@ impl PhoneShell {
         if crate::settings_app::settings_mode() {
             return Task::none();
         }
-        let Some(last) = self.update_checked else {
-            // (the first look in ten minutes)
-            self.update_checked = Instant::now().checked_sub(EVERY - Duration::from_secs(600)).or(Some(Instant::now()));
+        // (when the next look is due: the first ten minutes after the shell starts)
+        let Some(due) = self.update_checked else {
+            self.update_checked = Some(Instant::now() + Duration::from_secs(600));
             return Task::none();
         };
-        if last.elapsed() < EVERY || self.system.update_run.as_ref().is_some_and(|r| r.state == "running") {
+        if Instant::now() < due || self.system.update_run.as_ref().is_some_and(|r| r.state == "running") {
             return Task::none();
         }
-        self.update_checked = Some(Instant::now());
+        self.update_checked = Some(Instant::now() + EVERY);
         Task::perform(
             async { tokio::task::spawn_blocking(check_updates).await.unwrap_or_else(|e| Err(e.to_string())) },
             |r| Message::Sys(SysMsg::AutoUpdatesChecked(r)),
@@ -652,7 +652,13 @@ impl PhoneShell {
                 self.system.updates = Some(r);
             }
             SysMsg::AutoUpdatesChecked(r) => {
-                let Ok(list) = r else { return Task::none() };
+                let list = match r {
+                    Ok(l) => l,
+                    Err(e) => {
+                        eprintln!("[updates] check failed: {e}");
+                        return Task::none();
+                    }
+                };
                 // the system's own (enzUI and Linux): apps update in Store, and the enzim apps
                 // come with the system's
                 let system: Vec<&PendingUpdate> = list.iter().filter(|u| !u.app).collect();
@@ -675,7 +681,7 @@ impl PhoneShell {
                     (e, 0) => format!("{e} enzUI update{}", if e == 1 { "" } else { "s" }),
                     (e, l) => format!("{e} enzUI and {l} Linux update{}", if e + l == 1 { "" } else { "s" }),
                 };
-                return self.post_shell_notification(
+                let posted = self.post_shell_notification(
                     UPDATE_NOTIF,
                     "System update",
                     "refresh-cw",
@@ -683,6 +689,7 @@ impl PhoneShell {
                     format!("{what} · Settings › System update"),
                     &[("default", "Open")],
                 );
+                return posted;
             }
             SysMsg::StartUpdate => {
                 self.system.update_run = Some(UpdateRun { state: "running".into(), step: "Starting".into(), ..Default::default() });
