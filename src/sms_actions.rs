@@ -125,7 +125,10 @@ impl PhoneShell {
                     self.sms_thread = Some(addr.clone());
                     self.sms_new = false;
                     self.status_toast = None;
-                    Task::perform(phone_api::mark_read(addr), |_| Message::Noop)
+                    self.sms_later_picker = false;
+                    // (its scheduled texts too)
+                    let later = self.update_sms_later(crate::sms_later::LaterMsg::Load);
+                    Task::batch([Task::perform(phone_api::mark_read(addr), |_| Message::Noop), later])
                 }
                 Message::NewSms => {
                     self.sms_new = true;

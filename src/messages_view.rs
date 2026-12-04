@@ -128,7 +128,12 @@ impl PhoneShell {
         if let Some(chip) = sim_chip {
             bar = bar.push(chip);
         }
-        bar.push(
+        // send later: the times beside Send
+        let later = button(container(enz_icon("clock").size(16.0).tint(p.text_muted).into_element()).width(Length::Fixed(34.0)).height(Length::Fixed(38.0)).center_x(Length::Fixed(34.0)).center_y(Length::Fixed(38.0)))
+            .on_press_maybe(can_send.then_some(Message::SmsLater(crate::sms_later::LaterMsg::Picker(!self.sms_later_picker))))
+            .padding(0)
+            .style(|_, _| button::Style::default());
+        let bar = bar.push(
             text_input("Text message", &self.sms_body)
                 .on_input(Message::SmsBodyChanged)
                 .on_submit(Message::SendSmsNow)
@@ -137,8 +142,12 @@ impl PhoneShell {
                 .width(Length::Fill)
                 .style(input_style),
         )
-        .push(send)
-        .into()
+        .push(later)
+        .push(send);
+        match self.view_later_picker() {
+            Some(pk) => column![pk, bar].spacing(8).into(),
+            None => bar.into(),
+        }
     }
 
     pub(crate) fn view_messages_v2(&self) -> Element<'_, Message> {
@@ -175,6 +184,9 @@ impl PhoneShell {
             let known = self.contact_name(addr).is_some();
             let replied = self.sms_list.iter().any(|m| !m.incoming && same_number(&m.address, addr));
             let scam = !known && !replied && self.sms_list.iter().any(|m| m.incoming && same_number(&m.address, addr) && likely_scam(&m.body));
+            if let Some(later) = self.view_later_bubbles(addr) {
+                bubbles = bubbles.push(later);
+            }
             if let Some(ref toast) = self.status_toast {
                 bubbles = bubbles.push(
                     container(text(toast.clone()).size(11.5).color(p.text_subtle))

@@ -339,6 +339,8 @@ impl PhoneShell {
                 hotspot: Default::default(),
                 passwords: Default::default(),
                 apps_unlocked: Default::default(),
+                sms_later: Vec::new(),
+                sms_later_picker: false,
                 reminders: Default::default(),
                 focus_editing: None,
                 ai_url_draft: None,

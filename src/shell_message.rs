@@ -167,6 +167,8 @@ pub(crate) enum Message {
     Passwords(crate::passwords::PwMsg),
     /// Lock an app behind the PIN (or not); an app's PIN was given: open it
     LockApp(String, bool),
+    /// Messages: send later
+    SmsLater(crate::sms_later::LaterMsg),
     AppUnlocked(String),
     Reminders(crate::reminders::RemMsg),
     /// The search index, built

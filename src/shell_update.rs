@@ -339,6 +339,7 @@ impl PhoneShell {
             Message::ContactTone(m) => self.update_contact_tone(m),
             Message::Hotspot(m) => self.update_hotspot(m),
             Message::Passwords(m) => self.update_passwords(m),
+            Message::SmsLater(m) => self.update_sms_later(m),
             Message::LockApp(id, on) => {
                 self.config.locked_apps.retain(|a| *a != id);
                 if on {

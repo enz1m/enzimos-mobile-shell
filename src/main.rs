@@ -20,6 +20,7 @@ mod contact_tone;
 mod hotspot;
 mod passwords;
 mod app_lock;
+mod sms_later;
 mod web_downloads;
 mod web_shortcuts;
 mod android_view;
@@ -919,6 +920,9 @@ struct PhoneShell {
     ai_answer: Option<(String, Option<Result<String, String>>)>,
     /// Control Center's notification summary (ai_view.rs)
     ai_summary: Option<Result<String, String>>,
+    /// Messages: scheduled texts (sms_later.rs) and the time picker
+    sms_later: Vec<serde_json::Value>,
+    sms_later_picker: bool,
     /// Locked apps opened since the phone last unlocked (app_lock.rs)
     apps_unlocked: std::collections::HashSet<String>,
     /// Passwords (the app and the keyboard's panel)
