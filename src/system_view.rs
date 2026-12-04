@@ -44,6 +44,9 @@ pub(crate) struct Storage {
 #[derive(Debug, Clone, Default)]
 pub(crate) struct LinuxInfo {
     pub installed: usize,
+    /// enzUI's release on this phone: the newest of its installed packages' builds
+    /// ("2026-12-04 04:05"), None when enzUI didn't come from the package repository
+    pub enzui_release: Option<String>,
     /// date of the last full upgrade ("2026-11-23")
     pub last_upgrade: Option<String>,
 }
@@ -58,9 +61,11 @@ pub(crate) struct SysState {
     pub storage: Option<Storage>,
     pub storage_busy: bool,
     pub linux: Option<LinuxInfo>,
-    /// None: not checked; Some(Ok(names)): pending updates; Some(Err): why not
-    pub updates: Option<Result<Vec<String>, String>>,
+    /// None: not checked; Some(Ok(list)): pending updates; Some(Err): why not
+    pub updates: Option<Result<Vec<PendingUpdate>, String>>,
     pub updates_busy: bool,
+    /// the system update (enzui-update): running, done or failed
+    pub update_run: Option<UpdateRun>,
     pub dns_host: String,
     pub tz_query: String,
     /// "Reset settings" asked once (a second tap within 5 s resets)
@@ -73,6 +78,27 @@ pub(crate) struct SysState {
     pub backups: Vec<crate::linux_backup::Archive>,
     pub backup_busy: bool,
     pub restore_armed: Option<(String, Instant)>,
+}
+
+/// A pending update: enzUI's own (the enzimos-mobile repository) or the Linux system's
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct PendingUpdate {
+    pub enzui: bool,
+    pub name: String,
+}
+
+/// The system update's state (`enzui-update status`)
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct UpdateRun {
+    /// idle | running | done | failed
+    pub state: String,
+    /// what it's doing ("(12/40) upgrading mesa")
+    pub step: String,
+    pub message: String,
+    /// the Android app changed: installed by "Restart to finish"
+    pub android_pending: bool,
+    /// the shell changed: the new one runs after a restart of enzUI
+    pub shell_restart: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -93,8 +119,16 @@ pub(crate) enum SysMsg {
     ClearPackageCache,
     LinuxLoaded(LinuxInfo),
     CheckUpdates,
-    UpdatesChecked(Result<Vec<String>, String>),
-    OpenTerminal,
+    UpdatesChecked(Result<Vec<PendingUpdate>, String>),
+    /// install the pending updates (enzui-update start)
+    StartUpdate,
+    /// read the update's state (every second while it runs)
+    PollUpdate,
+    UpdateStatus(UpdateRun),
+    /// install the Android app if it changed, and restart the phone
+    FinishUpdate,
+    /// restart the shell (the new one starts)
+    RestartShell,
     ResetSettings,
     BackupsLoaded(Vec<crate::linux_backup::Archive>),
     BackupNow,
@@ -148,6 +182,9 @@ pub(crate) fn tasks_for(page: SettingsPage) -> Vec<Task<Message>> {
             let mut t = vec![load_task()];
             if page == SettingsPage::Updates {
                 t.push(linux_task());
+                t.push(update_status_task());
+                // (what's pending, checked as the page opens)
+                t.push(Task::done(Message::Sys(SysMsg::CheckUpdates)));
             }
             t
         }
@@ -241,12 +278,86 @@ fn linux_info() -> LinuxInfo {
             .and_then(|l| l.strip_prefix('['))
             .map(|l| l.chars().take(10).collect())
     });
-    LinuxInfo { installed, last_upgrade }
+    LinuxInfo { installed, enzui_release: enzui_release(), last_upgrade }
 }
 
-/// Pending Linux updates without touching the system's package lists (checkupdates' way: a
-/// private copy of the lists, the installed set linked in)
-fn check_updates() -> Result<Vec<String>, String> {
+/// The newest build among enzUI's installed packages (their versions end in the build's UTC
+/// yyyymmddHHMM: tools/release/build_packages.sh), as "2026-12-04 04:05"
+fn enzui_release() -> Option<String> {
+    let mut newest: Option<String> = None;
+    for e in std::fs::read_dir("/var/lib/pacman/local").ok()?.filter_map(Result::ok) {
+        let dir = e.file_name().to_string_lossy().into_owned();
+        // name-version-release
+        let mut parts = dir.rsplitn(3, '-');
+        let (_rel, ver, name) = (parts.next(), parts.next(), parts.next());
+        let (Some(ver), Some(name)) = (ver, name) else { continue };
+        if !(name.starts_with("enzui-mobile") || name.starts_with("enzim-")) {
+            continue;
+        }
+        let stamp = ver.rsplit('.').next().unwrap_or("");
+        if stamp.len() == 12 && stamp.bytes().all(|b| b.is_ascii_digit()) && newest.as_deref().is_none_or(|n| stamp > n) {
+            newest = Some(stamp.to_owned());
+        }
+    }
+    newest.map(|s| format!("{}-{}-{} {}:{}", &s[0..4], &s[4..6], &s[6..8], &s[8..10], &s[10..12]))
+}
+
+const UPDATER: &str = "/usr/local/bin/enzui-update";
+
+/// `enzui-update <args>`: its output, or why it failed
+fn updater(args: &[&str]) -> Result<String, String> {
+    let out = std::process::Command::new(UPDATER)
+        .args(args)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .map_err(|e| e.to_string())?;
+    if out.status.success() {
+        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    } else {
+        let err = String::from_utf8_lossy(&out.stderr);
+        Err(err.lines().next().filter(|l| !l.is_empty()).unwrap_or("The update failed").to_owned())
+    }
+}
+
+pub(crate) fn update_status_task() -> Task<Message> {
+    Task::perform(
+        async { tokio::task::spawn_blocking(update_status).await.unwrap_or_default() },
+        |r| Message::Sys(SysMsg::UpdateStatus(r)),
+    )
+}
+
+fn update_status() -> UpdateRun {
+    if !std::path::Path::new(UPDATER).exists() {
+        return UpdateRun::default();
+    }
+    let out = updater(&["status"]).unwrap_or_default();
+    let get = |k: &str| out.lines().find_map(|l| l.strip_prefix(k).and_then(|v| v.strip_prefix('='))).unwrap_or("").to_owned();
+    UpdateRun {
+        state: get("state"),
+        step: get("step"),
+        message: get("message"),
+        android_pending: get("android") == "pending",
+        shell_restart: get("shell") == "restart",
+    }
+}
+
+/// Pending updates (enzui-update check: a private copy of the package lists, nothing installed)
+fn check_updates() -> Result<Vec<PendingUpdate>, String> {
+    if std::path::Path::new(UPDATER).exists() {
+        return Ok(updater(&["check"])?
+            .lines()
+            .filter_map(|l| {
+                let mut f = l.split('\t');
+                let kind = f.next()?;
+                Some(PendingUpdate { enzui: kind == "enzui", name: f.next()?.to_owned() })
+            })
+            .collect());
+    }
+    check_updates_pacman()
+}
+
+/// Without enzui-update (enzUI deployed from a computer): Arch's pending updates, checkupdates' way
+fn check_updates_pacman() -> Result<Vec<PendingUpdate>, String> {
     let tmp = Path::new("/tmp/enzui-checkupdates");
     let _ = std::fs::remove_dir_all(tmp);
     std::fs::create_dir_all(tmp).map_err(|e| e.to_string())?;
@@ -267,7 +378,7 @@ fn check_updates() -> Result<Vec<String>, String> {
     let _ = std::fs::remove_dir_all(tmp);
     Ok(String::from_utf8_lossy(&out.stdout)
         .lines()
-        .filter_map(|l| l.split_whitespace().next().map(str::to_owned))
+        .filter_map(|l| l.split_whitespace().next().map(|n| PendingUpdate { enzui: false, name: n.to_owned() }))
         .collect())
 }
 
@@ -509,10 +620,41 @@ impl PhoneShell {
                 self.system.updates_busy = false;
                 self.system.updates = Some(r);
             }
-            SysMsg::OpenTerminal => {
-                if let Some(app) = self.all_apps.iter().find(|a| a.id.contains("Terminal")) {
-                    return self.update(Message::LaunchAppById(app.id.clone()));
+            SysMsg::StartUpdate => {
+                self.system.update_run = Some(UpdateRun { state: "running".into(), step: "Starting".into(), ..Default::default() });
+                return Task::perform(
+                    async { tokio::task::spawn_blocking(|| updater(&["start"])).await.unwrap_or_else(|e| Err(e.to_string())) },
+                    |r| match r {
+                        Ok(_) => Message::Sys(SysMsg::PollUpdate),
+                        Err(e) => Message::Sys(SysMsg::UpdateStatus(UpdateRun { state: "failed".into(), message: e, ..Default::default() })),
+                    },
+                );
+            }
+            SysMsg::PollUpdate => return update_status_task(),
+            SysMsg::UpdateStatus(run) => {
+                let finished = self.system.update_run.as_ref().is_some_and(|r| r.state == "running") && run.state != "running";
+                self.system.update_run = Some(run);
+                // done: what's pending now, and the release / last upgrade shown
+                if finished {
+                    self.system.updates = None;
+                    return Task::batch([linux_task(), self.update_sys(SysMsg::CheckUpdates)]);
                 }
+            }
+            SysMsg::FinishUpdate => {
+                if let Some(r) = self.system.update_run.as_mut() {
+                    r.state = "running".into();
+                    r.step = if r.android_pending { "Installing the Android app, then restarting".into() } else { "Restarting".into() };
+                }
+                return Task::perform(
+                    async { tokio::task::spawn_blocking(|| updater(&["finish"])).await.unwrap_or_else(|e| Err(e.to_string())) },
+                    |r| match r {
+                        Ok(_) => Message::Noop,
+                        Err(e) => Message::Sys(SysMsg::UpdateStatus(UpdateRun { state: "failed".into(), message: e, ..Default::default() })),
+                    },
+                );
+            }
+            SysMsg::RestartShell => {
+                let _ = updater(&["restart-shell"]);
             }
             SysMsg::ResetSettings => {
                 if self.system.reset_armed.is_some_and(|t| t.elapsed() < Duration::from_secs(5)) {
@@ -1271,47 +1413,127 @@ impl PhoneShell {
                 // (an Android update replaces the boot image, and with it the root enzUI runs on)
                 .push(self.st_note("Android's own system updates are off for now: they haven't been tested with enzUI."));
         }
-        let mut linux = column![].spacing(4);
-        if let Some(l) = &self.system.linux {
+        // enzimOS Mobile: one update for enzUI and its Linux system (enzui-update)
+        let has_updater = std::path::Path::new(UPDATER).exists();
+        let linux_info = self.system.linux.as_ref();
+        let mut sys = column![].spacing(4);
+        let release = linux_info.and_then(|l| l.enzui_release.clone());
+        sys = sys.push(self.fact_row(
+            "enzUI",
+            match &release {
+                Some(r) => format!("Alpha · {r} UTC"),
+                None => "Installed from a computer".to_owned(),
+            },
+        ));
+        if let Some(l) = linux_info {
             if l.installed > 0 {
-                linux = linux.push(self.fact_row("Packages installed", l.installed.to_string()));
+                sys = sys.push(self.fact_row("Linux packages", l.installed.to_string()));
             }
             if let Some(d) = &l.last_upgrade {
-                linux = linux.push(self.fact_row("Last full upgrade", d.clone()));
+                sys = sys.push(self.fact_row("Last full update", d.clone()));
             }
         }
-        let status = match (&self.system.updates, self.system.updates_busy) {
-            (_, true) => "Checking…".to_owned(),
-            (None, _) => "Not checked".to_owned(),
-            (Some(Ok(v)), _) if v.is_empty() => "Up to date".to_owned(),
-            (Some(Ok(v)), _) => format!("{} updates", v.len()),
-            (Some(Err(e)), _) => e.clone(),
+        sys = sys.push(self.st_divider());
+        let run = self.system.update_run.as_ref().filter(|r| !r.state.is_empty() && r.state != "idle");
+        let pending: &[PendingUpdate] = match &self.system.updates {
+            Some(Ok(v)) => v,
+            _ => &[],
         };
-        linux = linux.push(self.st_divider()).push(self.st_action_row(
-            "search",
-            "Check for Linux updates",
-            Some(status),
-            StTone::Normal,
-            Message::Sys(SysMsg::CheckUpdates),
-        ));
-        col = col.push(self.st_section("Linux (Arch Linux ARM)")).push(self.st_card(linux));
-        if let Some(Ok(v)) = &self.system.updates
-            && !v.is_empty()
-        {
-            let names = v.iter().take(12).cloned().collect::<Vec<_>>().join(", ");
-            let more = if v.len() > 12 { format!(" and {} more", v.len() - 12) } else { String::new() };
-            col = col.push(self.st_note(format!("{names}{more}."))).push(self.st_card(self.st_action_row(
-                "terminal",
-                "Update in Terminal",
-                Some("Type: sudo pacman -Syu (it asks you on screen)".to_owned()),
-                StTone::Accent,
-                Message::Sys(SysMsg::OpenTerminal),
-            )));
+        let mut notes: Vec<String> = Vec::new();
+        match run.map(|r| r.state.as_str()) {
+            Some("running") => {
+                let r = run.unwrap();
+                sys = sys.push(self.st_action_row(
+                    "refresh-cw",
+                    "Updating…",
+                    Some(if r.step.is_empty() { "Working".to_owned() } else { r.step.clone() }),
+                    StTone::Normal,
+                    Message::Noop,
+                ));
+                notes.push("Keep the phone charging and on Wi-Fi. Leaving Settings doesn't stop the update.".to_owned());
+            }
+            Some("failed") => {
+                let r = run.unwrap();
+                sys = sys.push(self.st_action_row(
+                    "triangle-alert",
+                    "The update didn't finish",
+                    Some(if r.message.is_empty() { "Try again".to_owned() } else { r.message.clone() }),
+                    StTone::Destructive,
+                    Message::Sys(SysMsg::StartUpdate),
+                ));
+                notes.push("Tap to try again. Nothing is half-installed: each package is replaced whole.".to_owned());
+            }
+            Some("done") if run.unwrap().android_pending => {
+                sys = sys.push(self.st_action_row(
+                    "rotate-cw",
+                    "Restart to finish",
+                    Some("Installs the new enzUI app on Android's side, then restarts the phone".to_owned()),
+                    StTone::Accent,
+                    Message::Sys(SysMsg::FinishUpdate),
+                ));
+            }
+            Some("done") if run.unwrap().shell_restart => {
+                sys = sys.push(self.st_action_row(
+                    "rotate-cw",
+                    "Restart enzUI",
+                    Some("Starts the new version (open apps close)".to_owned()),
+                    StTone::Accent,
+                    Message::Sys(SysMsg::RestartShell),
+                ));
+            }
+            _ => {}
         }
-        col.push(self.st_section("enzUI"))
-            .push(self.st_card(self.fact_row("Shell", env!("CARGO_PKG_VERSION").to_owned())))
-            .push(self.st_note("enzUI updates come as a new bundle: run installer/install.sh from a computer."))
-            .into()
+        let busy = run.is_some_and(|r| r.state == "running");
+        if !busy {
+            if !pending.is_empty() {
+                let enzui = pending.iter().filter(|u| u.enzui).count();
+                let linux = pending.len() - enzui;
+                let what = match (enzui, linux) {
+                    (0, l) => format!("{l} Linux update{}", if l == 1 { "" } else { "s" }),
+                    (e, 0) => format!("{e} enzUI update{}", if e == 1 { "" } else { "s" }),
+                    (e, l) => format!("{e} enzUI, {l} Linux"),
+                };
+                sys = sys.push(self.st_action_row(
+                    "download",
+                    if has_updater { "Update now" } else { "Updates available" },
+                    Some(what),
+                    StTone::Accent,
+                    if has_updater { Message::Sys(SysMsg::StartUpdate) } else { Message::Noop },
+                ));
+                let mut names: Vec<&str> = pending.iter().filter(|u| u.enzui).map(|u| u.name.as_str()).collect();
+                names.extend(pending.iter().filter(|u| !u.enzui).map(|u| u.name.as_str()));
+                let more = names.len().saturating_sub(12);
+                let mut list = names.into_iter().take(12).collect::<Vec<_>>().join(", ");
+                if more > 0 {
+                    list.push_str(&format!(" and {more} more"));
+                }
+                notes.push(format!("{list}."));
+            }
+            let status = match (&self.system.updates, self.system.updates_busy) {
+                (_, true) => "Checking…".to_owned(),
+                (None, _) => "Not checked yet".to_owned(),
+                (Some(Ok(v)), _) if v.is_empty() => "Up to date".to_owned(),
+                (Some(Ok(_)), _) => "Updates available".to_owned(),
+                (Some(Err(e)), _) => e.clone(),
+            };
+            sys = sys.push(self.st_action_row(
+                "search",
+                "Check for updates",
+                Some(status),
+                StTone::Normal,
+                Message::Sys(SysMsg::CheckUpdates),
+            ));
+        }
+        col = col.push(self.st_section("enzimOS Mobile")).push(self.st_card(sys));
+        for n in notes {
+            col = col.push(self.st_note(n));
+        }
+        col.push(self.st_note(if has_updater {
+            "One update for enzUI, its apps and its Linux system (Arch Linux ARM), from enzimOS Mobile's alpha channel."
+        } else {
+            "This phone's enzUI was installed from a computer: run installer/install.sh enzui to move it to the update channel."
+        }))
+        .into()
     }
 
     pub(crate) fn view_reset_page(&self) -> Element<'_, Message> {

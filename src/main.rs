@@ -1425,6 +1425,10 @@ impl PhoneShell {
         if self.pending_night_temp.is_some() {
             subs.push(iced::time::every(Duration::from_millis(250)).map(|_| Message::NightLightFlush));
         }
+        // Settings → System update: the update's progress while it runs
+        if self.system.update_run.as_ref().is_some_and(|r| r.state == "running") {
+            subs.push(iced::time::every(Duration::from_secs(1)).map(|_| Message::Sys(crate::system_view::SysMsg::PollUpdate)));
+        }
         // Settings → Fingerprints: the enrollment picture moving
         if self.fp_animating() {
             subs.push(iced::window::frames().map(|_| Message::Fp(fingerprints_view::FpMsg::Frame)));
