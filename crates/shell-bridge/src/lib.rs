@@ -474,6 +474,10 @@ pub enum BridgeCommand {
     /// A link for the Android app whose frame is opening (`open_android_link:` from the phone
     /// service): the compositor hands it to the app on its display once that is up
     AndroidOpenUri { package: String, uri: String },
+    /// Something shared with the Android app whose frame is opening (the share sheet): EnzShare's
+    /// share.send request as JSON (component, files in the shared folder's share-out/, text,
+    /// subject, mime); the compositor adds the app's display once that is up
+    AndroidShare { package: String, request: String },
     #[allow(dead_code)]
     Subscribe,
     SetWifi { enabled: bool },

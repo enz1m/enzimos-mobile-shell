@@ -181,6 +181,7 @@ impl PhoneShell {
 
     pub(crate) fn close_drawer(&mut self) -> Task<Message> {
         self.drawer_menu = None;
+        self.share = None;
         if self.drawer_visible {
             self.drawer_visible = false;
             self.drawer_search.clear();

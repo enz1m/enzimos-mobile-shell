@@ -39,6 +39,18 @@ impl AndroidAppsIface {
         })
     }
 
+    /// The Android apps that take something shared (Android's share menu), as JSON: [{component,
+    /// package, label, app, icon}] (icon: a PNG under /androidcache/share-icons)
+    async fn share_targets(&self, mime: &str, multiple: bool) -> fdo::Result<String> {
+        if mime.len() > 200 || mime.chars().any(char::is_control) {
+            return Err(fdo::Error::InvalidArgs("not a type".into()));
+        }
+        let v = android::svc("share.targets", json!({ "mime": mime, "multiple": multiple }), Duration::from_secs(12))
+            .await
+            .map_err(err)?;
+        Ok(v["targets"].to_string())
+    }
+
     /// Open `uri` in the Android app that takes it, in the shell's Android frame. False when no
     /// Android app takes it.
     async fn open(&self, uri: &str) -> fdo::Result<bool> {

@@ -334,7 +334,7 @@ fn default_drawer_columns() -> u8 {
 }
 
 pub fn default_cc_tiles() -> Vec<String> {
-    ["torch", "rotate", "flight", "dark"].iter().map(|s| s.to_string()).collect()
+    ["torch", "rotate", "flight", "dark", "dnd", "saver", "shot", "rec"].iter().map(|s| s.to_string()).collect()
 }
 
 fn default_icon_size() -> f32 {

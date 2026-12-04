@@ -325,6 +325,9 @@ impl PhoneShell {
                 ])
             }
             Message::LockTimerTick => Task::none(),
+            Message::Share(m) => self.update_share(m),
+            Message::ShareFiles(files) => self.update_share(crate::share_sheet::ShareMsg::Open(crate::share_sheet::Shared::files(files))),
+            m @ (Message::ScreenRecordTile | Message::ScreenRecordSound(..) | Message::ScreenRecordStart | Message::ScreenRecordCancel | Message::ScreenRecordTick | Message::ScreenRecordStarted(..) | Message::ScreenRecordStop | Message::ScreenRecordStopped(..)) => self.update_screen_record(m),
             m @ (Message::ScreenshotNow | Message::ScreenshotPreviewTap | Message::ScreenshotSaved(..) | Message::WebDownloaded(..)) => self.update_captures(m),
             m @ (Message::OpenDrawer | Message::OpenSearch | Message::CloseDrawer | Message::SettingsSearchSubmit | Message::DrawerSearchClear | Message::DrawerSearchChanged(..)) => self.update_drawer(m),
             m @ (Message::ToggleOsk | Message::CloseOsk | Message::OskKey(..) | Message::OskText(..) | Message::OskKeyDown(..) | Message::OskKeyHold(..) | Message::OskKeyTap(..) | Message::OskKeyUp | Message::OskAltChosen(..) | Message::OskTextTap(..) | Message::OskNextLanguage | Message::OskKeyDownAt(..) | Message::OskGlide(..) | Message::OskSuggestions(..) | Message::OskPick(..) | Message::OskToggleTools | Message::OskRefresh | Message::OskSpaceDown(..) | Message::OskSpaceDrag(..) | Message::OskSpaceUp | Message::OskDeleteDown | Message::OskDeleteRepeat(..) | Message::OskDeleteUp | Message::OskExtra(..) | Message::OskToggleShift | Message::OskToggleSymbols | Message::OskEmojiTab(..) | Message::OskToggleSymbols2 | Message::OskEmoji(..) | Message::OskEmojiTone(..) | Message::OskEmojiSearch(..) | Message::OskEmojiSearchKey(..) | Message::OskPasteClip | Message::OskClipPaste(..) | Message::OskClipClear | Message::OskStripDown(..) | Message::OskStripUp(..)) => self.update_osk(m),

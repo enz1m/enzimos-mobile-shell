@@ -490,6 +490,14 @@ impl PhoneShell {
                         }
                         // The apps ignore the shell's gestures
                         _ if settings_app::settings_mode() => Task::none(),
+                        // An Android app shared something with enzUI (its share menu): the share sheet
+                        g if g.starts_with("share_in:") => {
+                            let manifest = std::path::PathBuf::from(&g["share_in:".len()..]);
+                            if !manifest.starts_with("/androidcache/opened/") || g.contains("/../") {
+                                return Task::none();
+                            }
+                            self.update(Message::Share(crate::share_sheet::ShareMsg::FromAndroid(manifest)))
+                        }
                         // Another Android app asked to text someone
                         g if g.starts_with("open_messages:") => {
                             if let Some(chats) = self.chats_app_id() {

@@ -2,6 +2,8 @@ mod about_view;
 mod paths;
 mod storage_sync;
 mod screenshot;
+mod screen_record;
+mod share_sheet;
 mod web_downloads;
 mod web_shortcuts;
 mod android_view;
@@ -807,6 +809,16 @@ struct PhoneShell {
     preview_window: Option<window::Id>,
     preview_image: Option<iced::widget::image::Handle>,
     preview_until: Option<Instant>,
+    /// The last screenshot saved (its notification's Share / Delete)
+    last_screenshot: Option<std::path::PathBuf>,
+    /// Screen recording: where it is, the options card open in the Control Center, the sound
+    /// chosen there, and the last file it made (its notification's actions)
+    rec_state: screen_record::State,
+    rec_sheet: bool,
+    rec_sound: screen_record::Sound,
+    last_recording: Option<std::path::PathBuf>,
+    /// The share sheet while it shows (in the App Library's panel)
+    share: Option<share_sheet::Sheet>,
     /// The heads-up banner's own window over apps, while one shows
     banner_window: Option<window::Id>,
     /// Where a finger went down on the banner and where it is now
@@ -1169,6 +1181,8 @@ impl PhoneShell {
                 *self.palette_override.borrow_mut() = self.panel_palette_override();
                 let el = if *kind == ShellWindowKind::Shade {
                     self.view_shade()
+                } else if let Some(s) = &self.share {
+                    self.view_share_sheet(s)
                 } else {
                     let d = self.view_drawer();
                     match &self.drawer_menu {

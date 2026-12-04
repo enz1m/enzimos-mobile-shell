@@ -42,6 +42,10 @@ impl PhoneShell {
         }
         subs.push(self.mtheme.subscription().map(Message::Theme));
         subs.push(iced::time::every(Duration::from_secs(5)).map(|_| Message::Tick));
+        // screen recording: the countdown and the status bar's timer
+        if self.rec_state.busy() {
+            subs.push(iced::time::every(Duration::from_secs(1)).map(|_| Message::ScreenRecordTick));
+        }
         if self.lifecycle.has_pending() && self.config.suspend_after_secs > 0 {
             // A background app is about to be suspended: second-level timing
             subs.push(iced::time::every(Duration::from_secs(2)).map(|_| Message::LifecycleTick));

@@ -129,6 +129,28 @@ pub async fn send_message(address: String, body: String, sub_id: Option<i32>) {
     }
 }
 
+/// A picture message (the share sheet): `files` go along; Err says why it didn't go
+pub async fn send_picture_message(address: String, body: String, files: Vec<String>, sub_id: Option<i32>) -> Result<(), String> {
+    let c = conn().await.ok_or("no phone service")?;
+    let p = MultimediaMessagesProxy::new(&c).await.map_err(|e| e.to_string())?;
+    let files: Vec<&str> = files.iter().map(String::as_str).collect();
+    p.send(vec![address.as_str()], &body, "", files, sim(sub_id)).await.map_err(|e| e.to_string())
+}
+
+/// A text (the share sheet's text): Err says why it didn't go
+pub async fn send_text(address: String, body: String, sub_id: Option<i32>) -> Result<(), String> {
+    let c = conn().await.ok_or("no phone service")?;
+    let p = MessagesProxy::new(&c).await.map_err(|e| e.to_string())?;
+    p.send(&address, &body, sim(sub_id)).await.map_err(|e| e.to_string())
+}
+
+/// The Android apps a share of type `mime` can go to (JSON array, see `AndroidApps.ShareTargets`)
+pub async fn android_share_targets(mime: String, multiple: bool) -> String {
+    let Some(c) = conn().await else { return "[]".into() };
+    let Some(p) = warn("share targets", enzim_phone::AndroidAppsProxy::new(&c).await) else { return "[]".into() };
+    warn("share targets", p.share_targets(&mime, multiple).await).unwrap_or_else(|| "[]".into())
+}
+
 pub async fn mark_read(address: String) {
     let Some(c) = conn().await else { return };
     if let Some(p) = warn("mark read", MessagesProxy::new(&c).await) {

@@ -9,7 +9,7 @@ use std::path::PathBuf;
 /// The compositor's raw read-back frame (see `hardware_bridge::SCREENSHOT_PATH`).
 const RAW: &str = "/androidcache/screenshot.rgba";
 /// Where screenshots go (bind mount of Android's Pictures).
-fn folder() -> PathBuf {
+pub fn folder() -> PathBuf {
     crate::paths::in_home("Pictures/Screenshots")
 }
 

@@ -626,6 +626,21 @@ pub trait MultimediaMessages {
     fn send(&self, to: Vec<&str>, body: &str, subject: &str, files: Vec<&str>, sim: i32) -> zbus::Result<()>;
 }
 
+/// Android apps, for links and sharing (added in 1.6)
+#[proxy(
+    interface = "org.enzim.Phone1.AndroidApps",
+    default_service = "org.enzim.Phone",
+    default_path = "/org/enzim/Phone"
+)]
+pub trait AndroidApps {
+    /// The name of the Android app that would open `uri` ("" when none would)
+    fn handler_for(&self, uri: &str) -> zbus::Result<String>;
+
+    /// The Android apps that take something shared of type `mime` (Android's share menu), as JSON:
+    /// [{component, package, label, app, icon}]
+    fn share_targets(&self, mime: &str, multiple: bool) -> zbus::Result<String>;
+}
+
 // ── API 1.3: system settings, permissions ──
 
 /// Change system settings (added in 1.3). The first call of an app asks the user (a system

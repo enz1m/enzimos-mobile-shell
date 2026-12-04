@@ -788,8 +788,31 @@ impl PhoneShell {
                 // the shell's own notifications: no D-Bus sender to answer (screenshots open Photos)
                 Message::NotifAction(id, key) if id >= screenshot::SHELL_NOTIF_BASE => {
                     self.linux_notifications.retain(|n| n.id != id);
-                    if id == screenshot::SCREENSHOT_NOTIF {
-                        return self.launch_by_id("io.github.enzui.Photos.desktop");
+                    if id == screen_record::RECORDING_NOTIF {
+                        return self.update(Message::ScreenRecordStop);
+                    }
+                    // a screenshot or recording: open it, share it, delete it
+                    let file = match id {
+                        screenshot::SCREENSHOT_NOTIF => self.last_screenshot.clone(),
+                        screen_record::SAVED_NOTIF => self.last_recording.clone(),
+                        _ => None,
+                    };
+                    if id == screenshot::SCREENSHOT_NOTIF || id == screen_record::SAVED_NOTIF {
+                        let close = self.close_screenshot_preview();
+                        return match (key.as_str(), file) {
+                            ("share", Some(path)) => Task::batch([close, self.update(Message::ShareFiles(vec![path]))]),
+                            ("delete", Some(path)) => {
+                                if let Err(e) = std::fs::remove_file(&path) {
+                                    log::warn!("delete {}: {e}", path.display());
+                                }
+                                close
+                            }
+                            (_, Some(path)) if id == screen_record::SAVED_NOTIF => {
+                                web_downloads::open(path);
+                                close
+                            }
+                            _ => Task::batch([close, self.launch_by_id("io.github.enzui.Photos.desktop")]),
+                        };
                     }
                     if let Some((title, url, icon)) = self.web_shortcut_asks.remove(&id) {
                         if key != "add" {

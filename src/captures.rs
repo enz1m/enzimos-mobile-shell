@@ -3,6 +3,167 @@
 use super::*;
 
 impl PhoneShell {
+    /// One of the shell's own notifications (screenshots, recordings): posted like an app's
+    pub(crate) fn post_shell_notification(
+        &mut self,
+        id: u32,
+        app: &str,
+        icon: &str,
+        summary: String,
+        body: String,
+        actions: &[(&str, &str)],
+    ) -> Task<Message> {
+        let n = notifications::LinuxNotification {
+            id,
+            app_name: app.into(),
+            app_icon: icon.into(),
+            summary,
+            body,
+            timestamp_secs: std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0),
+            actions: actions.iter().map(|(k, l)| ((*k).to_owned(), (*l).to_owned())).collect(),
+            desktop_entry: None,
+        };
+        self.linux_notifications.retain(|x| x.id != id);
+        self.update(Message::LinuxNotif(notifications::LinuxNotifEvent::Posted(n)))
+    }
+
+    /// Screen recording (screen_record.rs)
+    pub(crate) fn update_screen_record(&mut self, message: Message) -> Task<Message> {
+        use screen_record::State;
+        match message {
+            Message::ScreenRecordTile => match self.rec_state {
+                State::Recording(_) | State::Starting => self.update(Message::ScreenRecordStop),
+                State::Idle => {
+                    self.rec_sheet = !self.rec_sheet;
+                    Task::none()
+                }
+                // (a tap in the countdown calls it off)
+                State::Countdown(_) => {
+                    self.rec_state = State::Idle;
+                    Task::none()
+                }
+                State::Stopping => Task::none(),
+            },
+            Message::ScreenRecordSound(sound) => {
+                self.rec_sound = sound;
+                Task::none()
+            }
+            Message::ScreenRecordCancel => {
+                self.rec_sheet = false;
+                Task::none()
+            }
+            Message::ScreenRecordStart => {
+                self.rec_sheet = false;
+                if self.rec_state.busy() {
+                    return Task::none();
+                }
+                // the Control Center goes; the status bar counts 3, 2, 1
+                self.rec_state = State::Countdown(3);
+                self.close_shade_window()
+            }
+            Message::ScreenRecordTick => match self.rec_state {
+                State::Countdown(n) if n > 1 => {
+                    self.rec_state = State::Countdown(n - 1);
+                    Task::none()
+                }
+                State::Countdown(_) => {
+                    self.rec_state = State::Starting;
+                    let sound = self.rec_sound;
+                    Task::perform(
+                        async move {
+                            tokio::task::spawn_blocking(move || screen_record::start(sound))
+                                .await
+                                .unwrap_or_else(|e| Err(e.to_string()))
+                        },
+                        Message::ScreenRecordStarted,
+                    )
+                }
+                // (now and then: still recording? Android can end it: the encoder, a restart)
+                State::Recording(since) if since.elapsed().as_secs() % 15 == 14 => Task::perform(
+                    async { tokio::task::spawn_blocking(screen_record::recording).await.unwrap_or(true) },
+                    |on| if on { Message::ScreenRecordTick } else { Message::ScreenRecordStop },
+                ),
+                _ => Task::none(),
+            },
+            Message::ScreenRecordStarted(Ok(())) => {
+                if !matches!(self.rec_state, State::Starting) {
+                    // called off meanwhile: stop what started
+                    return self.update(Message::ScreenRecordStop);
+                }
+                self.rec_state = State::Recording(Instant::now());
+                let sound = self.rec_sound;
+                self.post_shell_notification(
+                    screen_record::RECORDING_NOTIF,
+                    "Screen recorder",
+                    "circle-dot",
+                    "Recording the screen".into(),
+                    format!("{} · Tap to stop", sound.label()),
+                    &[("default", "Stop"), ("stop", "Stop")],
+                )
+            }
+            Message::ScreenRecordStarted(Err(e)) => {
+                log::warn!("screen recording: {e}");
+                self.rec_state = State::Idle;
+                self.post_shell_notification(
+                    screen_record::SAVED_NOTIF,
+                    "Screen recorder",
+                    "circle-dot",
+                    "Screen recording didn't start".into(),
+                    e,
+                    &[],
+                )
+            }
+            Message::ScreenRecordStop => {
+                if !matches!(self.rec_state, State::Recording(_) | State::Starting) {
+                    return Task::none();
+                }
+                self.rec_state = State::Stopping;
+                self.linux_notifications.retain(|n| n.id != screen_record::RECORDING_NOTIF);
+                Task::perform(
+                    async {
+                        tokio::task::spawn_blocking(screen_record::stop)
+                            .await
+                            .unwrap_or_else(|e| Err(e.to_string()))
+                    },
+                    Message::ScreenRecordStopped,
+                )
+            }
+            Message::ScreenRecordStopped(result) => {
+                self.rec_state = State::Idle;
+                self.linux_notifications.retain(|n| n.id != screen_record::RECORDING_NOTIF);
+                match result {
+                    Ok(path) => {
+                        let name = screen_record::shown_name(&path);
+                        self.last_recording = Some(path);
+                        self.post_shell_notification(
+                            screen_record::SAVED_NOTIF,
+                            "Screen recorder",
+                            "video",
+                            "Screen recording saved".into(),
+                            format!("Videos › Screen recordings › {name}"),
+                            &[("default", "Open"), ("share", "Share"), ("delete", "Delete")],
+                        )
+                    }
+                    Err(e) => {
+                        log::warn!("screen recording: {e}");
+                        self.post_shell_notification(
+                            screen_record::SAVED_NOTIF,
+                            "Screen recorder",
+                            "video",
+                            "Screen recording not saved".into(),
+                            e,
+                            &[],
+                        )
+                    }
+                }
+            }
+            _ => Task::none(),
+        }
+    }
+
     /// Screenshots and finished web downloads
     pub(crate) fn update_captures(&mut self, message: Message) -> Task<Message> {
         match message {
@@ -17,6 +178,9 @@ impl PhoneShell {
                 }
                 Message::ScreenshotSaved(result) => {
                     let preview = if result.is_ok() { self.show_screenshot_preview() } else { Task::none() };
+                    if let Ok(name) = &result {
+                        self.last_screenshot = Some(screenshot::folder().join(name));
+                    }
                     let (summary, body) = match &result {
                         Ok(name) => ("Screenshot saved".to_owned(), format!("Pictures › Screenshots › {name}")),
                         Err(e) => {
@@ -34,7 +198,13 @@ impl PhoneShell {
                             .duration_since(std::time::UNIX_EPOCH)
                             .map(|d| d.as_secs())
                             .unwrap_or(0),
-                        actions: vec![("default".into(), "Open".into())],
+                        actions: if result.is_ok() {
+                            [("default", "Open"), ("share", "Share"), ("delete", "Delete")]
+                                .map(|(k, l)| (k.to_owned(), l.to_owned()))
+                                .to_vec()
+                        } else {
+                            Vec::new()
+                        },
                         desktop_entry: None,
                     };
                     let posted = self.update(Message::LinuxNotif(notifications::LinuxNotifEvent::Posted(n)));

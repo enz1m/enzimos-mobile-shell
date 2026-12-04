@@ -165,6 +165,19 @@ pub(crate) enum Message {
     BannerUp(String),
     /// The banner's action button (notification id, action key)
     HeadsUpAction(u32, String),
+    /// Screen recording: the tile (options, or stop while recording), the sound picked, start
+    /// (the countdown), each second, started or not, stop, and the file made or the error
+    /// The share sheet (share_sheet.rs); files to share (a notification's Share)
+    Share(crate::share_sheet::ShareMsg),
+    ShareFiles(Vec<std::path::PathBuf>),
+    ScreenRecordTile,
+    ScreenRecordSound(screen_record::Sound),
+    ScreenRecordStart,
+    ScreenRecordCancel,
+    ScreenRecordTick,
+    ScreenRecordStarted(Result<(), String>),
+    ScreenRecordStop,
+    ScreenRecordStopped(Result<std::path::PathBuf, String>),
     /// The PNG was saved (its file name) or could not be
     ScreenshotSaved(Result<String, String>),
     /// A browser download was copied into ~/Downloads (its path there), or could not be

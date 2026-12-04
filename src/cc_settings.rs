@@ -15,6 +15,7 @@ pub const CC_TILES: &[(&str, &str, &str)] = &[
     ("data", "signal", "Mobile Data"),
     ("saver", "battery-low", "Battery Saver"),
     ("shot", "camera", "Screenshot"),
+    ("rec", "circle-dot", "Screen record"),
 ];
 
 impl PhoneShell {
@@ -84,6 +85,19 @@ impl PhoneShell {
                 false,
                 Color::from_rgb8(0x0E, 0xA5, 0xE9),
                 Message::TakeScreenshot,
+            ),
+            // lit while it counts down or records; a tap opens its options, or stops
+            "rec" => self.view_compact_qs_tile(
+                "circle-dot",
+                match self.rec_state {
+                    screen_record::State::Idle => "Record",
+                    screen_record::State::Countdown(_) => "Cancel",
+                    screen_record::State::Stopping => "Saving",
+                    _ => "Stop",
+                },
+                self.rec_state.busy() || self.rec_sheet,
+                Color::from_rgb8(0xEF, 0x44, 0x44),
+                Message::ScreenRecordTile,
             ),
             _ => return None,
         })
@@ -192,7 +206,7 @@ impl PhoneShell {
         }
         col = col
             .push(Space::new().height(Length::Fixed(8.0)))
-            .push(self.st_card(self.st_action_row("refresh-cw", "Reset to default", Some("Torch, Rotate, Flight and Dark".to_owned()), StTone::Accent, Message::ResetCcTiles)));
+            .push(self.st_card(self.st_action_row("refresh-cw", "Reset to default", Some("Torch, Rotate, Flight, Dark, Focus, Saver, Screenshot and Record".to_owned()), StTone::Accent, Message::ResetCcTiles)));
         col.into()
     }
 }

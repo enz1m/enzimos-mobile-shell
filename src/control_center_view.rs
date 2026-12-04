@@ -334,6 +334,9 @@ impl PhoneShell {
             col = col.push(privacy);
         }
         col = col.push(hero_row).push(quick_row);
+        if self.rec_sheet {
+            col = col.push(self.view_screen_record_card(card_border));
+        }
         if let Some(media) = self.view_cc_media(card_border) {
             col = col.push(media);
         }
@@ -429,6 +432,71 @@ impl PhoneShell {
 
     /// Small Control Center toggle: a pill with the icon, filled with the accent when on
     /// (Pixel QS / iOS CC buttons), its name underneath (HyperOS)
+    /// The Screen record tile's options (Android's "Start recording?" sheet): what sound goes
+    /// with the picture, then Start (a 3 s countdown) or Cancel
+    pub(crate) fn view_screen_record_card(&self, card_border: Color) -> Element<'_, Message> {
+        let p = self.palette();
+        let fill = self.cc_fill();
+        let mut sounds = column![].spacing(4).width(Length::Fill);
+        for sound in screen_record::Sound::ALL {
+            let on = self.rec_sound == sound;
+            sounds = sounds.push(
+                button(
+                    row![
+                        enz_icon(sound.icon()).size(17.0).tint(if on { p.accent } else { p.text_muted }).into_element(),
+                        text(sound.label()).size(14.0).color(p.text).width(Length::Fill),
+                        enz_icon(if on { "circle-check" } else { "circle" })
+                            .size(18.0)
+                            .tint(if on { p.accent } else { p.text_subtle })
+                            .into_element(),
+                    ]
+                    .spacing(12)
+                    .align_y(Alignment::Center),
+                )
+                .on_press(Message::ScreenRecordSound(sound))
+                .padding([10, 12])
+                .width(Length::Fill)
+                .style(move |_, status| button::Style {
+                    background: matches!(status, button::Status::Pressed | button::Status::Hovered)
+                        .then_some(Background::Color(p.surface_hover)),
+                    border: Border { radius: 12.0.into(), ..Default::default() },
+                    ..Default::default()
+                }),
+            );
+        }
+        let actions = row![
+            Space::new().width(Length::Fill),
+            enz_button("Cancel", Message::ScreenRecordCancel).kind(ButtonKind::Secondary).into_element(),
+            enz_button("Start recording", Message::ScreenRecordStart).kind(ButtonKind::Accent).into_element(),
+        ]
+        .spacing(10)
+        .align_y(Alignment::Center);
+        container(
+            column![
+                row![
+                    enz_icon("circle-dot").size(20.0).tint(Color::from_rgb8(0xEF, 0x44, 0x44)).into_element(),
+                    text("Record the screen").size(16.0).color(p.text),
+                ]
+                .spacing(10)
+                .align_y(Alignment::Center),
+                text("Everything on the screen is recorded, notifications too. It saves to Videos › Screen recordings.")
+                    .size(12.5)
+                    .color(p.text_muted),
+                sounds,
+                actions,
+            ]
+            .spacing(10),
+        )
+        .padding(14)
+        .width(Length::Fill)
+        .style(move |_| container::Style {
+            background: Some(Background::Color(fill)),
+            border: Border { color: card_border, width: 1.0, radius: 22.0.into() },
+            ..Default::default()
+        })
+        .into()
+    }
+
     pub(crate) fn view_compact_qs_tile<'a>(
         &self,
         icon_name: &'static str,

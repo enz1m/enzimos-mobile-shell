@@ -99,6 +99,27 @@ impl PhoneShell {
         let mut left_cluster = row![text(clock_txt).size(13.5).color(fg)]
             .spacing(6)
             .align_y(Alignment::Center);
+        // screen recording (Android's red chip): the countdown, then the time recorded; a tap stops
+        if let Some(chip) = self.rec_state.chip() {
+            let counting = matches!(self.rec_state, crate::screen_record::State::Countdown(_));
+            left_cluster = left_cluster.push(
+                button(
+                    row![
+                        enz_icon(if counting { "timer" } else { "circle-dot" }).size(10.5).tint(Color::WHITE).into_element(),
+                        text(chip).size(10.5).color(Color::WHITE),
+                    ]
+                    .spacing(4)
+                    .align_y(Alignment::Center),
+                )
+                .on_press(Message::ScreenRecordTile)
+                .padding([1, 7])
+                .style(|_, _| button::Style {
+                    background: Some(Background::Color(Color::from_rgb8(0xE5, 0x39, 0x35))),
+                    border: Border { radius: 9.0.into(), ..Default::default() },
+                    ..Default::default()
+                }),
+            );
+        }
         let notif_cnt = self.total_notification_count();
         if notif_cnt > 0 {
             left_cluster = left_cluster.push(

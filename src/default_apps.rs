@@ -36,7 +36,7 @@ fn app_dirs() -> Vec<PathBuf> {
 }
 
 /// Every visible desktop entry's (name, MimeType list) by desktop id (the first dir wins)
-fn entries() -> BTreeMap<String, (String, Vec<String>)> {
+pub(crate) fn entries() -> BTreeMap<String, (String, Vec<String>)> {
     let mut out = BTreeMap::new();
     for dir in app_dirs() {
         let Ok(rd) = std::fs::read_dir(&dir) else { continue };
