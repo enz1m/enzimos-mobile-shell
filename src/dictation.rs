@@ -270,6 +270,23 @@ fn transcribe(pcm: &[i16], language: &str) -> Result<String, String> {
     Ok(clean(v["text"].as_str().unwrap_or("")))
 }
 
+/// The speech in an audio or video file (its first minute: the service's limit), recognised on
+/// the phone; the language is detected. ffmpeg makes the 16 kHz mono samples.
+pub fn transcribe_file(path: &Path) -> Result<String, String> {
+    let out = std::process::Command::new("ffmpeg")
+        .args(["-nostdin", "-v", "error", "-i"])
+        .arg(path)
+        .args(["-t", &MAX_SECONDS.to_string(), "-vn", "-ac", "1", "-ar", "16000", "-f", "s16le", "-"])
+        .stdin(std::process::Stdio::null())
+        .output()
+        .map_err(|e| format!("ffmpeg: {e}"))?;
+    if !out.status.success() || out.stdout.len() < 3200 {
+        return Err("no sound in it".into());
+    }
+    let pcm: Vec<i16> = out.stdout.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
+    transcribe(&pcm, "auto")
+}
+
 /// The keyboard's language as Whisper names it ("auto": detected)
 fn whisper_language(code: &str) -> &str {
     match code {

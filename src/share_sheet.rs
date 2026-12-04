@@ -194,6 +194,9 @@ pub struct Sheet {
     pub note: String,
     pub sending: bool,
     pub error: Option<String>,
+    /// Transcribe (audio and video, on the phone): running, then the text or why not
+    pub transcribing: bool,
+    pub transcript: Option<Result<String, String>>,
 }
 
 #[derive(Debug, Clone)]
@@ -212,6 +215,12 @@ pub enum ShareMsg {
     ToAndroid(usize),
     Copy,
     Close,
+    /// The speech in it as text (dictation.rs), and the result
+    Transcribe,
+    Transcribed(Result<String, String>),
+    /// The transcript: to the clipboard, or shared on as text
+    CopyTranscript,
+    ShareTranscript,
 }
 
 /// The people the sheet offers: the ones texted lately first, then the contacts (each number once)
@@ -417,6 +426,51 @@ impl PhoneShell {
                 self.close_share()
             }
             ShareMsg::Close => self.close_share(),
+            ShareMsg::Transcribe => {
+                let Some(s) = self.share.as_mut() else { return Task::none() };
+                let Some(f) = s.shared.files.first().cloned() else { return Task::none() };
+                if s.transcribing {
+                    return Task::none();
+                }
+                s.transcribing = true;
+                s.transcript = None;
+                Task::perform(
+                    async move {
+                        tokio::task::spawn_blocking(move || crate::dictation::transcribe_file(&f))
+                            .await
+                            .unwrap_or_else(|e| Err(e.to_string()))
+                    },
+                    |r| Message::Share(ShareMsg::Transcribed(r)),
+                )
+            }
+            ShareMsg::Transcribed(r) => {
+                if let Some(s) = self.share.as_mut() {
+                    s.transcribing = false;
+                    s.transcript = Some(match r {
+                        Ok(t) if t.is_empty() => Err("No speech found".into()),
+                        Ok(t) => Ok(t),
+                        Err(e) => {
+                            log::warn!("transcribe: {e}");
+                            Err("Couldn't transcribe it".into())
+                        }
+                    });
+                }
+                Task::none()
+            }
+            ShareMsg::CopyTranscript => {
+                if let Some(Some(Ok(t))) = self.share.as_ref().map(|s| s.transcript.clone()) {
+                    bridge::send_command(&BridgeCommand::SetClipboard { text: t });
+                    self.status_toast = Some("Copied".into());
+                }
+                Task::none()
+            }
+            ShareMsg::ShareTranscript => {
+                if let Some(Some(Ok(t))) = self.share.as_ref().map(|s| s.transcript.clone()) {
+                    self.share = None;
+                    return self.update_share(ShareMsg::Open(Shared::text(t)));
+                }
+                Task::none()
+            }
         }
     }
 
@@ -647,15 +701,43 @@ impl PhoneShell {
                 .collect();
             col = col.push(card(column![heading("Android apps"), grid(tiles)].spacing(10).into()));
         }
-        col = col.push(card(
-            row![
-                enz_button(if s.shared.is_text() { "Copy text" } else { "Copy location" }, Message::Share(ShareMsg::Copy))
+        // speech in a recording or a voice message: its words (on the phone)
+        let media = s.shared.files.len() == 1
+            && matches!(mime_of(&s.shared.files[0]).split('/').next(), Some("audio" | "video"))
+            && crate::dictation::available();
+        if let Some(t) = &s.transcript {
+            let body: Element<'a, Message> = match t {
+                Ok(t) => column![
+                    heading("Transcript"),
+                    text(t.clone()).size(14.5).color(p.text),
+                    row![
+                        enz_button("Copy", Message::Share(ShareMsg::CopyTranscript)).kind(ButtonKind::Secondary).into_element(),
+                        enz_button("Share text", Message::Share(ShareMsg::ShareTranscript)).kind(ButtonKind::Secondary).into_element(),
+                    ]
+                    .spacing(10),
+                ]
+                .spacing(10)
+                .into(),
+                Err(e) => text(e.clone()).size(13.5).color(p.text_muted).into(),
+            };
+            col = col.push(card(body));
+        }
+        let mut actions = row![
+            enz_button(if s.shared.is_text() { "Copy text" } else { "Copy location" }, Message::Share(ShareMsg::Copy))
+                .kind(ButtonKind::Secondary)
+                .into_element(),
+        ]
+        .spacing(10);
+        if media && s.transcript.is_none() {
+            actions = actions.push(
+                enz_button(if s.transcribing { "Transcribing…" } else { "Transcribe" }, Message::Share(ShareMsg::Transcribe))
                     .kind(ButtonKind::Secondary)
+                    .icon("audio-lines")
+                    .enabled(!s.transcribing)
                     .into_element(),
-                Space::new().width(Length::Fill),
-            ]
-            .into(),
-        ));
+            );
+        }
+        col = col.push(card(actions.push(Space::new().width(Length::Fill)).into()));
         backdrop(container(scrollable(col.padding([0, 2])).height(Length::Fill)).padding([60, 16]).into(), p.background)
     }
 }
