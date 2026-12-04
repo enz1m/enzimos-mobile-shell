@@ -80,10 +80,12 @@ pub(crate) struct SysState {
     pub restore_armed: Option<(String, Instant)>,
 }
 
-/// A pending update: enzUI's own (the enzimos-mobile repository) or the Linux system's
+/// A pending update: enzUI's system (the enzimos-mobile repository), an enzim app (moving to
+/// Flatpak, Store) or the Linux system's
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PendingUpdate {
     pub enzui: bool,
+    pub app: bool,
     pub name: String,
 }
 
@@ -349,7 +351,7 @@ fn check_updates() -> Result<Vec<PendingUpdate>, String> {
             .filter_map(|l| {
                 let mut f = l.split('\t');
                 let kind = f.next()?;
-                Some(PendingUpdate { enzui: kind == "enzui", name: f.next()?.to_owned() })
+                Some(PendingUpdate { enzui: kind == "enzui", app: kind == "app", name: f.next()?.to_owned() })
             })
             .collect());
     }
@@ -378,7 +380,7 @@ fn check_updates_pacman() -> Result<Vec<PendingUpdate>, String> {
     let _ = std::fs::remove_dir_all(tmp);
     Ok(String::from_utf8_lossy(&out.stdout)
         .lines()
-        .filter_map(|l| l.split_whitespace().next().map(|n| PendingUpdate { enzui: false, name: n.to_owned() }))
+        .filter_map(|l| l.split_whitespace().next().map(|n| PendingUpdate { enzui: false, app: false, name: n.to_owned() }))
         .collect())
 }
 
@@ -1486,9 +1488,13 @@ impl PhoneShell {
         let busy = run.is_some_and(|r| r.state == "running");
         if !busy {
             if !pending.is_empty() {
+                // the system's updates; the enzim apps' come along (one pacman upgrade) until they
+                // are Flatpaks, which update in Store
+                let apps = pending.iter().filter(|u| u.app).count();
                 let enzui = pending.iter().filter(|u| u.enzui).count();
-                let linux = pending.len() - enzui;
+                let linux = pending.len() - enzui - apps;
                 let what = match (enzui, linux) {
+                    (0, 0) => format!("{apps} app update{}", if apps == 1 { "" } else { "s" }),
                     (0, l) => format!("{l} Linux update{}", if l == 1 { "" } else { "s" }),
                     (e, 0) => format!("{e} enzUI update{}", if e == 1 { "" } else { "s" }),
                     (e, l) => format!("{e} enzUI, {l} Linux"),
@@ -1501,13 +1507,21 @@ impl PhoneShell {
                     if has_updater { Message::Sys(SysMsg::StartUpdate) } else { Message::Noop },
                 ));
                 let mut names: Vec<&str> = pending.iter().filter(|u| u.enzui).map(|u| u.name.as_str()).collect();
-                names.extend(pending.iter().filter(|u| !u.enzui).map(|u| u.name.as_str()));
+                names.extend(pending.iter().filter(|u| !u.enzui && !u.app).map(|u| u.name.as_str()));
                 let more = names.len().saturating_sub(12);
                 let mut list = names.into_iter().take(12).collect::<Vec<_>>().join(", ");
                 if more > 0 {
                     list.push_str(&format!(" and {more} more"));
                 }
-                notes.push(format!("{list}."));
+                if !list.is_empty() {
+                    notes.push(format!("{list}."));
+                }
+                if apps > 0 && enzui + linux > 0 {
+                    notes.push(format!(
+                        "Includes {apps} enzim app update{}: they come with the system until the apps move to Store.",
+                        if apps == 1 { "" } else { "s" }
+                    ));
+                }
             }
             let status = match (&self.system.updates, self.system.updates_busy) {
                 (_, true) => "Checking…".to_owned(),
@@ -1529,7 +1543,7 @@ impl PhoneShell {
             col = col.push(self.st_note(n));
         }
         col.push(self.st_note(if has_updater {
-            "One update for enzUI, its apps and its Linux system (Arch Linux ARM), from enzimOS Mobile's alpha channel."
+            "The system: enzUI and its Linux system (Arch Linux ARM), from enzimOS Mobile's alpha channel. Apps update in Store."
         } else {
             "This phone's enzUI was installed from a computer: run installer/install.sh enzui to move it to the update channel."
         }))

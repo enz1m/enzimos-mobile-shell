@@ -151,10 +151,12 @@ pub fn enzim_icon(name: &str, fallback: AppIconSource) -> AppIconSource {
 pub const ENZIM_ICONS: &str = "/usr/local/share/enzim-icons";
 
 /// Scan standard XDG & Flatpak `.desktop` directories and resolve real Linux icons.
-fn app_dirs(home: &str) -> [PathBuf; 5] {
+fn app_dirs(home: &str) -> [PathBuf; 6] {
     [
         PathBuf::from(home).join(".local/share/applications"),
         PathBuf::from(home).join(".local/share/flatpak/exports/share/applications"),
+        // the Flatpak apps Store installs (the ordinary user's installation)
+        PathBuf::from(crate::paths::APPS_HOME).join(".local/share/flatpak/exports/share/applications"),
         PathBuf::from("/var/lib/flatpak/exports/share/applications"),
         PathBuf::from("/usr/local/share/applications"),
         PathBuf::from("/usr/share/applications"),
@@ -478,6 +480,8 @@ fn build_icon_index(home: &str) -> HashMap<String, PathBuf> {
     // Priority order: higher-res & scalable icons win
     let search_dirs = [
         PathBuf::from(home).join(".local/share/flatpak/exports/share/icons/hicolor/scalable/apps"),
+        PathBuf::from(crate::paths::APPS_HOME).join(".local/share/flatpak/exports/share/icons/hicolor/scalable/apps"),
+        PathBuf::from(crate::paths::APPS_HOME).join(".local/share/flatpak/exports/share/icons/hicolor/128x128/apps"),
         PathBuf::from("/var/lib/flatpak/exports/share/icons/hicolor/scalable/apps"),
         PathBuf::from("/var/lib/flatpak/exports/share/icons/hicolor/128x128/apps"),
         PathBuf::from("/usr/share/icons/hicolor/scalable/apps"),
@@ -754,7 +758,15 @@ pub fn launch_desktop_app(app: &DesktopApp) {
         return;
     };
 
-    let mut cmd = Command::new(prog);
+    // Flatpak apps run as the ordinary user, from its installation (Store installs there), through
+    // the apps' launcher (its environment, and the right to use the setuid bubblewrap)
+    let mut cmd = if Path::new(prog).file_name().is_some_and(|n| n == "flatpak") {
+        let mut c = Command::new("/usr/local/bin/enzui-app-launch");
+        c.arg(prog);
+        c
+    } else {
+        Command::new(prog)
+    };
     cmd.args(args)
         .env("MOZ_ENABLE_WAYLAND", "1")
         .env("GSK_RENDERER", "vulkan")
