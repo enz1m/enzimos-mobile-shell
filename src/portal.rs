@@ -38,6 +38,8 @@ pub enum PortalNote {
     ChooserDone,
     /// A link for its default app (Email: a mailto link)
     OpenUri(String),
+    /// An app's Share (org.enzui.Share1): files (checked) and / or text, for the share sheet
+    Share(Vec<std::path::PathBuf>, String),
 }
 
 /// light / dark (`color-scheme`: 1 dark, 2 light) and the accent colour, as the shell shows them
@@ -467,6 +469,40 @@ impl AppChooser {
     fn update_choices(&self, _handle: OwnedObjectPath, _choices: Vec<String>) {}
 }
 
+/// Share for the Linux apps: what an app shares opens the shell's share sheet (people, Linux and
+/// Android apps). `org.enzui.Share1` at /org/enzui/Share on the session bus:
+///   ShareFiles(as files, s text)   files: regular files in the user's folders or the shared
+///                                  folder (nothing else of the system), at most 50
+pub const SHARE_NAME: &str = "org.enzui.Share";
+pub const SHARE_PATH: &str = "/org/enzui/Share";
+
+struct Share {
+    notes: mpsc::UnboundedSender<PortalNote>,
+}
+
+/// A file an app may share: a regular file under the people's folders or the shared folder,
+/// after symlinks are resolved
+pub fn shareable(p: &str) -> Option<std::path::PathBuf> {
+    let c = std::fs::canonicalize(p).ok()?;
+    let ok_place = ["/home/", "/root/", "/androidcache/", "/media/sdcard/"].iter().any(|d| c.starts_with(d));
+    (ok_place && c.is_file()).then_some(c)
+}
+
+#[zbus::interface(name = "org.enzui.Share1")]
+impl Share {
+    fn share_files(&self, files: Vec<String>, text: String) -> zbus::fdo::Result<()> {
+        if files.len() > 50 || text.len() > 64 * 1024 {
+            return Err(zbus::fdo::Error::InvalidArgs("too much to share".into()));
+        }
+        let files: Vec<std::path::PathBuf> = files.iter().filter_map(|f| shareable(f)).collect();
+        if files.is_empty() && text.trim().is_empty() {
+            return Err(zbus::fdo::Error::InvalidArgs("nothing that can be shared".into()));
+        }
+        let _ = self.notes.send(PortalNote::Share(files, text));
+        Ok(())
+    }
+}
+
 struct Email {
     notes: mpsc::UnboundedSender<PortalNote>,
 }
@@ -525,6 +561,8 @@ pub fn subscription() -> Subscription<PortalNote> {
                         .serve_at(PATH, AppChooser)?
                         .serve_at(PATH, Email { notes: tx.clone() })?
                         .serve_at(PATH, Inhibit)?
+                        .name(SHARE_NAME)?
+                        .serve_at(SHARE_PATH, Share { notes: tx.clone() })?
                         .build()
                         .await
                 }

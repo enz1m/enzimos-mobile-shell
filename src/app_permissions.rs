@@ -71,6 +71,14 @@ impl PhoneShell {
                 }
                 Task::none()
             }
+            portal::PortalNote::Share(files, text) => {
+                let shared = if files.is_empty() {
+                    crate::share_sheet::Shared::text(text)
+                } else {
+                    crate::share_sheet::Shared { text, ..crate::share_sheet::Shared::files(files) }
+                };
+                self.update(Message::Share(crate::share_sheet::ShareMsg::Open(shared)))
+            }
             portal::PortalNote::OpenUri(uri) => {
                 // calls and texts: the shell's Phone keypad (never a call by itself) and Messages
                 let lower = uri.to_ascii_lowercase();
