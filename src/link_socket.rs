@@ -7,6 +7,8 @@
 //! other link to the Android app that takes it (phone service `org.enzim.Phone1.AndroidApps`).
 //! The line `keep-screen-on` instead keeps the screen on for as long as that connection stays open
 //! (the browser's ScreenSaver relay, while a video plays; closed, or the browser gone, it ends).
+//! The line `share-text <text>` opens the share sheet with that text (the browser's Share page:
+//! its address).
 
 use std::os::unix::fs::PermissionsExt;
 
@@ -112,6 +114,12 @@ pub fn subscription() -> Subscription<PortalNote> {
                                 }
                             }
                             crate::screen_inhibit::release(&key);
+                            return;
+                        }
+                        if let Some(text) = uri.strip_prefix("share-text ") {
+                            let text: String = text.chars().filter(|c| !c.is_control()).collect();
+                            let ok = !text.trim().is_empty() && tx.send(PortalNote::Share(Vec::new(), text)).is_ok();
+                            let _ = write.write_all(if ok { b"ok\n" } else { b"no\n" }).await;
                             return;
                         }
                         let handled = if !link_ok(uri) {
