@@ -363,6 +363,23 @@ impl Settings {
         m
     }
 
+    /// GNOME's own keys, which GTK reads through the portal: without an icon theme it asks for
+    /// "gnome", which no runtime has, and falls back to hicolor (no symbolic icons). Adwaita is in
+    /// every GNOME runtime and in the Linux system.
+    fn gnome_interface() -> HashMap<String, OwnedValue> {
+        let (scheme, _) = APPEARANCE.lock().map(|a| *a).unwrap_or((0, (0.21, 0.52, 0.89)));
+        let mut m = HashMap::new();
+        m.insert("icon-theme".to_owned(), owned(Value::from("Adwaita")));
+        m.insert("cursor-theme".to_owned(), owned(Value::from("Adwaita")));
+        let gnome_scheme = match scheme {
+            1 => "prefer-dark",
+            2 => "prefer-light",
+            _ => "default",
+        };
+        m.insert("color-scheme".to_owned(), owned(Value::from(gnome_scheme)));
+        m
+    }
+
     fn wanted(namespaces: &[String], ns: &str) -> bool {
         namespaces.is_empty()
             || namespaces.iter().any(|n| n == ns || n.strip_suffix('*').is_some_and(|p| ns.starts_with(p)))
@@ -381,12 +398,20 @@ impl Settings {
         if Self::wanted(&namespaces, "org.freedesktop.appearance") {
             out.insert("org.freedesktop.appearance".to_owned(), Self::appearance());
         }
+        if Self::wanted(&namespaces, "org.gnome.desktop.interface") {
+            out.insert("org.gnome.desktop.interface".to_owned(), Self::gnome_interface());
+        }
         out
     }
 
     fn read(&self, namespace: &str, key: &str) -> zbus::fdo::Result<OwnedValue> {
         if namespace == "org.freedesktop.appearance"
             && let Some(v) = Self::appearance().remove(key)
+        {
+            return Ok(v);
+        }
+        if namespace == "org.gnome.desktop.interface"
+            && let Some(v) = Self::gnome_interface().remove(key)
         {
             return Ok(v);
         }
