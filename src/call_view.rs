@@ -40,7 +40,9 @@ impl PhoneShell {
         }
 
         let screening = self.screening_view_state();
-        let status_badge_txt = if let Some((_, _, _, machine)) = &screening {
+        let status_badge_txt = if self.call_recording() {
+            format!("Recording · {}", fmt_call_secs(self.call_elapsed_secs()))
+        } else if let Some((_, _, _, machine)) = &screening {
             if *machine { "Taking a message".to_owned() } else { "Screening".to_owned() }
         } else if is_ringing {
             "Incoming Call".to_owned()
@@ -231,7 +233,7 @@ impl PhoneShell {
                     .align_y(Alignment::Center)
                     .into()
             }
-        } else if screening.is_some() {
+        } else if screening.is_some() && !self.call_recording() {
             self.view_screening_controls()
         } else {
             let toggle_circle = |icon: &'static str, lbl: &'static str, active: bool, msg: Message| -> Element<'_, Message> {
@@ -300,6 +302,12 @@ impl PhoneShell {
                 }
             } else if self.hw.call_can_hold || self.hw.call_held {
                 extra = extra.push(toggle_circle("pause", if self.hw.call_held { "Resume" } else { "Hold" }, self.hw.call_held, Message::CallOp("hold")));
+                any_extra = true;
+            }
+            // recording (with a transcript), the phone's own calls where speech is recognised
+            if self.hw.call_app.is_empty() && self.dictation_ok && self.hw.call_state == "active" {
+                let on = self.call_recording();
+                extra = extra.push(toggle_circle("circle-dot", if on { "Stop" } else { "Record" }, on, Message::Screen(crate::call_screen::ScreenMsg::Record)));
                 any_extra = true;
             }
             let speaker_lbl = if self.hw.call_bluetooth { "Speaker (BT)" } else { "Speaker" };

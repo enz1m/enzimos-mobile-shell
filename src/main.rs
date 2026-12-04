@@ -881,6 +881,8 @@ struct PhoneShell {
     screened: Vec<call_screen::Screened>,
     /// Counts ringing calls: the answering machine's timer belongs to one
     ring_serial: u64,
+    /// The file of the call recording just kept (call_screen.rs)
+    recorded_file: Option<String>,
     /// Phone Link's status (Settings → Phone Link), the address being typed, the last problem
     link_status: Option<serde_json::Value>,
     link_addr: String,

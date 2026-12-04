@@ -326,6 +326,7 @@ impl PhoneShell {
                 screening: None,
                 screened: call_screen::load(),
                 ring_serial: 0,
+                recorded_file: None,
                 link_status: None,
                 link_addr: String::new(),
                 link_note: None,

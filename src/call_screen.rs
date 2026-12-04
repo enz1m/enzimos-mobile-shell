@@ -20,6 +20,8 @@ use super::{BridgeCommand, Message, PhoneShell, Task, bridge};
 
 /// The caller's audio: the Android app writes, the shell reads
 const RX_FIFO: &str = "/androidcache/call_rx.fifo";
+/// Your side of a recorded call
+const TX_FIFO: &str = "/androidcache/call_tx.fifo";
 /// Longest screening (then the call is left to the person, still muted) and longest message
 const SCREEN_MAX: Duration = Duration::from_secs(180);
 const MESSAGE_MAX: Duration = Duration::from_secs(90);
@@ -33,6 +35,7 @@ pub const CLIPS: &[(&str, &str, &[u8])] = &[
     ("call_back", "They'll call you back soon.", include_bytes!("../assets/screening/call_back.pcm")),
     ("cant_talk", "Sorry, they can't talk right now.", include_bytes!("../assets/screening/cant_talk.pcm")),
     ("coming", "Please hold on, they're coming.", include_bytes!("../assets/screening/coming.pcm")),
+    ("recording", "This call is being recorded.", include_bytes!("../assets/screening/recording.pcm")),
 ];
 
 /// The quick answers offered on the call screen (clip names)
@@ -56,6 +59,10 @@ pub enum ScreenMsg {
     Done(Option<String>),
     /// a call has rung this long: the answering machine's turn (the ringing call's serial)
     RangLong(u64),
+    /// Record the call now (with its transcript), or stop
+    Record,
+    /// the recording kept (its file), or why not
+    Recorded(Result<String, String>),
 }
 
 /// What the caller said and how far the screening got, shared with its worker
@@ -78,6 +85,8 @@ pub struct Session {
     pub picked_up: bool,
     pub spam: bool,
     pub running: bool,
+    /// a recording of the call (not a screening)
+    pub record: bool,
 }
 
 /// A screened call or a message, kept for Recents
@@ -95,6 +104,9 @@ pub struct Screened {
     pub picked_up: bool,
     #[serde(default)]
     pub spam: bool,
+    /// the call's recording (an Opus file), when it was recorded
+    #[serde(default)]
+    pub recording: String,
 }
 
 fn now_ms() -> u64 {
@@ -183,24 +195,28 @@ fn set_status(s: &Shared, text: &str) {
     }
 }
 
-/// The caller's audio pipe, made for the Android app and opened for reading
 fn open_rx() -> Result<OwnedFd, String> {
+    open_fifo(RX_FIFO)
+}
+
+/// A call audio pipe, made for the Android app and opened for reading
+fn open_fifo(path: &str) -> Result<OwnedFd, String> {
     use std::os::unix::fs::{FileTypeExt, OpenOptionsExt};
-    let is_fifo = std::fs::metadata(RX_FIFO).map(|m| m.file_type().is_fifo()).unwrap_or(false);
+    let is_fifo = std::fs::metadata(path).map(|m| m.file_type().is_fifo()).unwrap_or(false);
     if !is_fifo {
-        let _ = std::fs::remove_file(RX_FIFO);
-        let c = std::ffi::CString::new(RX_FIFO).map_err(|e| e.to_string())?;
+        let _ = std::fs::remove_file(path);
+        let c = std::ffi::CString::new(path).map_err(|e| e.to_string())?;
         // SAFETY: a valid C string
         if unsafe { libc::mkfifo(c.as_ptr(), 0o600) } != 0 {
             return Err(format!("call pipe: {}", std::io::Error::last_os_error()));
         }
     }
     // the app writes it, only root reads
-    crate::audio::give_to_android(RX_FIFO, 0o600);
+    crate::audio::give_to_android(path, 0o600);
     let f = std::fs::OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NONBLOCK | libc::O_CLOEXEC)
-        .open(RX_FIFO)
+        .open(path)
         .map_err(|e| format!("call pipe: {e}"))?;
     // throw away what an earlier screening left
     let mut junk = [0u8; 8192];
@@ -306,6 +322,82 @@ fn run(s: Arc<Shared>, machine: bool) -> Option<String> {
     note
 }
 
+/// One side of a recorded call into the transcript, stretch by stretch, until `stop`
+fn transcribe_side(s: &Shared, fd: OwnedFd, who: &str, partial: &Mutex<String>) {
+    let mut failures = 0;
+    while !s.stop.load(Ordering::Relaxed) {
+        let Ok(take) = fd.try_clone() else { break };
+        match crate::dictation::listen_once(take, &s.stop, partial) {
+            Ok(text) => {
+                failures = 0;
+                if let Ok(mut p) = partial.lock() {
+                    p.clear();
+                }
+                if !text.trim().is_empty()
+                    && let Ok(mut l) = s.lines.lock()
+                {
+                    l.push(format!("{who}: {}", text.trim()));
+                }
+            }
+            Err(_) => {
+                failures += 1;
+                if failures >= 3 {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(500));
+            }
+        }
+    }
+}
+
+/// Record the call (a thread): the announcement, both sides transcribed, then the file kept as
+/// Opus in Documents → Call recordings. The file's path.
+fn run_record(s: Arc<Shared>, title: String, utc_offset: i64) -> Result<String, String> {
+    let rx = open_fifo(RX_FIFO)?;
+    let tx = open_fifo(TX_FIFO)?;
+    let words = std::thread::spawn(|| crate::dictation::streaming_ready(Duration::from_secs(20)));
+    let v = service("calls.record_start", serde_json::json!({}))?;
+    if v["speak"].as_bool().unwrap_or(false) {
+        let _ = say("recording");
+    } else {
+        set_status(&s, "Recording · tell the other person: the phone can't say it on this network");
+    }
+    let _ = words.join();
+    set_status(&s, "Recording");
+    let you_partial = Mutex::new(String::new());
+    std::thread::scope(|sc| {
+        sc.spawn(|| transcribe_side(&s, rx, "Them", &s.partial));
+        if v["you"].as_bool().unwrap_or(false) {
+            sc.spawn(|| transcribe_side(&s, tx, "You", &you_partial));
+        }
+    });
+    let stopped = service("calls.record_stop", serde_json::json!({}))?;
+    if stopped["ms"].as_u64().unwrap_or(0) < 500 {
+        return Err("Nothing was recorded".into());
+    }
+    // kept small (Opus, both sides) where the person keeps documents
+    let dir = crate::paths::in_home("Documents/Call recordings");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let clean: String = title.chars().filter(|c| !matches!(c, '/' | '\\' | '\0' | ':')).collect();
+    let stamp = {
+        let t = crate::home::local_now(utc_offset);
+        format!("{:04}-{:02}-{:02} {:02}.{:02}", t.year, t.month, t.day, t.hour, t.minute)
+    };
+    let out = dir.join(format!("{stamp} {}.ogg", clean.trim()));
+    let ok = std::process::Command::new("ffmpeg")
+        .args(["-loglevel", "error", "-y", "-i", "/androidcache/call_rec.wav", "-c:a", "libopus", "-b:a", "32k"])
+        .arg(&out)
+        .stdin(std::process::Stdio::null())
+        .status()
+        .map(|st| st.success())
+        .unwrap_or(false);
+    let _ = std::fs::remove_file("/androidcache/call_rec.wav");
+    if !ok {
+        return Err("The recording couldn't be saved".into());
+    }
+    Ok(out.to_string_lossy().into_owned())
+}
+
 impl PhoneShell {
     /// Recents' screened calls, read once
     pub(crate) fn screened_calls(&self) -> &[Screened] {
@@ -329,6 +421,7 @@ impl PhoneShell {
                     picked_up: false,
                     spam: false,
                     running: true,
+                    record: false,
                 });
                 self.call_away = false;
                 Task::perform(
@@ -403,6 +496,53 @@ impl PhoneShell {
                 )
             }
             ScreenMsg::Tick => Task::none(),
+            ScreenMsg::Record => {
+                if let Some(s) = self.screening.as_ref() {
+                    // (a recording runs: stop it; a screening isn't recorded)
+                    if s.record {
+                        s.shared.stop.store(true, Ordering::Relaxed);
+                    }
+                    return Task::none();
+                }
+                if self.hw.call_state != "active" || !self.hw.call_app.is_empty() {
+                    return Task::none();
+                }
+                let shared = Arc::new(Shared::default());
+                set_status(&shared, "Starting the recording…");
+                let title = if self.hw.call_name.trim().is_empty() { self.hw.call_number.clone() } else { self.hw.call_name.clone() };
+                self.screening = Some(Session {
+                    shared: shared.clone(),
+                    number: self.hw.call_number.clone(),
+                    name: self.hw.call_name.clone(),
+                    started_ms: now_ms(),
+                    machine: false,
+                    picked_up: false,
+                    spam: false,
+                    running: true,
+                    record: true,
+                });
+                bridge::send_command(&BridgeCommand::Haptic { ms: 15 });
+                let offset = self.utc_offset_sec();
+                Task::perform(
+                    async move { tokio::task::spawn_blocking(move || run_record(shared, title, offset)).await.unwrap_or_else(|e| Err(e.to_string())) },
+                    |r| Message::Screen(ScreenMsg::Recorded(r)),
+                )
+            }
+            ScreenMsg::Recorded(r) => {
+                if let Some(s) = self.screening.as_mut() {
+                    s.running = false;
+                    match &r {
+                        Ok(path) => self.recorded_file = Some(path.clone()),
+                        Err(e) => {
+                            set_status(&s.shared, e);
+                            self.call_note = Some(e.clone());
+                        }
+                    }
+                }
+                // the call goes on: the recording is kept now (another can start)
+                self.finish_screening();
+                Task::none()
+            }
             ScreenMsg::Done(note) => {
                 // it couldn't even answer: the call rings on as before, with the reason
                 if self.hw.call_state == "ringing" && self.screening.as_ref().is_some_and(|s| !s.picked_up) {
@@ -491,7 +631,12 @@ impl PhoneShell {
             message: s.machine,
             picked_up: s.picked_up,
             spam: s.spam,
+            recording: if s.record { self.recorded_file.take().unwrap_or_default() } else { String::new() },
         };
+        // (a recording that kept nothing and heard nothing isn't listed)
+        if s.record && entry.recording.is_empty() && entry.lines.is_empty() {
+            return;
+        }
         self.screened.insert(0, entry);
         self.screened.truncate(300);
         save(&self.screened);
@@ -500,7 +645,7 @@ impl PhoneShell {
     /// The screening on the call screen now: its status, what was said, what's being said
     pub(crate) fn screening_view_state(&self) -> Option<(String, Vec<String>, String, bool)> {
         let s = self.screening.as_ref()?;
-        if s.picked_up {
+        if s.picked_up || (s.record && !s.running) {
             return None;
         }
         let status = s.shared.status.lock().map(|x| x.clone()).unwrap_or_default();
@@ -511,6 +656,11 @@ impl PhoneShell {
 
     pub(crate) fn screening_active(&self) -> bool {
         self.screening.as_ref().is_some_and(|s| s.running && !s.picked_up)
+    }
+
+    /// The call is being recorded now
+    pub(crate) fn call_recording(&self) -> bool {
+        self.screening.as_ref().is_some_and(|s| s.record && s.running)
     }
 }
 
@@ -528,6 +678,7 @@ mod tests {
             message: false,
             picked_up: false,
             spam: false,
+            recording: String::new(),
         }];
         assert!(find(&list, "0875550194", "1030000").is_some());
         assert!(find(&list, "0875550194", "1200000").is_none());
