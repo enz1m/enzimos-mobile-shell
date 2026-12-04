@@ -42,6 +42,10 @@ impl PhoneShell {
         }
         subs.push(self.mtheme.subscription().map(Message::Theme));
         subs.push(iced::time::every(Duration::from_secs(5)).map(|_| Message::Tick));
+        // voice typing: the level meter while listening
+        if matches!(self.dictation, crate::dictation::State::Listening(..)) {
+            subs.push(iced::time::every(Duration::from_millis(100)).map(|_| Message::DictateTick));
+        }
         // screen recording: the countdown and the status bar's timer
         if self.rec_state.busy() {
             subs.push(iced::time::every(Duration::from_secs(1)).map(|_| Message::ScreenRecordTick));

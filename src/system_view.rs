@@ -693,6 +693,7 @@ impl PhoneShell {
                 match which {
                     "suggestions" => self.config.keyboard_suggestions = on,
                     "autocorrect" => self.config.keyboard_autocorrect = on,
+                    "voice" => self.config.keyboard_voice = on,
                     _ => self.config.keyboard_auto_caps = on,
                 }
                 desktop_apps::save_config(&self.config);
@@ -1227,6 +1228,18 @@ impl PhoneShell {
                 "case-upper",
                 self.config.keyboard_auto_caps,
                 Message::Sys(SysMsg::KeyboardOption("caps", !self.config.keyboard_auto_caps)),
+            ),
+            self.st_divider(),
+            self.sys_switch(
+                "Voice typing",
+                if self.dictation_ok {
+                    "The microphone above the keys: what you say is typed. Recognised on the phone (Whisper); nothing is sent anywhere"
+                } else {
+                    "Needs the on-device AI package (enzui-mobile-ai)"
+                },
+                "mic",
+                self.dictation_ok && self.config.keyboard_voice,
+                Message::Sys(SysMsg::KeyboardOption("voice", !self.config.keyboard_voice)),
             ),
             self.st_divider(),
             self.sys_switch(

@@ -170,6 +170,12 @@ pub(crate) enum Message {
     /// The share sheet (share_sheet.rs); files to share (a notification's Share)
     Share(crate::share_sheet::ShareMsg),
     ShareFiles(Vec<std::path::PathBuf>),
+    /// Voice typing (dictation.rs): the keyboard's microphone, cancel, a redraw while listening,
+    /// what was recognised
+    DictateToggle,
+    DictateCancel,
+    DictateTick,
+    DictateDone(Result<String, String>),
     ScreenRecordTile,
     ScreenRecordSound(screen_record::Sound),
     ScreenRecordStart,

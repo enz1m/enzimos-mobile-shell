@@ -139,6 +139,9 @@ pub struct ShellConfig {
     /// A capital at the start of a sentence
     #[serde(default = "default_true")]
     pub keyboard_auto_caps: bool,
+    /// The keyboard's microphone: voice typing, recognised on the phone (dictation.rs)
+    #[serde(default = "default_true")]
+    pub keyboard_voice: bool,
     /// When Settings asked the keyboard to forget what it learned (seconds; the shell, which holds
     /// the keyboard, clears it when this changes)
     #[serde(default)]
@@ -429,6 +432,7 @@ impl Default for ShellConfig {
             keyboard_suggestions: true,
             keyboard_autocorrect: true,
             keyboard_auto_caps: true,
+            keyboard_voice: true,
             keyboard_recent_emoji: Vec::new(),
             keyboard_reset_at: 0,
             keyboard_emoji_tone: 0,

@@ -4,6 +4,7 @@ mod storage_sync;
 mod screenshot;
 mod screen_record;
 mod share_sheet;
+mod dictation;
 mod web_downloads;
 mod web_shortcuts;
 mod android_view;
@@ -819,6 +820,10 @@ struct PhoneShell {
     last_recording: Option<std::path::PathBuf>,
     /// The share sheet while it shows (in the App Library's panel)
     share: Option<share_sheet::Sheet>,
+    /// Voice typing: the take now, whether its result is wanted, whether it's installed
+    dictation: dictation::State,
+    dictation_discard: bool,
+    dictation_ok: bool,
     /// The heads-up banner's own window over apps, while one shows
     banner_window: Option<window::Id>,
     /// Where a finger went down on the banner and where it is now

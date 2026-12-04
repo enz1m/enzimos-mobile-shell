@@ -144,6 +144,14 @@ pub async fn send_text(address: String, body: String, sub_id: Option<i32>) -> Re
     p.send(&address, &body, sim(sub_id)).await.map_err(|e| e.to_string())
 }
 
+/// The microphone as a pipe of s16le PCM (the phone service records only while it's open)
+pub async fn open_microphone(rate: u32, channels: u32, mode: &str) -> Result<std::os::fd::OwnedFd, String> {
+    let c = conn().await.ok_or("no phone service")?;
+    let p = enzim_phone::MicrophoneProxy::new(&c).await.map_err(|e| e.to_string())?;
+    let (fd, _, _, _) = p.open_stream_with_mode(rate, channels, mode).await.map_err(|e| e.to_string())?;
+    Ok(fd.into())
+}
+
 /// The Android apps a share of type `mime` can go to (JSON array, see `AndroidApps.ShareTargets`)
 pub async fn android_share_targets(mime: String, multiple: bool) -> String {
     let Some(c) = conn().await else { return "[]".into() };

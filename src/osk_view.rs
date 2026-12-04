@@ -171,6 +171,29 @@ impl PhoneShell {
             aux_btn("↓", 108, false),
             aux_btn("↑", 103, false),
             aux_btn("→", 106, false),
+        ]
+        .spacing(4)
+        .width(Length::Fill);
+        // voice typing here too (the row the suggestions don't use: a search field's, a terminal's)
+        let aux_row = if self.dictation_ok && self.config.keyboard_voice && !self.osk_ctx.sensitive() {
+            aux_row.push(
+                button(container(enz_icon("mic").size(14.0).tint(fg).into_element()).width(Length::Fill).center_x(Length::Fill))
+                    .on_press(Message::DictateToggle)
+                    .padding([5, 2])
+                    .width(Length::Fill)
+                    .style(move |_, status| button::Style {
+                        background: Some(Background::Color(match status {
+                            button::Status::Pressed => key_pressed,
+                            _ => mod_bg,
+                        })),
+                        border: Border { radius: 6.0.into(), ..Default::default() },
+                        ..Default::default()
+                    }),
+            )
+        } else {
+            aux_row
+        };
+        let aux_row = aux_row.push(
             button(
                 container(enz_icon("chevron-down").size(14.0).tint(fg).into_element())
                     .width(Length::Fill)
@@ -190,9 +213,7 @@ impl PhoneShell {
                 },
                 ..Default::default()
             }),
-        ]
-        .spacing(4)
-        .width(Length::Fill);
+        );
 
         let make_row = |keys: &[(&str, u32, bool)]| -> Element<'_, Message> {
             let mut r = row![].spacing(4).width(Length::Fill);
@@ -502,7 +523,7 @@ impl PhoneShell {
         }
         let row4 = row4.push(emoji_btn).push(comma).push(space_btn).push(period).push(ret_btn);
 
-        let top_row: Element<'_, Message> = if (self.osk_strip_on() || self.osk_clip_offer().is_some()) && !self.osk_tools {
+        let top_row: Element<'_, Message> = if self.dictation.busy() || ((self.osk_strip_on() || self.osk_clip_offer().is_some()) && !self.osk_tools) {
             self.osk_strip_view()
         } else if self.osk_strip_on() {
             // (back to the suggestions)
@@ -1449,6 +1470,55 @@ impl PhoneShell {
         let fg = p.text;
         let muted = p.text_muted;
         let pressed = p.surface_selected;
+        // voice typing: listening (how loud, Cancel, Done) or recognising, in the strip's place
+        if self.dictation.busy() {
+            let accent = p.accent;
+            let listening = self.dictation_level();
+            let label = if listening.is_some() { "Listening…" } else { "Typing what you said…" };
+            let meter: Element<'_, Message> = match listening {
+                Some(level) => {
+                    // five bars, as tall as the voice is loud
+                    let mut bars = row![].spacing(3).align_y(Alignment::Center);
+                    for i in 0..5 {
+                        let h = 4.0 + 14.0 * (level * (1.0 + i as f32 * 0.35)).min(1.0) * if i % 2 == 0 { 1.0 } else { 0.7 };
+                        bars = bars.push(container(Space::new()).width(Length::Fixed(3.0)).height(Length::Fixed(h)).style(move |_| container::Style {
+                            background: Some(Background::Color(accent)),
+                            border: Border { radius: 2.0.into(), ..Default::default() },
+                            ..Default::default()
+                        }));
+                    }
+                    bars.into()
+                }
+                None => enz_icon("loader").size(13.0).tint(muted).into_element(),
+            };
+            let small = |icon: &'static str, msg: Message, tint: Color| {
+                button(container(enz_icon(icon).size(14.0).tint(tint).into_element()).center_x(Length::Fixed(30.0)))
+                    .on_press(msg)
+                    .padding([5, 2])
+                    .style(move |_, st| button::Style {
+                        background: matches!(st, button::Status::Pressed).then_some(Background::Color(pressed)),
+                        border: Border { radius: 6.0.into(), ..Default::default() },
+                        ..Default::default()
+                    })
+            };
+            let mut r = row![
+                small("x", Message::DictateCancel, muted),
+                container(
+                    row![enz_icon("mic").size(13.0).tint(accent).into_element(), text(label).size(13.5).color(fg), meter]
+                        .spacing(8)
+                        .align_y(Alignment::Center),
+                )
+                .width(Length::Fill)
+                .center_x(Length::Fill),
+            ]
+            .spacing(2)
+            .height(Length::Fixed(25.0))
+            .align_y(Alignment::Center);
+            if listening.is_some() {
+                r = r.push(small("check", Message::DictateToggle, accent));
+            }
+            return r.into();
+        }
         let mut r = row![].spacing(0).width(Length::Fill).align_y(Alignment::Center);
         let clip = self.osk_clip_offer();
         if let Some(clip) = clip {
@@ -1539,7 +1609,21 @@ impl PhoneShell {
                 border: Border { radius: 6.0.into(), ..Default::default() },
                 ..Default::default()
             });
-        row![tools, r, hide].spacing(2).height(Length::Fixed(25.0)).align_y(Alignment::Center).into()
+        // voice typing (not in a password field)
+        let mut strip = row![tools, r].spacing(2).height(Length::Fixed(25.0)).align_y(Alignment::Center);
+        if self.dictation_ok && self.config.keyboard_voice && !self.osk_ctx.sensitive() {
+            strip = strip.push(
+                button(container(enz_icon("mic").size(14.0).tint(muted).into_element()).center_x(Length::Fixed(30.0)))
+                    .on_press(Message::DictateToggle)
+                    .padding([5, 2])
+                    .style(move |_, st| button::Style {
+                        background: matches!(st, button::Status::Pressed).then_some(Background::Color(pressed)),
+                        border: Border { radius: 6.0.into(), ..Default::default() },
+                        ..Default::default()
+                    }),
+            );
+        }
+        strip.push(hide).into()
     }
 
     /// Text copied within the last minute, offered in the strip while no word is being typed

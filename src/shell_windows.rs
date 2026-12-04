@@ -239,6 +239,11 @@ impl PhoneShell {
     pub(crate) fn close_osk_window(&mut self) -> Task<Message> {
         // (what the keyboard learned, to disk)
         osk_predict::save();
+        // voice typing stops with the keyboard: what it heard isn't typed anywhere
+        if let crate::dictation::State::Listening(stop, _, _) = &self.dictation {
+            stop.store(true, std::sync::atomic::Ordering::Relaxed);
+            self.dictation_discard = true;
+        }
         let leaving = match self.osk_leaving.take() {
             Some(id) => {
                 self.windows.remove(&id);
