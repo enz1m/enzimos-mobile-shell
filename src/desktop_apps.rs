@@ -282,7 +282,9 @@ pub fn scan_desktop_apps() -> Vec<DesktopApp> {
             if seen.contains(&id) {
                 continue;
             }
-            if replacement_for(&id).is_some() {
+            // (an app the user installed from Store shows even where an enzim app replaces the
+            // system package of the same name)
+            if !dir.to_string_lossy().contains("/flatpak/exports/") && replacement_for(&id).is_some() {
                 continue;
             }
             if let Some(app) = parse_desktop_file(&path, &id, &icon_index) {
