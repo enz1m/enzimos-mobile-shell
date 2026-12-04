@@ -235,6 +235,8 @@ pub enum ShareMsg {
     PeopleQuery(String),
     /// Phone Link's connected computers, and sending the files to one
     Computers(Vec<(String, String)>, Vec<(String, String)>),
+    /// Shared text in another language (AI), and the result (into the transcript card)
+    Translate(String),
     ToComputer(usize),
     ToNearby(usize),
 }
@@ -333,6 +335,24 @@ impl PhoneShell {
                     s.nearby = n;
                 }
                 Task::none()
+            }
+            ShareMsg::Translate(language) => {
+                let Some(s) = self.share.as_mut() else { return Task::none() };
+                if s.transcribing {
+                    return Task::none();
+                }
+                s.transcribing = true;
+                s.transcript = None;
+                let text = s.shared.text.clone();
+                let at = self.ai_where();
+                Task::perform(
+                    async move {
+                        tokio::task::spawn_blocking(move || crate::ai::chat(&at, &crate::ai::tool_prompt("translate", &language), &text, 800))
+                            .await
+                            .unwrap_or_else(|e| Err(e.to_string()))
+                    },
+                    |r| Message::Share(ShareMsg::Transcribed(r)),
+                )
             }
             ShareMsg::ToNearby(i) => {
                 let Some(s) = self.share.as_ref() else { return Task::none() };
@@ -495,7 +515,7 @@ impl PhoneShell {
                     let picture = s.shared.files.first().is_some_and(|f| mime_of(f).starts_with("image/"));
                     s.transcript = Some(match r {
                         Ok(t) if t.is_empty() => Err(if picture { "No text found in the picture".into() } else { "No speech found".into() }),
-                        Err(e) if picture => Err(e),
+                        Err(e) if picture || s.shared.is_text() => Err(e),
                         Ok(t) => Ok(t),
                         Err(e) => {
                             log::warn!("transcribe: {e}");
@@ -797,7 +817,7 @@ impl PhoneShell {
         if let Some(t) = &s.transcript {
             let body: Element<'a, Message> = match t {
                 Ok(t) => column![
-                    heading(if picture { "Text in the picture" } else { "Transcript" }),
+                    heading(if picture { "Text in the picture" } else if s.shared.is_text() { "Translation" } else { "Transcript" }),
                     text(t.clone()).size(14.5).color(p.text),
                     row![
                         enz_button("Copy", Message::Share(ShareMsg::CopyTranscript)).kind(ButtonKind::Secondary).into_element(),
@@ -826,6 +846,19 @@ impl PhoneShell {
             }
             for (i, (_, name)) in s.nearby.iter().enumerate() {
                 actions = actions.push(enz_button(format!("To {name}"), Message::Share(ShareMsg::ToNearby(i))).kind(ButtonKind::Secondary).icon("radar").into_element());
+            }
+        }
+        // text in another language (where AI is set up): the keyboard's languages
+        if s.shared.is_text() && self.ai_on() && s.transcript.is_none() {
+            for lang in self.config.keyboard_languages.iter().take(3) {
+                let name = crate::osk_layouts::lang(lang).english;
+                actions = actions.push(
+                    enz_button(if s.transcribing { "Translating…".to_owned() } else { format!("Into {name}") }, Message::Share(ShareMsg::Translate(name.to_owned())))
+                        .kind(ButtonKind::Secondary)
+                        .icon("languages")
+                        .enabled(!s.transcribing)
+                        .into_element(),
+                );
             }
         }
         if picture && s.transcript.is_none() {
