@@ -1,8 +1,85 @@
 //! Universal search in the App Library (iOS Spotlight / Pixel launcher search): below the
-//! matching apps, show an inline calculator result, matching Settings and matching people.
+//! matching apps, show an inline calculator result, matching Settings and people, and what's
+//! inside the phone: texts, files (names, and the words in notes and other small text files) and
+//! call transcripts. The index is built in the background when the App Library opens.
 
 use super::*;
 use iced::widget::{Space, button, column, container, row, text};
+use std::path::PathBuf;
+
+/// What search looks inside, built off the UI thread
+#[derive(Debug, Default)]
+pub struct Index {
+    /// texts: (address, body, lowercase body)
+    pub texts: Vec<(String, String, String)>,
+    /// files: (path, lowercase name, lowercase text for small text files)
+    pub files: Vec<(PathBuf, String, Option<String>)>,
+    pub built: Option<Instant>,
+}
+
+/// Folders searched (the shared ones under the home folder), how deep, and how much
+const FOLDERS: [&str; 5] = ["Documents", "Downloads", "Pictures", "Music", "Videos"];
+const MAX_FILES: usize = 6000;
+const TEXT_EXT: [&str; 6] = ["txt", "md", "csv", "json", "log", "org"];
+/// Text read per file and in all (the index stays small)
+const TEXT_PER_FILE: u64 = 128 * 1024;
+const TEXT_TOTAL: usize = 8 * 1024 * 1024;
+
+fn walk(dir: &std::path::Path, depth: u32, files: &mut Vec<(PathBuf, String, Option<String>)>, text_used: &mut usize) {
+    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    for e in rd.flatten() {
+        if files.len() >= MAX_FILES {
+            return;
+        }
+        let name = e.file_name().to_string_lossy().into_owned();
+        if name.starts_with('.') {
+            continue;
+        }
+        let path = e.path();
+        let Ok(ft) = e.file_type() else { continue };
+        if ft.is_dir() {
+            if depth < 5 {
+                walk(&path, depth + 1, files, text_used);
+            }
+            continue;
+        }
+        let ext = path.extension().and_then(|x| x.to_str()).unwrap_or("").to_ascii_lowercase();
+        let mut content = None;
+        if TEXT_EXT.contains(&ext.as_str())
+            && *text_used < TEXT_TOTAL
+            && let Ok(m) = e.metadata()
+            && m.len() <= TEXT_PER_FILE
+            && let Ok(t) = std::fs::read_to_string(&path)
+        {
+            *text_used += t.len();
+            content = Some(t.to_lowercase());
+        }
+        files.push((path, name.to_lowercase(), content));
+    }
+}
+
+/// Build the index (blocking: a thread)
+pub fn build(texts: Vec<bridge::SmsEntry>) -> Index {
+    let mut files = Vec::new();
+    let mut used = 0;
+    for f in FOLDERS {
+        walk(&crate::paths::in_home(f), 0, &mut files, &mut used);
+    }
+    Index {
+        texts: texts.into_iter().map(|t| { let l = t.body.to_lowercase(); (t.address, t.body, l) }).collect(),
+        files,
+        built: Some(Instant::now()),
+    }
+}
+
+/// A short piece of `text` around the first match of `q` (lowercase `lower` of the same text)
+fn snippet(text: &str, lower: &str, q: &str) -> String {
+    let Some(at) = lower.find(q) else { return text.chars().take(70).collect() };
+    // (char boundaries: lowercase may change byte lengths, so count characters)
+    let start_chars = lower[..at].chars().count().saturating_sub(24);
+    let piece: String = text.chars().skip(start_chars).take(80).collect::<String>().replace('\n', " ");
+    if start_chars > 0 { format!("…{}", piece.trim()) } else { piece.trim().to_owned() }
+}
 
 /// Evaluate a simple arithmetic expression: + - * / % ^, parentheses, decimals, ×÷ glyphs.
 /// Returns None unless the query actually contains an operator (so "42" isn't a "result").
@@ -286,6 +363,86 @@ impl PhoneShell {
                     Message::ContactTap(c.number.clone(), true),
                     Some(actions.into()),
                 ));
+            }
+        }
+
+        // ── Texts, call transcripts, files ──
+        if ql.chars().count() >= 3 {
+            let p = self.palette();
+            let icon = |name: &'static str| -> Element<'_, Message> {
+                container(enz_icon(name).size(16.0).tint(p.accent).into_element())
+                    .width(Length::Fixed(30.0))
+                    .height(Length::Fixed(30.0))
+                    .center_x(Length::Fixed(30.0))
+                    .center_y(Length::Fixed(30.0))
+                    .style(move |_| container::Style {
+                        background: Some(Background::Color(Color { a: 0.14, ..p.accent })),
+                        border: Border { radius: 15.0.into(), ..Default::default() },
+                        ..Default::default()
+                    })
+                    .into()
+            };
+            if let Some(ix) = self.search_index.as_ref() {
+                let name_of = |addr: &str| {
+                    self.contacts
+                        .iter()
+                        .find(|c| crate::messages_view::same_number(&c.number, addr))
+                        .map(|c| c.name.clone())
+                        .unwrap_or_else(|| addr.to_owned())
+                };
+                let texts: Vec<_> = ix.texts.iter().filter(|t| t.2.contains(&ql)).take(4).collect();
+                if !texts.is_empty() {
+                    any = true;
+                    col = col.push(self.search_section_title("Messages"));
+                    for (addr, body, lower) in texts {
+                        col = col.push(self.search_row(icon("message-circle"), name_of(addr), snippet(body, lower, &ql), Message::ContactTap(addr.clone(), true), None));
+                    }
+                }
+                let calls: Vec<_> = self
+                    .screened
+                    .iter()
+                    .filter_map(|s| s.lines.iter().find(|l| l.to_lowercase().contains(&ql)).map(|l| (s, l)))
+                    .take(3)
+                    .collect();
+                if !calls.is_empty() {
+                    any = true;
+                    col = col.push(self.search_section_title("Calls"));
+                    for (s, line) in calls {
+                        let who = if s.name.trim().is_empty() { name_of(&s.number) } else { s.name.clone() };
+                        col = col.push(self.search_row(
+                            icon("phone"),
+                            who,
+                            snippet(line, &line.to_lowercase(), &ql),
+                            Message::OpenBuiltin(BuiltinView::Phone(PhoneTab::Recents)),
+                            None,
+                        ));
+                    }
+                }
+                let files: Vec<_> = ix
+                    .files
+                    .iter()
+                    .filter(|f| f.1.contains(&ql) || f.2.as_deref().is_some_and(|c| c.contains(&ql)))
+                    .take(5)
+                    .collect();
+                if !files.is_empty() {
+                    any = true;
+                    col = col.push(self.search_section_title("Files"));
+                    for (path, lname, content) in files {
+                        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("").to_owned();
+                        let folder = path
+                            .parent()
+                            .and_then(|d| d.strip_prefix(crate::paths::home()).ok())
+                            .map(|d| d.to_string_lossy().replace('/', " › "))
+                            .unwrap_or_default();
+                        // (a match inside the file: the words around it)
+                        let sub = match content {
+                            Some(c) if !lname.contains(&ql) => snippet(c, c, &ql),
+                            _ => folder,
+                        };
+                        let target = crate::paths::for_apps(path).to_string_lossy().into_owned();
+                        col = col.push(self.search_row(icon("file-text"), name, sub, Message::OpenFromAndroid(target, None), None));
+                    }
+                }
             }
         }
 

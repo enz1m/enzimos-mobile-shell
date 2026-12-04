@@ -149,6 +149,8 @@ pub(crate) enum Message {
     Screen(crate::call_screen::ScreenMsg),
     /// Phone Link
     Link(crate::link::LinkMsg),
+    /// The search index, built
+    SearchIndex(std::sync::Arc<crate::search::Index>),
     /// The "Call ended" moment is over
     CallEndedDone,
     CallDtmf(&'static str),

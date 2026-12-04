@@ -882,6 +882,8 @@ struct PhoneShell {
     screened: Vec<call_screen::Screened>,
     /// Counts ringing calls: the answering machine's timer belongs to one
     ring_serial: u64,
+    /// What the App Library's search looks inside (search.rs), built when it opens
+    search_index: Option<std::sync::Arc<search::Index>>,
     /// The file of the call recording just kept (call_screen.rs)
     recorded_file: Option<String>,
     /// Phone Link's status (Settings → Phone Link), the address being typed, the last problem

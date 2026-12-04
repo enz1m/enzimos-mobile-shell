@@ -197,6 +197,17 @@ impl PhoneShell {
         self.context_menu = None;
         self.abort_home_drag();
         bridge::send_command(&BridgeCommand::DrawerOpen);
+        // what search looks inside, fresh (at most a minute old)
+        if self.search_index.as_ref().and_then(|i| i.built).is_none_or(|t| t.elapsed() > Duration::from_secs(60)) {
+            return Task::perform(
+                async {
+                    let texts = crate::phone_api::messages().await;
+                    let ix = tokio::task::spawn_blocking(move || crate::search::build(texts)).await.unwrap_or_default();
+                    std::sync::Arc::new(ix)
+                },
+                Message::SearchIndex,
+            );
+        }
         Task::none()
     }
 
