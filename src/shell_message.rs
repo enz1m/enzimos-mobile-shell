@@ -150,6 +150,7 @@ pub(crate) enum Message {
     /// Phone Link
     Link(crate::link::LinkMsg),
     QuickShare(crate::quickshare::QsMsg),
+    Dav(crate::dav_view::DavMsg),
     /// AI: settings, writing tools, Ask
     Ai(crate::ai_view::AiMsg),
     /// Focus modes

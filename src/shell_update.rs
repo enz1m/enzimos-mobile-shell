@@ -275,6 +275,7 @@ impl PhoneShell {
                 if !settings_app::settings_mode() {
                     self.observe_screen_time();
                     crate::link::ensure();
+                    crate::dav_view::ensure();
                     crate::activity::start();
                     self.activity = crate::activity::jobs();
                 }
@@ -335,6 +336,7 @@ impl PhoneShell {
             Message::Screen(m) => self.update_screen(m),
             Message::Link(m) => self.update_link(m),
             Message::QuickShare(m) => self.update_quickshare(m),
+            Message::Dav(m) => self.update_dav(m),
             Message::Ai(m) => self.update_ai(m),
             Message::Focus(m) => self.update_focus(m),
             Message::Welcome(m) => self.update_welcome(m),

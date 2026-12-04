@@ -55,6 +55,9 @@ impl PhoneShell {
         if self.builtin_view == BuiltinView::Settings(SettingsPage::PhoneLink) {
             subs.push(iced::time::every(Duration::from_secs(1)).map(|_| Message::Link(crate::link::LinkMsg::Refresh)));
         }
+        if self.builtin_view == BuiltinView::Settings(SettingsPage::Accounts) {
+            subs.push(iced::time::every(Duration::from_secs(2)).map(|_| Message::Dav(crate::dav_view::DavMsg::Refresh)));
+        }
         if self.screening_active() {
             subs.push(iced::time::every(Duration::from_millis(200)).map(|_| Message::Screen(crate::call_screen::ScreenMsg::Tick)));
         }

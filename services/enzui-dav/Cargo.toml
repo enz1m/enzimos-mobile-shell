@@ -1,0 +1,23 @@
+[package]
+name = "enzui-dav"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+description = "Contacts and calendars from CalDAV / CardDAV servers into the phone's address book and calendar"
+
+[dependencies]
+ureq = { version = "2", default-features = false, features = ["tls"] }
+webpki-roots = "0.26"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+roxmltree = "0.20"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+chrono-tz = "0.10"
+libc = "0.2"
+url = "2"
+
+[profile.release]
+opt-level = "s"
+strip = true

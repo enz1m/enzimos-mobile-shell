@@ -8,6 +8,7 @@ mod dictation;
 mod call_screen;
 mod link;
 mod quickshare;
+mod dav_view;
 mod ocr;
 mod bug_report;
 mod ai;
@@ -303,6 +304,8 @@ enum BuiltinView {
 enum SettingsPage {
     /// Phone Link with enzimOS computers (link.rs)
     PhoneLink,
+    /// Contacts and calendars from CalDAV / CardDAV servers (dav_view.rs)
+    Accounts,
     /// Language-model features (ai_view.rs)
     Ai,
     /// SIMs & mobile network
@@ -961,6 +964,8 @@ struct PhoneShell {
     link_offer_seen: Option<String>,
     /// Quick Share's offer shown and outcomes told (quickshare.rs)
     quickshare: quickshare::QsState,
+    /// Settings → Accounts: the sync service's status and the account being added (dav_view.rs)
+    dav: dav_view::DavState,
     /// Why the last Hold / Swap / Merge didn't work (shown on the call screen until the call changes)
     call_note: Option<String>,
 }
@@ -1551,6 +1556,9 @@ impl PhoneShell {
         // download, a recording's clock
         if self.builtin_view == BuiltinView::Settings(SettingsPage::PhoneLink) {
             subs.push(iced::time::every(Duration::from_secs(1)).map(|_| Message::Link(crate::link::LinkMsg::Refresh)));
+        }
+        if self.builtin_view == BuiltinView::Settings(SettingsPage::Accounts) {
+            subs.push(iced::time::every(Duration::from_secs(2)).map(|_| Message::Dav(crate::dav_view::DavMsg::Refresh)));
         }
         if self.ai_downloading {
             subs.push(iced::time::every(Duration::from_secs(1)).map(|_| Message::Ai(crate::ai_view::AiMsg::Progress)));

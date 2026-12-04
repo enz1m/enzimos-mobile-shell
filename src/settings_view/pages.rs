@@ -64,6 +64,7 @@ impl PhoneShell {
                     go(SettingsPage::Ai),
                 ),
                 self.hub_row("Phone Link", "Notifications, clipboard, files and texts on your computer".to_owned(), "monitor-smartphone", HUB_BLUE, go(SettingsPage::PhoneLink)),
+                self.hub_row("Contacts & calendars", "Sync with a CalDAV / CardDAV server".to_owned(), "calendar-sync", HUB_ORANGE, go(SettingsPage::Accounts)),
             ],
         );
 

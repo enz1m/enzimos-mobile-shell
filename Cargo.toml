@@ -6,7 +6,7 @@ edition = "2024"
 [workspace]
 members = ["crates/*"]
 # built on its own (tools/dev/build_services.sh in the installer); the shell uses its client API
-exclude = ["services/enzim-phone", "services/enzui-link", "services/enzui-quickshare"]
+exclude = ["services/enzim-phone", "services/enzui-link", "services/enzui-quickshare", "services/enzui-dav"]
 
 # versions shared by the shell and its crates
 [workspace.dependencies]
