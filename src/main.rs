@@ -7,6 +7,7 @@ mod share_sheet;
 mod dictation;
 mod call_screen;
 mod link;
+mod ocr;
 mod web_downloads;
 mod web_shortcuts;
 mod android_view;

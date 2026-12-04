@@ -468,7 +468,9 @@ impl PhoneShell {
                 s.transcript = None;
                 Task::perform(
                     async move {
-                        tokio::task::spawn_blocking(move || crate::dictation::transcribe_file(&f))
+                        tokio::task::spawn_blocking(move || {
+                            if mime_of(&f).starts_with("image/") { crate::ocr::read_text(&f) } else { crate::dictation::transcribe_file(&f) }
+                        })
                             .await
                             .unwrap_or_else(|e| Err(e.to_string()))
                     },
@@ -478,8 +480,10 @@ impl PhoneShell {
             ShareMsg::Transcribed(r) => {
                 if let Some(s) = self.share.as_mut() {
                     s.transcribing = false;
+                    let picture = s.shared.files.first().is_some_and(|f| mime_of(f).starts_with("image/"));
                     s.transcript = Some(match r {
-                        Ok(t) if t.is_empty() => Err("No speech found".into()),
+                        Ok(t) if t.is_empty() => Err(if picture { "No text found in the picture".into() } else { "No speech found".into() }),
+                        Err(e) if picture => Err(e),
                         Ok(t) => Ok(t),
                         Err(e) => {
                             log::warn!("transcribe: {e}");
@@ -776,10 +780,12 @@ impl PhoneShell {
         let media = s.shared.files.len() == 1
             && matches!(mime_of(&s.shared.files[0]).split('/').next(), Some("audio" | "video"))
             && crate::dictation::available();
+        // a picture's text (Tesseract, on the phone)
+        let picture = s.shared.files.len() == 1 && mime_of(&s.shared.files[0]).starts_with("image/") && crate::ocr::available();
         if let Some(t) = &s.transcript {
             let body: Element<'a, Message> = match t {
                 Ok(t) => column![
-                    heading("Transcript"),
+                    heading(if picture { "Text in the picture" } else { "Transcript" }),
                     text(t.clone()).size(14.5).color(p.text),
                     row![
                         enz_button("Copy", Message::Share(ShareMsg::CopyTranscript)).kind(ButtonKind::Secondary).into_element(),
@@ -807,6 +813,15 @@ impl PhoneShell {
                 );
             }
         }
+        if picture && s.transcript.is_none() {
+            actions = actions.push(
+                enz_button(if s.transcribing { "Reading…" } else { "Text in picture" }, Message::Share(ShareMsg::Transcribe))
+                    .kind(ButtonKind::Secondary)
+                    .icon("scan-text")
+                    .enabled(!s.transcribing)
+                    .into_element(),
+            );
+        }
         if media && s.transcript.is_none() {
             actions = actions.push(
                 enz_button(if s.transcribing { "Transcribing…" } else { "Transcribe" }, Message::Share(ShareMsg::Transcribe))
@@ -816,7 +831,8 @@ impl PhoneShell {
                     .into_element(),
             );
         }
-        col = col.push(card(actions.push(Space::new().width(Length::Fill)).into()));
+        // (several actions wrap onto more lines)
+        col = col.push(card(actions.wrap().vertical_spacing(10.0).into()));
         backdrop(container(scrollable(col.padding([0, 2])).height(Length::Fill)).padding([60, 16]).into(), p.background)
     }
 }
