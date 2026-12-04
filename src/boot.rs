@@ -335,6 +335,7 @@ impl PhoneShell {
                 activity: Vec::new(),
                 welcome_step: 0,
                 recorder: Default::default(),
+                contact_tone: None,
                 reminders: Default::default(),
                 focus_editing: None,
                 ai_url_draft: None,

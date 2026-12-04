@@ -460,6 +460,16 @@ impl PhoneShell {
                     let mut cell = column![self.row_button(line.into(), key)];
                     if open {
                         cell = cell.push(self.row_actions(&c.number, c.number.clone()));
+                        // their own ringtone
+                        cell = cell.push(
+                            container(
+                                enz_button("Ringtone", Message::ContactTone(crate::contact_tone::ToneMsg::Open(c.number.clone(), c.name.clone())))
+                                    .kind(ButtonKind::Secondary)
+                                    .icon("music")
+                                    .into_element(),
+                            )
+                            .padding(Padding { left: 64.0, right: 14.0, bottom: 12.0, top: 0.0 }),
+                        );
                     }
                     rows.push(cell.into());
                     i += 1;
@@ -468,6 +478,9 @@ impl PhoneShell {
             }
             mobile_scroll(list.push(Space::new().height(Length::Fixed(90.0)))).height(Length::Fill).into()
         };
+        if let Some(picker) = self.view_contact_tone() {
+            return picker;
+        }
         column![search, body].spacing(8).height(Length::Fill).into()
     }
 
