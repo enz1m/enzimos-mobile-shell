@@ -883,6 +883,8 @@ struct PhoneShell {
     screened: Vec<call_screen::Screened>,
     /// Counts ringing calls: the answering machine's timer belongs to one
     ring_serial: u64,
+    /// Messages: all conversations (0), known people's (1) or unknown senders' (2)
+    sms_filter: u8,
     /// Settings → Battery: health and charging control (EnzBattery)
     battery_care: Option<serde_json::Value>,
     /// Settings → About → Collect logs: running, then where the archive went (or why not)

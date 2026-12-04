@@ -171,6 +171,10 @@ impl PhoneShell {
                     row![Space::new().width(Length::Fill), bubble]
                 });
             }
+            // someone unknown whose texts look like a scam: say so, offer to block
+            let known = self.contact_name(addr).is_some();
+            let replied = self.sms_list.iter().any(|m| !m.incoming && same_number(&m.address, addr));
+            let scam = !known && !replied && self.sms_list.iter().any(|m| m.incoming && same_number(&m.address, addr) && likely_scam(&m.body));
             if let Some(ref toast) = self.status_toast {
                 bubbles = bubbles.push(
                     container(text(toast.clone()).size(11.5).color(p.text_subtle))
@@ -178,8 +182,32 @@ impl PhoneShell {
                         .align_x(Alignment::End),
                 );
             }
+            let warn: Element<'_, Message> = if scam {
+                let danger = p.danger;
+                container(
+                    column![
+                        text("This may be a scam").size(14.5).color(danger),
+                        text("Texts like this ask you to tap a link, pay a fee or share a code. Don't, unless you're sure who sent it.")
+                            .size(12.5)
+                            .color(p.text_muted),
+                        enz_button("Block this sender", Message::BlockSender(addr.clone())).kind(ButtonKind::Secondary).icon("ban").into_element(),
+                    ]
+                    .spacing(6),
+                )
+                .padding(12)
+                .width(Length::Fill)
+                .style(move |_| container::Style {
+                    background: Some(Background::Color(Color { a: 0.12, ..danger })),
+                    border: Border { radius: 14.0.into(), ..Default::default() },
+                    ..Default::default()
+                })
+                .into()
+            } else {
+                Space::new().height(Length::Fixed(0.0)).into()
+            };
             column![
                 self.msg_header(name, Message::CloseSmsThread, Some(self.avatar(addr, 34.0))),
+                warn,
                 mobile_scroll(bubbles).height(Length::Fill),
                 self.compose_bar(),
             ]
@@ -240,12 +268,21 @@ impl PhoneShell {
             // ── Conversation list ──
             let mut seen: Vec<&str> = Vec::new();
             let mut list = column![].spacing(2).width(Length::Fill);
+            let mut hidden = 0;
             for m in &self.sms_list {
                 if seen.iter().any(|a| same_number(a, &m.address)) {
                     continue;
                 }
                 seen.push(m.address.as_str());
-                let name = self.contact_name(&m.address).unwrap_or_else(|| m.address.clone());
+                // known: a contact, or someone you've written to
+                let contact = self.contact_name(&m.address);
+                let known = contact.is_some() || self.sms_list.iter().any(|o| !o.incoming && same_number(&o.address, &m.address));
+                if (self.sms_filter == 1 && !known) || (self.sms_filter == 2 && known) {
+                    hidden += 1;
+                    continue;
+                }
+                let scam = !known && self.sms_list.iter().any(|o| o.incoming && same_number(&o.address, &m.address) && likely_scam(&o.body));
+                let name = contact.unwrap_or_else(|| m.address.clone());
                 let pressed = p.overlay_pressed();
                 list = list.push(
                     button(
@@ -258,7 +295,11 @@ impl PhoneShell {
                                     text(sms_when(&m.date)).size(11.5).color(p.text_subtle),
                                 ]
                                 .align_y(Alignment::Center),
-                                text(m.body.chars().take(80).collect::<String>()).size(13.0).color(p.text_muted),
+                                if scam {
+                                    Element::from(text("Possible scam").size(12.0).color(p.danger))
+                                } else {
+                                    Element::from(text(m.body.chars().take(80).collect::<String>()).size(13.0).color(p.text_muted))
+                                },
                             ]
                             .spacing(2)
                             .width(Length::Fill),
@@ -279,7 +320,7 @@ impl PhoneShell {
                     }),
                 );
             }
-            let content: Element<'_, Message> = if seen.is_empty() {
+            let content: Element<'_, Message> = if seen.is_empty() || seen.len() == hidden {
                 container(
                     column![
                         enz_icon("message-circle").size(40.0).tint(p.text_subtle).into_element(),
@@ -299,12 +340,18 @@ impl PhoneShell {
             } else {
                 mobile_scroll(list).height(Length::Fill).into()
             };
+            let filter = self.st_segmented(vec![
+                (None, "All".to_owned(), self.sms_filter == 0, Message::SmsFilter(0)),
+                (None, "Known".to_owned(), self.sms_filter == 1, Message::SmsFilter(1)),
+                (None, "Unknown".to_owned(), self.sms_filter == 2, Message::SmsFilter(2)),
+            ]);
             column![
                 self.msg_header(
                     "Messages".into(),
                     Message::CloseBuiltin,
                     Some(enz_bar_icon_btn("pencil", Message::NewSms, &p)),
                 ),
+                filter,
                 content,
             ]
             .spacing(12)
@@ -322,6 +369,21 @@ impl PhoneShell {
     }
 }
 
+/// A text that looks like a scam: from someone who isn't a contact, with a link (or a number to
+/// call back) and the wording scams use (a parcel fee, a locked account, a prize, "verify").
+/// One-time codes from a bank or a service aren't flagged: they carry no link.
+pub(crate) fn likely_scam(body: &str) -> bool {
+    let b = body.to_lowercase();
+    let link = b.contains("http") || b.contains("www.") || [".ly/", ".co/", ".info", ".top/", ".xyz", ".click", ".link/", "bit.ly", "tinyurl"].iter().any(|t| b.contains(t));
+    const WORDS: [&str; 26] = [
+        "parcel", "package", "delivery", "redeliver", "customs fee", "shipping fee", "suspended", "locked", "unusual activity",
+        "verify your", "confirm your", "update your", "account has been", "won", "winner", "prize", "claim", "gift card",
+        "refund", "tax", "crypto", "bitcoin", "urgent", "final notice", "pay now", "click",
+    ];
+    let words = WORDS.iter().filter(|w| b.contains(*w)).count();
+    (link && words >= 1) || words >= 3
+}
+
 /// The same phone number in different spellings: "0899529202", "+353899529202", "089 952 9202"
 /// (Android stores whatever the network / sender used). Compares the last 9 digits.
 pub(crate) fn same_number(a: &str, b: &str) -> bool {
@@ -336,7 +398,14 @@ pub(crate) fn same_number(a: &str, b: &str) -> bool {
 
 #[cfg(test)]
 mod number_tests {
-    use super::same_number;
+    use super::{likely_scam, same_number};
+    #[test]
+    fn scams_not_codes() {
+        assert!(likely_scam("Your parcel is on hold, pay the customs fee at https://example.top/x"));
+        assert!(!likely_scam("Your verification code is 482913. Don't share it."));
+        assert!(!likely_scam("See you at 7?"));
+    }
+
     #[test]
     fn spellings() {
         assert!(same_number("0851234567", "+353851234567"));

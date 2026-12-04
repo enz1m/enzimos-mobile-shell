@@ -328,6 +328,20 @@ impl PhoneShell {
             Message::LockTimerTick => Task::none(),
             Message::Screen(m) => self.update_screen(m),
             Message::Link(m) => self.update_link(m),
+            Message::SmsFilter(f) => {
+                self.sms_filter = f;
+                Task::none()
+            }
+            Message::BlockSender(number) => Task::perform(
+                async move {
+                    tokio::task::spawn_blocking(move || bridge::service(serde_json::json!({ "op": "calls.screen_block", "number": number }), Duration::from_secs(6)))
+                        .await
+                        .ok()
+                        .flatten()
+                        .is_some_and(|v| v["ok"] == true)
+                },
+                |ok| Message::Toast(if ok { "Blocked: no more calls or texts from them".into() } else { "Couldn't block them".into() }),
+            ),
             Message::BatteryCare(v) => {
                 self.battery_care = v.filter(|v| v["ok"] == true);
                 Task::none()

@@ -330,6 +330,7 @@ impl PhoneShell {
                 search_index: None,
                 logs_busy: false,
                 battery_care: None,
+                sms_filter: 0,
                 logs_result: None,
                 link_status: None,
                 link_addr: String::new(),
