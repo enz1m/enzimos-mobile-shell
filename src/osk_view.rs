@@ -186,9 +186,32 @@ impl PhoneShell {
         } else {
             Space::new().width(Length::Shrink).into()
         };
+        // saved logins to type (Passwords)
+        let pw_on = self.osk_extra == Some(OskExtra::Passwords);
+        let pw_btn = button(
+            container(enz_icon("key-round").size(13.0).tint(if pw_on { Color::WHITE } else { fg }).into_element())
+                .width(Length::Fill)
+                .center_x(Length::Fill),
+        )
+        .on_press(Message::OskExtra((!pw_on).then_some(OskExtra::Passwords)))
+        .padding([5, 2])
+        .width(Length::Fill)
+        .style(move |_, status| button::Style {
+            background: Some(Background::Color(if pw_on {
+                accent
+            } else {
+                match status {
+                    button::Status::Pressed => key_pressed,
+                    _ => mod_bg,
+                }
+            })),
+            border: Border { radius: 6.0.into(), ..Default::default() },
+            ..Default::default()
+        });
         let aux_row = row![
             accent_toggle,
             clip_btn,
+            pw_btn,
             ai_btn,
             aux_btn("Esc", 1, false),
             aux_btn("Tab", 15, false),
@@ -314,7 +337,7 @@ impl PhoneShell {
         };
         let extra_keys: Option<&[&str]> = match self.osk_extra {
             // (the emoji panel takes the rows' place, below)
-            Some(OskExtra::Emoji) | Some(OskExtra::Clipboard) | Some(OskExtra::Writing) => None,
+            Some(OskExtra::Emoji) | Some(OskExtra::Clipboard) | Some(OskExtra::Writing) | Some(OskExtra::Passwords) => None,
             Some(OskExtra::Accents) => Some(OSK_ACCENTS),
             None if self.osk_symbols && self.osk_symbols2 => Some(OSK_SYMBOLS2),
             None => None,
@@ -675,6 +698,8 @@ impl PhoneShell {
             .spacing(6)
             .width(Length::Fill)
             .height(Length::Fill)
+        } else if self.osk_extra == Some(OskExtra::Passwords) {
+            column![self.view_osk_passwords(), row4].spacing(6).width(Length::Fill).height(Length::Fill)
         } else if self.osk_extra == Some(OskExtra::Writing) {
             column![self.view_writing_tools(), row4].spacing(6).width(Length::Fill).height(Length::Fill)
         } else if self.osk_extra == Some(OskExtra::Clipboard) {
@@ -1291,6 +1316,10 @@ impl PhoneShell {
                         self.osk_symbols = false;
                     }
                     self.osk_emoji_search = None;
+                    if extra == Some(OskExtra::Passwords) {
+                        // (fresh each time: the Passwords app may have changed them)
+                        return self.update(Message::Passwords(crate::passwords::PwMsg::Load));
+                    }
                     if extra == Some(OskExtra::Emoji) {
                         // the recent ones first, once there are some
                         self.osk_emoji_tab = if self.config.keyboard_recent_emoji.is_empty() { 1 } else { 0 };

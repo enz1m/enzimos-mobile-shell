@@ -153,6 +153,22 @@ fn builtin_apps() -> Vec<DesktopApp> {
             actions: Vec::new(),
         },
         DesktopApp {
+            id: "builtin:passwords".to_owned(),
+            name: "Passwords".to_owned(),
+            comment: "Logins, kept in the phone's keyring".to_owned(),
+            exec: String::new(),
+            icon_name: "key-round".to_owned(),
+            icon: AppIconSource::Fallback {
+                lucide: "key-round",
+                grad_top: Color::from_rgb(0.36, 0.78, 0.46),
+                grad_bottom: Color::from_rgb(0.16, 0.56, 0.30),
+            },
+            builtin: true,
+            folder: "Utilities",
+            keywords: "password login keychain keyring credentials autofill".to_owned(),
+            actions: Vec::new(),
+        },
+        DesktopApp {
             id: "builtin:contacts".to_owned(),
             name: "Contacts".to_owned(),
             comment: "People and their numbers".to_owned(),

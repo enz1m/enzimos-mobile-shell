@@ -338,6 +338,7 @@ impl PhoneShell {
             Message::Recorder(m) => self.update_recorder(m),
             Message::ContactTone(m) => self.update_contact_tone(m),
             Message::Hotspot(m) => self.update_hotspot(m),
+            Message::Passwords(m) => self.update_passwords(m),
             Message::Reminders(m) => self.update_reminders(m),
             Message::ActivityTick => {
                 let now = crate::activity::jobs();

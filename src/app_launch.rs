@@ -26,6 +26,7 @@ impl PhoneShell {
                 BuiltinView::Clock => return self.launch_builtin_app(AppKind::Clock, None),
                 BuiltinView::Recorder => return self.launch_builtin_app(AppKind::Recorder, None),
                 BuiltinView::Reminders => return self.launch_builtin_app(AppKind::Reminders, None),
+                BuiltinView::Passwords => return self.launch_builtin_app(AppKind::Passwords, None),
                 _ => {}
             }
         }
@@ -206,6 +207,7 @@ impl PhoneShell {
             "builtin:clock" => return self.launch_builtin_app(settings_app::AppKind::Clock, None),
             "builtin:recorder" => return self.launch_builtin_app(settings_app::AppKind::Recorder, None),
             "builtin:reminders" => return self.launch_builtin_app(settings_app::AppKind::Reminders, None),
+            "builtin:passwords" => return self.launch_builtin_app(settings_app::AppKind::Passwords, None),
             // Contacts: the Phone app's contacts
             "builtin:contacts" => return self.launch_builtin_app(settings_app::AppKind::Phone, Some("contacts".to_owned())),
             _ => {}

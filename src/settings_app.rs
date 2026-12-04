@@ -33,10 +33,11 @@ pub enum AppKind {
     Clock,
     Recorder,
     Reminders,
+    Passwords,
 }
 
 impl AppKind {
-    const ALL: [AppKind; 6] = [AppKind::Settings, AppKind::Phone, AppKind::Messages, AppKind::Clock, AppKind::Recorder, AppKind::Reminders];
+    const ALL: [AppKind; 7] = [AppKind::Settings, AppKind::Phone, AppKind::Messages, AppKind::Clock, AppKind::Recorder, AppKind::Reminders, AppKind::Passwords];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -46,6 +47,7 @@ impl AppKind {
             AppKind::Clock => "clock",
             AppKind::Recorder => "recorder",
             AppKind::Reminders => "reminders",
+            AppKind::Passwords => "passwords",
         }
     }
 
@@ -57,6 +59,7 @@ impl AppKind {
             AppKind::Clock => "enzui-clock",
             AppKind::Recorder => "enzui-recorder",
             AppKind::Reminders => "enzui-reminders",
+            AppKind::Passwords => "enzui-passwords",
         }
     }
 
@@ -69,6 +72,7 @@ impl AppKind {
             AppKind::Clock => "Clock",
             AppKind::Recorder => "Recorder",
             AppKind::Reminders => "Reminders",
+            AppKind::Passwords => "Passwords",
         }
     }
 
@@ -128,6 +132,7 @@ pub fn start_view() -> BuiltinView {
         Some(AppKind::Clock) => BuiltinView::Clock,
         Some(AppKind::Recorder) => BuiltinView::Recorder,
         Some(AppKind::Reminders) => BuiltinView::Reminders,
+        Some(AppKind::Passwords) => BuiltinView::Passwords,
         _ => BuiltinView::Settings(page_from_name(&start_request()).unwrap_or(SettingsPage::Hub)),
     }
 }
@@ -426,6 +431,10 @@ impl PhoneShell {
             Some(AppKind::Recorder) => {
                 let t = self.open_builtin_view(BuiltinView::Recorder);
                 Task::batch([t, self.update(Message::Recorder(crate::recorder::RecMsg::Load))])
+            }
+            Some(AppKind::Passwords) => {
+                let t = self.open_builtin_view(BuiltinView::Passwords);
+                Task::batch([t, self.update(Message::Passwords(crate::passwords::PwMsg::Load))])
             }
             Some(AppKind::Reminders) => {
                 self.reminders.list = crate::reminders::load();

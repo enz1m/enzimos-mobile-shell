@@ -18,6 +18,7 @@ mod recorder;
 mod reminders;
 mod contact_tone;
 mod hotspot;
+mod passwords;
 mod web_downloads;
 mod web_shortcuts;
 mod android_view;
@@ -289,6 +290,8 @@ enum BuiltinView {
     /// Recorder (voice memos with transcripts) and Reminders
     Recorder,
     Reminders,
+    /// Passwords (the keyring's logins)
+    Passwords,
     /// An Android app in its frame (`android_open`)
     Android,
 }
@@ -428,6 +431,8 @@ enum OskExtra {
     Clipboard,
     /// Writing tools: the text before the cursor rewritten or translated (ai_view.rs)
     Writing,
+    /// Saved logins to type (passwords.rs)
+    Passwords,
 }
 
 /// The keyboard's second symbols page (iOS's #+=, Gboard's =\<): 10 + 10 + 8 keys
@@ -913,6 +918,8 @@ struct PhoneShell {
     ai_answer: Option<(String, Option<Result<String, String>>)>,
     /// Control Center's notification summary (ai_view.rs)
     ai_summary: Option<Result<String, String>>,
+    /// Passwords (the app and the keyboard's panel)
+    passwords: passwords::State,
     /// Settings → Network: the Wi-Fi hotspot (hotspot.rs)
     hotspot: hotspot::Hot,
     /// Phone → Contacts: a person's ringtone being chosen (contact_tone.rs)
@@ -1289,6 +1296,7 @@ impl PhoneShell {
                 BuiltinView::Clock => self.view_clock(),
                 BuiltinView::Recorder => self.view_recorder(),
                 BuiltinView::Reminders => self.view_reminders(),
+                BuiltinView::Passwords => self.view_passwords(),
                 _ => self.view_settings(SettingsPage::Hub),
             },
             // (the calling app's own screen when opened from here, but on the lock screen the
@@ -1313,6 +1321,7 @@ impl PhoneShell {
                 BuiltinView::Clock => self.view_clock(),
                 BuiltinView::Recorder => self.view_recorder(),
                 BuiltinView::Reminders => self.view_reminders(),
+                BuiltinView::Passwords => self.view_passwords(),
                 BuiltinView::Android => self.view_android_frame(),
             },
         }
