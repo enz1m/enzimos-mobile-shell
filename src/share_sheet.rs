@@ -199,6 +199,8 @@ pub struct Sheet {
     pub transcript: Option<Result<String, String>>,
     /// Every Android target shown (the first eight otherwise)
     pub all_android: bool,
+    /// Finding a person by name or number
+    pub people_query: String,
 }
 
 #[derive(Debug, Clone)]
@@ -225,6 +227,8 @@ pub enum ShareMsg {
     ShareTranscript,
     /// The Android targets past the first eight
     MoreAndroid,
+    /// The people search
+    PeopleQuery(String),
 }
 
 /// The people the sheet offers: the ones texted lately first, then the contacts (each number once)
@@ -468,6 +472,12 @@ impl PhoneShell {
                 }
                 Task::none()
             }
+            ShareMsg::PeopleQuery(q) => {
+                if let Some(s) = self.share.as_mut() {
+                    s.people_query = q.chars().take(64).collect();
+                }
+                Task::none()
+            }
             ShareMsg::MoreAndroid => {
                 if let Some(s) = self.share.as_mut() {
                     s.all_android = true;
@@ -612,10 +622,17 @@ impl PhoneShell {
             return backdrop(container(scrollable(col).height(Length::Fill)).padding([60, 16]).into(), p.background);
         }
 
-        // people: round initials, scrolling sideways
+        // people: round initials, scrolling sideways; a search finds anyone else
         if !s.people.is_empty() {
+            let q = s.people_query.trim().to_lowercase();
+            let digits: String = q.chars().filter(char::is_ascii_digit).collect();
+            let matches = |p: &Person| {
+                q.is_empty()
+                    || p.name.to_lowercase().contains(&q)
+                    || (digits.len() >= 2 && p.number.chars().filter(char::is_ascii_digit).collect::<String>().contains(&digits))
+            };
             let mut r = row![].spacing(14);
-            for (i, person) in s.people.iter().enumerate().take(24) {
+            for (i, person) in s.people.iter().enumerate().filter(|(_, p)| matches(p)).take(24) {
                 let first = person.name.split_whitespace().next().unwrap_or(&person.name).to_owned();
                 r = r.push(
                     button(
@@ -632,9 +649,19 @@ impl PhoneShell {
                     .style(|_, _| button::Style::default()),
                 );
             }
+            let search: Element<'a, Message> = if s.people.len() > 6 {
+                text_input("Search people", &s.people_query)
+                    .on_input(|t| Message::Share(ShareMsg::PeopleQuery(t)))
+                    .padding(10)
+                    .size(14.0)
+                    .into()
+            } else {
+                Space::new().height(Length::Fixed(0.0)).into()
+            };
             col = col.push(card(
                 column![
                     heading("Send to"),
+                    search,
                     scrollable(r).direction(scrollable::Direction::Horizontal(scrollable::Scrollbar::new().width(0).scroller_width(0))),
                 ]
                 .spacing(10)
