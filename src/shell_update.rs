@@ -329,6 +329,7 @@ impl PhoneShell {
             Message::Screen(m) => self.update_screen(m),
             Message::Link(m) => self.update_link(m),
             Message::Ai(m) => self.update_ai(m),
+            Message::Focus(m) => self.update_focus(m),
             Message::SmsFilter(f) => {
                 self.sms_filter = f;
                 Task::none()

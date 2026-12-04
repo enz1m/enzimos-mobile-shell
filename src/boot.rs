@@ -331,6 +331,8 @@ impl PhoneShell {
                 logs_busy: false,
                 battery_care: None,
                 sms_filter: 0,
+                focus_sched: None,
+                focus_editing: None,
                 ai_url_draft: None,
                 ai_model_draft: None,
                 ai_key_draft: String::new(),

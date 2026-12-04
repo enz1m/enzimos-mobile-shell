@@ -496,16 +496,8 @@ impl PhoneShell {
                 task = self.set_theme_mode(if dark { M::Dark } else { M::Light });
             }
         }
-        let focus = want(self.config.focus_schedule.min(2), self.config.focus_from, self.config.focus_to, None);
-        if let Some(focus) = focus
-            && self.sched_focus != Some(focus)
-        {
-            self.sched_focus = Some(focus);
-            if self.hw.dnd_enabled != focus {
-                self.hw.dnd_enabled = focus;
-                bridge::send_command(&BridgeCommand::SetDnd { enabled: focus });
-            }
-        }
+        // Focus modes on their schedules (focus.rs)
+        self.focus_tick(minute);
         let night = want(self.config.night_schedule, self.config.night_from, self.config.night_to, sun);
         if let Some(night) = night
             && self.sched_night != Some(night)

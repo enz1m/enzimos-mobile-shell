@@ -678,14 +678,6 @@ impl PhoneShell {
         let ringer_group = enz_preferences_group(
             column![
                 container(r_row).padding(Padding { top: 4.0, right: 2.0, bottom: 6.0, left: 2.0 }),
-                self.st_divider(),
-                enz_preferences_row("Do Not Disturb")
-                    .subtitle(if self.hw.dnd_enabled { "Notifications silenced" } else { "Off" })
-                    .icon("bell-off")
-                    .tokens(row_toks)
-                    .switch(self.hw.dnd_enabled, |_| Message::ToggleDnd)
-                    .into_element(),
-                self.schedule_rows(SchedKind::Focus),
             ]
             .spacing(2),
         )
@@ -697,6 +689,8 @@ impl PhoneShell {
             volumes_group,
             self.st_section("Sounds"),
             self.sound_rows(row_toks),
+            self.st_section("Focus"),
+            self.view_focus(),
             self.st_section("Ringer"),
             ringer_group,
             self.st_section("System sounds"),

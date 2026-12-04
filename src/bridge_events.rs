@@ -143,7 +143,7 @@ impl PhoneShell {
                                     if primed
                                         && n.clearable
                                         && n.when + 60 >= now_s
-                                        && !self.hw.dnd_enabled
+                                        && self.focus_allows(&self.notif_app_key_android(n))
                                         && self.config.notif_banners
                                         && !n.title.trim().is_empty()
                                         // Android's silent / minimised ones never pop up; nor a muted

@@ -11,6 +11,7 @@ mod ocr;
 mod bug_report;
 mod ai;
 mod ai_view;
+mod focus;
 mod web_downloads;
 mod web_shortcuts;
 mod android_view;
@@ -901,6 +902,9 @@ struct PhoneShell {
     ai_tool: Option<(String, Result<String, String>)>,
     ai_tool_busy: bool,
     ai_answer: Option<(String, Option<Result<String, String>>)>,
+    /// Focus: the scheduled mode on now (focus.rs), the mode whose settings show
+    focus_sched: Option<usize>,
+    focus_editing: Option<usize>,
     /// Messages: all conversations (0), known people's (1) or unknown senders' (2)
     sms_filter: u8,
     /// Settings → Battery: health and charging control (EnzBattery)

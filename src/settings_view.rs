@@ -368,9 +368,9 @@ impl PhoneShell {
                     Task::none()
                 }
                 Message::ToggleDnd => {
-                    let next = !self.hw.dnd_enabled;
-                    self.hw.dnd_enabled = next;
-                    bridge::send_command(&BridgeCommand::SetDnd { enabled: next });
+                    // the mode used last (Do Not Disturb at first), or off
+                    let next = (!self.hw.dnd_enabled).then(|| self.config.focus_active.unwrap_or(0));
+                    self.apply_focus(next);
                     Task::none()
                 }
                 Message::ToggleAutoBrightness => {

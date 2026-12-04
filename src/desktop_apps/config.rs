@@ -215,7 +215,13 @@ pub struct ShellConfig {
     pub night_from: u16,
     #[serde(default = "default_sched_to")]
     pub night_to: u16,
-    /// Focus (Do Not Disturb) on a schedule — bedtime (Android's Bedtime mode / iOS Sleep focus)
+    /// Focus modes (focus.rs), and the one last turned on
+    #[serde(default)]
+    pub focus_modes: Vec<crate::focus::FocusMode>,
+    #[serde(default)]
+    pub focus_active: Option<usize>,
+    /// Focus (Do Not Disturb) on a schedule — bedtime (Android's Bedtime mode / iOS Sleep focus);
+    /// before Focus modes: carried into the Sleep mode
     #[serde(default)]
     pub focus_schedule: u8,
     #[serde(default = "default_sched_from")]
@@ -456,6 +462,8 @@ impl Default for ShellConfig {
             answering_machine_s: 0,
             announce_recording: false,
             ai_mode: 0,
+            focus_modes: Vec::new(),
+            focus_active: None,
             ai_url: String::new(),
             ai_model: String::new(),
             keyboard_recent_emoji: Vec::new(),
@@ -557,7 +565,15 @@ pub fn load_config() -> ShellConfig {
     if cfg.lock_clock_accent && cfg.lock_clock_color == 0 {
         cfg.lock_clock_color = 1;
     }
-    if migrate_replaced(&mut cfg) {
+    // Focus modes: the defaults, Sleep with the bedtime schedule set before modes existed
+    let mut changed = false;
+    if cfg.focus_modes.is_empty() {
+        let bedtime = (cfg.focus_schedule == 2).then_some((cfg.focus_from, cfg.focus_to));
+        cfg.focus_modes = crate::focus::defaults(bedtime);
+        cfg.focus_schedule = 0;
+        changed = true;
+    }
+    if migrate_replaced(&mut cfg) || changed {
         save_config(&cfg);
     }
     cfg
