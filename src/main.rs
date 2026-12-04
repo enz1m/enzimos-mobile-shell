@@ -9,6 +9,8 @@ mod call_screen;
 mod link;
 mod ocr;
 mod bug_report;
+mod ai;
+mod ai_view;
 mod web_downloads;
 mod web_shortcuts;
 mod android_view;
@@ -285,6 +287,8 @@ enum BuiltinView {
 enum SettingsPage {
     /// Phone Link with enzimOS computers (link.rs)
     PhoneLink,
+    /// Language-model features (ai_view.rs)
+    Ai,
     /// SIMs & mobile network
     Mobile,
     /// One SIM (`sim_detail`)
@@ -412,6 +416,8 @@ enum OskExtra {
     Accents,
     /// The text copied lately (osk_clip_history)
     Clipboard,
+    /// Writing tools: the text before the cursor rewritten or translated (ai_view.rs)
+    Writing,
 }
 
 /// The keyboard's second symbols page (iOS's #+=, Gboard's =\<): 10 + 10 + 8 keys
@@ -883,6 +889,18 @@ struct PhoneShell {
     screened: Vec<call_screen::Screened>,
     /// Counts ringing calls: the answering machine's timer belongs to one
     ring_serial: u64,
+    /// Settings → AI: drafts, the last test, the phone model's state; the keyboard's writing tool
+    /// (its name and result); search's question and answer (ai_view.rs)
+    ai_url_draft: Option<String>,
+    ai_model_draft: Option<String>,
+    ai_key_draft: String,
+    ai_test: Option<Result<String, String>>,
+    ai_busy: bool,
+    ai_downloading: bool,
+    ai_phone_ready: Option<bool>,
+    ai_tool: Option<(String, Result<String, String>)>,
+    ai_tool_busy: bool,
+    ai_answer: Option<(String, Option<Result<String, String>>)>,
     /// Messages: all conversations (0), known people's (1) or unknown senders' (2)
     sms_filter: u8,
     /// Settings → Battery: health and charging control (EnzBattery)

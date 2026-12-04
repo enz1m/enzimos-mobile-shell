@@ -328,6 +328,7 @@ impl PhoneShell {
             Message::LockTimerTick => Task::none(),
             Message::Screen(m) => self.update_screen(m),
             Message::Link(m) => self.update_link(m),
+            Message::Ai(m) => self.update_ai(m),
             Message::SmsFilter(f) => {
                 self.sms_filter = f;
                 Task::none()

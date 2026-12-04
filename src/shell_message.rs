@@ -149,6 +149,8 @@ pub(crate) enum Message {
     Screen(crate::call_screen::ScreenMsg),
     /// Phone Link
     Link(crate::link::LinkMsg),
+    /// AI: settings, writing tools, Ask
+    Ai(crate::ai_view::AiMsg),
     /// The search index, built
     SearchIndex(std::sync::Arc<crate::search::Index>),
     /// Settings → About: collect logs for a bug report, and where they went

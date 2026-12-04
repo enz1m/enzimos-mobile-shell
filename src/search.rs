@@ -272,6 +272,12 @@ impl PhoneShell {
         let mut col = column![].spacing(6).width(Length::Fill);
         let mut any = false;
 
+        // ── Ask (the language model, when set up) ──
+        if let Some(ask) = self.view_search_ask(q) {
+            any = true;
+            col = col.push(ask);
+        }
+
         // ── Calculator ──
         if let Some(v) = calc(q) {
             any = true;

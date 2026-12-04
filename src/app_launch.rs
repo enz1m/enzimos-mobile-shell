@@ -84,6 +84,9 @@ impl PhoneShell {
                     Message::BatteryCare,
                 ));
             }
+            BuiltinView::Settings(SettingsPage::Ai) => {
+                fetches.push(Self::ai_ready_task());
+            }
             BuiltinView::Settings(SettingsPage::PhoneLink) => {
                 self.link_note = None;
                 fetches.push(crate::link::status_task());

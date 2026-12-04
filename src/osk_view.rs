@@ -159,9 +159,37 @@ impl PhoneShell {
             border: Border { radius: 6.0.into(), ..Default::default() },
             ..Default::default()
         });
+        // writing tools, where a language model is set up (Settings → AI)
+        let ai_btn: Element<'_, Message> = if self.ai_on() && !self.osk_ctx.sensitive() {
+            let on = self.osk_extra == Some(OskExtra::Writing);
+            button(
+                container(enz_icon("wand-sparkles").size(13.0).tint(if on { Color::WHITE } else { fg }).into_element())
+                    .width(Length::Fill)
+                    .center_x(Length::Fill),
+            )
+            .on_press(Message::OskExtra((!on).then_some(OskExtra::Writing)))
+            .padding([5, 2])
+            .width(Length::Fill)
+            .style(move |_, status| button::Style {
+                background: Some(Background::Color(if on {
+                    accent
+                } else {
+                    match status {
+                        button::Status::Pressed => key_pressed,
+                        _ => mod_bg,
+                    }
+                })),
+                border: Border { radius: 6.0.into(), ..Default::default() },
+                ..Default::default()
+            })
+            .into()
+        } else {
+            Space::new().width(Length::Shrink).into()
+        };
         let aux_row = row![
             accent_toggle,
             clip_btn,
+            ai_btn,
             aux_btn("Esc", 1, false),
             aux_btn("Tab", 15, false),
             aux_btn("/", 53, false),
@@ -286,7 +314,7 @@ impl PhoneShell {
         };
         let extra_keys: Option<&[&str]> = match self.osk_extra {
             // (the emoji panel takes the rows' place, below)
-            Some(OskExtra::Emoji) | Some(OskExtra::Clipboard) => None,
+            Some(OskExtra::Emoji) | Some(OskExtra::Clipboard) | Some(OskExtra::Writing) => None,
             Some(OskExtra::Accents) => Some(OSK_ACCENTS),
             None if self.osk_symbols && self.osk_symbols2 => Some(OSK_SYMBOLS2),
             None => None,
@@ -647,6 +675,8 @@ impl PhoneShell {
             .spacing(6)
             .width(Length::Fill)
             .height(Length::Fill)
+        } else if self.osk_extra == Some(OskExtra::Writing) {
+            column![self.view_writing_tools(), row4].spacing(6).width(Length::Fill).height(Length::Fill)
         } else if self.osk_extra == Some(OskExtra::Clipboard) {
             // the clipboard panel: the texts copied lately, newest first (dots in a password field)
             let masked = self.osk_ctx.sensitive();

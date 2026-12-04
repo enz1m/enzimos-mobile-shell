@@ -308,6 +308,11 @@ pub fn listen_once(audio: std::os::fd::OwnedFd, stop: &AtomicBool, heard: &Mutex
     transcribe(&pcm, "en")
 }
 
+/// A request to the inference service (its socket): status and body
+pub fn service_request(method: &str, path: &str, body: &str, timeout: Duration) -> Result<(u16, String), String> {
+    request(method, path, body, timeout)
+}
+
 /// The streaming recogniser is running (started now if it wasn't; up to `wait` for its model)
 pub fn streaming_ready(wait: Duration) -> bool {
     if !Path::new(STREAMING).join("launch").exists() {

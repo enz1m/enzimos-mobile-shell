@@ -52,6 +52,17 @@ impl PhoneShell {
                 self.hub_row("Network & Internet", wifi_sub, "wifi", HUB_BLUE, go(SettingsPage::Network)),
                 self.hub_row("SIMs & mobile network", self.mobile_hub_subtitle(), "smartphone", HUB_GREEN, go(SettingsPage::Mobile)),
                 self.hub_row("Connected Devices", bt_sub, "bluetooth", HUB_INDIGO, go(SettingsPage::Bluetooth)),
+                self.hub_row(
+                    "AI",
+                    match self.config.ai_mode {
+                        1 => "On this phone".to_owned(),
+                        2 => "A provider".to_owned(),
+                        _ => "Off".to_owned(),
+                    },
+                    "sparkles",
+                    HUB_PURPLE,
+                    go(SettingsPage::Ai),
+                ),
                 self.hub_row("Phone Link", "Notifications, clipboard, files and texts on your computer".to_owned(), "monitor-smartphone", HUB_BLUE, go(SettingsPage::PhoneLink)),
             ],
         );
