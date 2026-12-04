@@ -792,6 +792,9 @@ struct PhoneShell {
     lock_emergency_ok: bool,
     /// When the weekly automatic backup was last looked at (linux_backup.rs)
     backup_checked: Option<Instant>,
+    /// The background update check: when it last ran, and the updates last announced
+    update_checked: Option<Instant>,
+    update_announced: String,
     /// The lock screen shows the Medical ID (from the emergency keypad)
     lock_medical: bool,
     lock_error: Option<String>,

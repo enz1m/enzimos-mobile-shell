@@ -122,6 +122,8 @@ pub(crate) enum SysMsg {
     LinuxLoaded(LinuxInfo),
     CheckUpdates,
     UpdatesChecked(Result<Vec<PendingUpdate>, String>),
+    /// The shell's background check (twice a day): what's pending
+    AutoUpdatesChecked(Result<Vec<PendingUpdate>, String>),
     /// install the pending updates (enzui-update start)
     StartUpdate,
     /// read the update's state (every second while it runs)
@@ -340,6 +342,33 @@ fn update_status() -> UpdateRun {
         message: get("message"),
         android_pending: get("android") == "pending",
         shell_restart: get("shell") == "restart",
+    }
+}
+
+/// "System update available" (the shell's background check; it opens Settings › System update)
+pub(crate) const UPDATE_NOTIF: u32 = crate::screenshot::SHELL_NOTIF_BASE + 4;
+
+impl PhoneShell {
+    /// Pending system updates, looked for twice a day (first ten minutes after the shell starts),
+    /// from the shell's tick: announced once per set of updates
+    pub(crate) fn auto_update_check(&mut self) -> Task<Message> {
+        const EVERY: Duration = Duration::from_secs(12 * 3600);
+        if crate::settings_app::settings_mode() {
+            return Task::none();
+        }
+        let Some(last) = self.update_checked else {
+            // (the first look in ten minutes)
+            self.update_checked = Instant::now().checked_sub(EVERY - Duration::from_secs(600)).or(Some(Instant::now()));
+            return Task::none();
+        };
+        if last.elapsed() < EVERY || self.system.update_run.as_ref().is_some_and(|r| r.state == "running") {
+            return Task::none();
+        }
+        self.update_checked = Some(Instant::now());
+        Task::perform(
+            async { tokio::task::spawn_blocking(check_updates).await.unwrap_or_else(|e| Err(e.to_string())) },
+            |r| Message::Sys(SysMsg::AutoUpdatesChecked(r)),
+        )
     }
 }
 
@@ -621,6 +650,39 @@ impl PhoneShell {
             SysMsg::UpdatesChecked(r) => {
                 self.system.updates_busy = false;
                 self.system.updates = Some(r);
+            }
+            SysMsg::AutoUpdatesChecked(r) => {
+                let Ok(list) = r else { return Task::none() };
+                // the system's own (enzUI and Linux): apps update in Store, and the enzim apps
+                // come with the system's
+                let system: Vec<&PendingUpdate> = list.iter().filter(|u| !u.app).collect();
+                if system.is_empty() {
+                    self.update_announced.clear();
+                    self.linux_notifications.retain(|n| n.id != UPDATE_NOTIF);
+                    return Task::none();
+                }
+                let mut names: Vec<&str> = system.iter().map(|u| u.name.as_str()).collect();
+                names.sort_unstable();
+                let signature = names.join(" ");
+                if signature == self.update_announced {
+                    return Task::none();
+                }
+                self.update_announced = signature;
+                let enzui = system.iter().filter(|u| u.enzui).count();
+                let linux = system.len() - enzui;
+                let what = match (enzui, linux) {
+                    (0, l) => format!("{l} Linux package update{}", if l == 1 { "" } else { "s" }),
+                    (e, 0) => format!("{e} enzUI update{}", if e == 1 { "" } else { "s" }),
+                    (e, l) => format!("{e} enzUI and {l} Linux update{}", if e + l == 1 { "" } else { "s" }),
+                };
+                return self.post_shell_notification(
+                    UPDATE_NOTIF,
+                    "System update",
+                    "refresh-cw",
+                    "System update available".into(),
+                    format!("{what} · Settings › System update"),
+                    &[("default", "Open")],
+                );
             }
             SysMsg::StartUpdate => {
                 self.system.update_run = Some(UpdateRun { state: "running".into(), step: "Starting".into(), ..Default::default() });

@@ -791,6 +791,10 @@ impl PhoneShell {
                     if id == screen_record::RECORDING_NOTIF {
                         return self.update(Message::ScreenRecordStop);
                     }
+                    if id == crate::system_view::UPDATE_NOTIF {
+                        self.update_announced.clear();
+                        return self.launch_settings_app(Some(SettingsPage::Updates));
+                    }
                     // a screenshot or recording: open it, share it, delete it
                     let file = match id {
                         screenshot::SCREENSHOT_NOTIF => self.last_screenshot.clone(),

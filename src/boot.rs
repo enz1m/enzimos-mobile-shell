@@ -277,6 +277,8 @@ impl PhoneShell {
                 lock_emergency_ok: false,
                 lock_medical: false,
                 backup_checked: None,
+                update_checked: None,
+                update_announced: String::new(),
                 android_unlock_pending: false,
                 lock_error: None,
                 failed_pin_attempts: 0,

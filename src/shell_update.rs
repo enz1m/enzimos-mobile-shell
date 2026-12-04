@@ -297,7 +297,7 @@ impl PhoneShell {
                 } else {
                     self.apply_schedules()
                 };
-                Task::batch([self.refresh_weather(false), alarm_check, schedules, self.auto_backup()])
+                Task::batch([self.refresh_weather(false), alarm_check, schedules, self.auto_backup(), self.auto_update_check()])
             }
             m @ (Message::SliderSettleTick | Message::HoldCheck | Message::PressStart(..) | Message::PointerDown(..) | Message::PointerMotion(..) | Message::PointerCancelled | Message::PressRelease(..) | Message::JiggleTick | Message::HomeDragMove(..) | Message::HomeDragEnd | Message::HomeSlideTick) => self.update_pointer(m),
             Message::ToggleShade(tab) => {
