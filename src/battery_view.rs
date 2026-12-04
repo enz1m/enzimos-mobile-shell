@@ -375,8 +375,51 @@ impl PhoneShell {
         .bordered(true)
         .into_element();
 
+        // battery care: the battery's health, and charging that spares it (LineageOS's charging control)
+        let care: Element<'_, Message> = match &self.battery_care {
+            Some(c) => {
+                let row_toks = mobile_pref_row_tokens();
+                let mut col = column![].spacing(2);
+                if let Some(h) = c["health_pct"].as_u64() {
+                    let mut sub = format!("{h}% of its capacity when new");
+                    if let Some(n) = c["cycles"].as_u64() {
+                        sub.push_str(&format!(" · {n} charge cycles"));
+                    }
+                    col = col.push(enz_preferences_row("Battery health").subtitle(sub).icon("heart-pulse").tokens(row_toks).into_element());
+                }
+                if c["supported"] == true {
+                    let on = c["enabled"] == true;
+                    let mode = c["mode"].as_i64().unwrap_or(1) as i32;
+                    let limit = c["limit"].as_i64().unwrap_or(80) as i32;
+                    let p = self.palette();
+                    let seg = self.st_segmented(vec![
+                        (None, "Normal".to_owned(), !on, Message::BatteryCareSet(false, mode, limit)),
+                        (None, "Adaptive".to_owned(), on && mode == 1, Message::BatteryCareSet(true, 1, limit)),
+                        (None, "Up to 80%".to_owned(), on && mode == 3 && limit == 80, Message::BatteryCareSet(true, 3, 80)),
+                        (None, "Up to 90%".to_owned(), on && mode == 3 && limit == 90, Message::BatteryCareSet(true, 3, 90)),
+                    ]);
+                    let note = if !on {
+                        "Charges to full as soon as it can."
+                    } else if mode == 1 {
+                        "Stops at 80% overnight and finishes by the morning (6:00), so the battery spends less time full."
+                    } else {
+                        "Stops charging at the limit: the battery ages more slowly."
+                    };
+                    if c["health_pct"].is_u64() {
+                        col = col.push(self.st_divider());
+                    }
+                    col = col.push(column![text("Charging").size(14.0).color(p.text), seg, text(note).size(12.0).color(p.text_subtle)].spacing(8).padding([12, 14]));
+                }
+                enz_preferences_group(col).bordered(true).into_element()
+            }
+            None => Space::new().height(Length::Fixed(0.0)).into(),
+        };
+        let care_title: Element<'_, Message> = if self.battery_care.is_some() { self.st_section("Battery care") } else { Space::new().height(Length::Fixed(0.0)).into() };
+
         column![
             hero,
+            care_title,
+            care,
             self.st_section("Power saving"),
             saver,
             self.st_section("Usage by app"),

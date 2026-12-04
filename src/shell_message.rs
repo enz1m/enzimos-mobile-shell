@@ -153,6 +153,9 @@ pub(crate) enum Message {
     SearchIndex(std::sync::Arc<crate::search::Index>),
     /// Settings → About: collect logs for a bug report, and where they went
     CollectLogs,
+    /// Settings → Battery: battery care read, and set (enabled, mode 1 adaptive / 3 limit, limit)
+    BatteryCare(Option<serde_json::Value>),
+    BatteryCareSet(bool, i32, i32),
     LogsCollected(Result<std::path::PathBuf, String>),
     /// The "Call ended" moment is over
     CallEndedDone,

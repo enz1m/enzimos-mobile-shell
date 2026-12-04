@@ -76,6 +76,14 @@ impl PhoneShell {
             BuiltinView::Settings(SettingsPage::Mobile | SettingsPage::SimDetail | SettingsPage::Hub) => {
                 fetches.push(Self::load_mobile_info_task());
             }
+            BuiltinView::Settings(SettingsPage::Battery) => {
+                fetches.push(Task::perform(
+                    async {
+                        tokio::task::spawn_blocking(|| bridge::service(serde_json::json!({ "op": "battery.care" }), Duration::from_secs(12))).await.ok().flatten()
+                    },
+                    Message::BatteryCare,
+                ));
+            }
             BuiltinView::Settings(SettingsPage::PhoneLink) => {
                 self.link_note = None;
                 fetches.push(crate::link::status_task());

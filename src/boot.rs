@@ -329,6 +329,7 @@ impl PhoneShell {
                 recorded_file: None,
                 search_index: None,
                 logs_busy: false,
+                battery_care: None,
                 logs_result: None,
                 link_status: None,
                 link_addr: String::new(),

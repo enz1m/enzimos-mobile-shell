@@ -328,6 +328,29 @@ impl PhoneShell {
             Message::LockTimerTick => Task::none(),
             Message::Screen(m) => self.update_screen(m),
             Message::Link(m) => self.update_link(m),
+            Message::BatteryCare(v) => {
+                self.battery_care = v.filter(|v| v["ok"] == true);
+                Task::none()
+            }
+            Message::BatteryCareSet(enabled, mode, limit) => {
+                // shown at once; the phone's answer replaces it
+                if let Some(c) = self.battery_care.as_mut() {
+                    c["enabled"] = serde_json::json!(enabled);
+                    c["mode"] = serde_json::json!(mode);
+                    c["limit"] = serde_json::json!(limit);
+                }
+                Task::perform(
+                    async move {
+                        tokio::task::spawn_blocking(move || {
+                            bridge::service(serde_json::json!({ "op": "battery.care_set", "enabled": enabled, "mode": mode, "limit": limit }), Duration::from_secs(12))
+                        })
+                        .await
+                        .ok()
+                        .flatten()
+                    },
+                    Message::BatteryCare,
+                )
+            }
             Message::CollectLogs => {
                 if self.logs_busy {
                     return Task::none();
