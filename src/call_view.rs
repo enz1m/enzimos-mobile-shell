@@ -39,7 +39,10 @@ impl PhoneShell {
             caller_sub.push_str(&self.hw.call_sim);
         }
 
-        let status_badge_txt = if is_ringing {
+        let screening = self.screening_view_state();
+        let status_badge_txt = if let Some((_, _, _, machine)) = &screening {
+            if *machine { "Taking a message".to_owned() } else { "Screening".to_owned() }
+        } else if is_ringing {
             "Incoming Call".to_owned()
         } else if self.hw.call_state == "dialing" {
             "Calling…".to_owned()
@@ -112,7 +115,9 @@ impl PhoneShell {
         .align_x(Alignment::Center)
         .width(Length::Fill);
 
-        let middle: Element<'_, Message> = if !is_ringing && self.call_keypad_open {
+        let middle: Element<'_, Message> = if let Some((status, lines, partial, _)) = screening.clone() {
+            self.view_screening_transcript(status, lines, partial)
+        } else if !is_ringing && self.call_keypad_open {
             let key_bg = Color { a: 0.72, ..p.surface };
             let key_fg = p.text;
             let k = |d: &'static str| -> Element<'_, Message> {
@@ -197,9 +202,37 @@ impl PhoneShell {
             .spacing(8)
             .align_x(Alignment::Center);
 
-            row![decline_btn, Space::new().width(Length::Fixed(64.0)), answer_btn]
-                .align_y(Alignment::Center)
-                .into()
+            // screening: the phone's own calls, where the phone can recognise speech
+            if self.hw.call_app.is_empty() && self.dictation_ok {
+                let screen_btn = column![
+                    button(
+                        container(enz_icon("message-square-text").size(24.0).tint(p.text).into_element())
+                            .width(Length::Fixed(58.0))
+                            .height(Length::Fixed(58.0))
+                            .center_x(Length::Fixed(58.0))
+                            .center_y(Length::Fixed(58.0)),
+                    )
+                    .on_press(Message::Screen(crate::call_screen::ScreenMsg::Start(false)))
+                    .padding(0)
+                    .style(|_, _| button::Style {
+                        background: Some(Background::Color(Color::from_rgba(1.0, 1.0, 1.0, 0.16))),
+                        border: Border { radius: 29.0.into(), color: Color::from_rgba(1.0, 1.0, 1.0, 0.18), width: 1.0 },
+                        ..Default::default()
+                    }),
+                    text("Screen").size(12.5).color(p.text_muted),
+                ]
+                .spacing(8)
+                .align_x(Alignment::Center);
+                row![decline_btn, Space::new().width(Length::Fixed(30.0)), screen_btn, Space::new().width(Length::Fixed(30.0)), answer_btn]
+                    .align_y(Alignment::Center)
+                    .into()
+            } else {
+                row![decline_btn, Space::new().width(Length::Fixed(64.0)), answer_btn]
+                    .align_y(Alignment::Center)
+                    .into()
+            }
+        } else if screening.is_some() {
+            self.view_screening_controls()
         } else {
             let toggle_circle = |icon: &'static str, lbl: &'static str, active: bool, msg: Message| -> Element<'_, Message> {
                 let bg = if active {
@@ -329,6 +362,109 @@ impl PhoneShell {
             call_fg,
         ];
         layers.into()
+    }
+
+    /// Screening: what the caller said (latest at the bottom), what they're saying now
+    fn view_screening_transcript(&self, status: String, lines: Vec<String>, partial: String) -> Element<'_, Message> {
+        let p = self.palette();
+        let mut col = column![].spacing(8).width(Length::Fill);
+        if lines.is_empty() && partial.is_empty() {
+            col = col.push(text("The caller's words appear here as they speak").size(14.0).color(p.text_muted));
+        }
+        for l in lines.iter().rev().take(12).rev() {
+            let (mine, t) = match l.strip_prefix("↳ ") {
+                Some(t) => (true, t.to_owned()),
+                None => (false, l.clone()),
+            };
+            col = col.push(
+                container(text(t).size(15.0).color(if mine { p.text_muted } else { p.text }))
+                    .padding([8, 12])
+                    .width(Length::Fill)
+                    .align_x(if mine { Alignment::End } else { Alignment::Start })
+                    .style(move |_| container::Style {
+                        background: Some(Background::Color(Color::from_rgba(1.0, 1.0, 1.0, if mine { 0.06 } else { 0.12 }))),
+                        border: Border { radius: 14.0.into(), ..Default::default() },
+                        ..Default::default()
+                    }),
+            );
+        }
+        if !partial.trim().is_empty() {
+            col = col.push(container(text(format!("{}…", partial.trim())).size(15.0).color(p.accent)).padding([8, 12]));
+        }
+        let body = iced::widget::scrollable(col).anchor_bottom().height(Length::Fill).width(Length::Fill);
+        column![
+            text(status).size(12.5).color(p.text_muted),
+            container(body)
+                .padding(12)
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .style(|_| container::Style {
+                    background: Some(Background::Color(Color::from_rgba(0.0, 0.0, 0.0, 0.25))),
+                    border: Border { radius: 18.0.into(), ..Default::default() },
+                    ..Default::default()
+                }),
+        ]
+        .spacing(6)
+        .padding(Padding { top: 8.0, bottom: 12.0, left: 0.0, right: 0.0 })
+        .height(Length::Fill)
+        .into()
+    }
+
+    /// Screening: quick answers, Spam, Hang up, Pick up
+    fn view_screening_controls(&self) -> Element<'_, Message> {
+        let p = self.palette();
+        let chip = |label: &'static str, msg: Message| -> Element<'_, Message> {
+            button(container(text(label).size(13.0).color(p.text)).padding([7, 12]))
+                .on_press(msg)
+                .padding(0)
+                .style(|_, _| button::Style {
+                    background: Some(Background::Color(Color::from_rgba(1.0, 1.0, 1.0, 0.14))),
+                    border: Border { radius: 16.0.into(), color: Color::from_rgba(1.0, 1.0, 1.0, 0.16), width: 1.0 },
+                    ..Default::default()
+                })
+                .into()
+        };
+        let mut replies = row![].spacing(8);
+        for (clip, label) in crate::call_screen::REPLIES {
+            replies = replies.push(chip(label, Message::Screen(crate::call_screen::ScreenMsg::Reply(clip))));
+        }
+        let round = |icon: &'static str, label: &'static str, bg: Color, msg: Message| -> Element<'_, Message> {
+            column![
+                button(
+                    container(enz_icon(icon).size(24.0).tint(Color::WHITE).into_element())
+                        .width(Length::Fixed(62.0))
+                        .height(Length::Fixed(62.0))
+                        .center_x(Length::Fixed(62.0))
+                        .center_y(Length::Fixed(62.0)),
+                )
+                .on_press(msg)
+                .padding(0)
+                .style(move |_, _| button::Style {
+                    background: Some(Background::Color(bg)),
+                    border: Border { radius: 31.0.into(), ..Default::default() },
+                    ..Default::default()
+                }),
+                text(label).size(12.0).color(p.text_muted),
+            ]
+            .spacing(6)
+            .align_x(Alignment::Center)
+            .into()
+        };
+        column![
+            iced::widget::scrollable(replies).direction(iced::widget::scrollable::Direction::Horizontal(
+                iced::widget::scrollable::Scrollbar::new().width(0).scroller_width(0)
+            )),
+            Space::new().height(Length::Fixed(16.0)),
+            row![
+                round("phone-off", "Hang up", Color::from_rgb8(0xE5, 0x39, 0x35), Message::CallHangup),
+                round("ban", "Spam", Color::from_rgba(1.0, 1.0, 1.0, 0.18), Message::Screen(crate::call_screen::ScreenMsg::Spam)),
+                round("phone", "Pick up", Color::from_rgb8(0x2E, 0xCC, 0x71), Message::Screen(crate::call_screen::ScreenMsg::PickUp)),
+            ]
+            .spacing(36)
+            .align_y(Alignment::Center),
+        ]
+        .align_x(Alignment::Center)
+        .into()
     }
 
     /// "Call ended" for a moment after a call: who and how long, over the wallpaper

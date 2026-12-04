@@ -293,6 +293,38 @@ fn stream(socket: UnixStream, mic: std::os::fd::OwnedFd, stop: &AtomicBool, leve
     result.map(|t| clean(&t))
 }
 
+/// One stretch of speech from `audio` (a pipe of 16 kHz mono s16), for call screening: word by
+/// word into `heard` when the streaming recogniser is up (English), else Whisper after the pause.
+/// The text, "" when nothing was said.
+pub fn listen_once(audio: std::os::fd::OwnedFd, stop: &AtomicBool, heard: &Mutex<String>) -> Result<String, String> {
+    let level = AtomicU32::new(0);
+    if let Ok(socket) = UnixStream::connect(STREAMING_SOCKET) {
+        return stream(socket, audio, stop, &level, heard);
+    }
+    let pcm = record(audio, stop, &level)?;
+    if pcm.is_empty() {
+        return Ok(String::new());
+    }
+    transcribe(&pcm, "en")
+}
+
+/// The streaming recogniser is running (started now if it wasn't; up to `wait` for its model)
+pub fn streaming_ready(wait: Duration) -> bool {
+    if !Path::new(STREAMING).join("launch").exists() {
+        return false;
+    }
+    let until = Instant::now() + wait;
+    loop {
+        if ensure_streaming() {
+            return true;
+        }
+        if Instant::now() > until {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(300));
+    }
+}
+
 /// `data` with a file descriptor passed along (SCM_RIGHTS)
 fn send_with_fd(socket: &UnixStream, data: &[u8], fd: std::os::fd::RawFd) -> std::io::Result<()> {
     use std::os::fd::AsRawFd;

@@ -272,7 +272,16 @@ impl PhoneShell {
                 } else if secs > 0 {
                     sub = format!("{kind} · {}:{:02}", secs / 60, secs % 60);
                 }
-                let name_col = if missed { p.danger } else { p.text };
+                // screened, or a message the phone took: its transcript is under the call
+                let screened = (app.is_none()).then(|| crate::call_screen::find(self.screened_calls(), &c.number, &c.date)).flatten();
+                if let Some(s) = screened {
+                    let tag = if s.spam { "Spam" } else if s.message { "Message" } else { "Screened" };
+                    sub = match s.lines.first() {
+                        Some(first) => format!("{tag} · {first}"),
+                        None => format!("{tag} · {sub}"),
+                    };
+                }
+                let name_col = if missed && screened.is_none_or(|s| s.lines.is_empty()) { p.danger } else { p.text };
                 let title: Element<'_, Message> = if g.count > 1 {
                     row![
                         text(label.clone()).size(15.5).color(name_col).wrapping(iced::widget::text::Wrapping::None),
@@ -304,6 +313,17 @@ impl PhoneShell {
                 let key = format!("r:{}:{}", c.date, c.number);
                 let open = self.phone_expanded.as_deref() == Some(key.as_str());
                 let mut cell = column![self.row_button(line.into(), key)];
+                if open && let Some(s) = screened {
+                    let mut t = column![].spacing(4);
+                    if s.lines.is_empty() {
+                        t = t.push(text("Nothing was said").size(13.0).color(p.text_muted));
+                    }
+                    for l in &s.lines {
+                        let mine = l.starts_with("↳ ");
+                        t = t.push(text(l.trim_start_matches("↳ ").to_owned()).size(13.5).color(if mine { p.text_muted } else { p.text }));
+                    }
+                    cell = cell.push(container(t).padding(Padding { left: 64.0, right: 14.0, bottom: 8.0, top: 0.0 }));
+                }
                 if open {
                     if let Some(a) = app {
                         let mut detail = time.clone();

@@ -1,0 +1,2 @@
+Call screening's voice clips (16 kHz mono s16le PCM) were spoken by Kokoro-82M v1.0 (voice
+af_heart, through sherpa-onnx), Apache License 2.0: https://huggingface.co/hexgrad/Kokoro-82M

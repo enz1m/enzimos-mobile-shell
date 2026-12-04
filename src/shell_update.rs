@@ -325,6 +325,7 @@ impl PhoneShell {
                 ])
             }
             Message::LockTimerTick => Task::none(),
+            Message::Screen(m) => self.update_screen(m),
             m @ (Message::DictateToggle | Message::DictateCancel | Message::DictateTick | Message::DictateDone(..) | Message::DictateType(..)) => self.update_dictation(m),
             Message::Share(m) => self.update_share(m),
             Message::ShareFiles(files) => self.update_share(crate::share_sheet::ShareMsg::Open(crate::share_sheet::Shared::files(files))),

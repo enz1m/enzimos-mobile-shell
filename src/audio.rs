@@ -86,25 +86,30 @@ fn add_mic_source() {
 /// give them to the Android app — owner and SELinux label of the app's cache folder — so the
 /// app can write the microphone into them
 fn adopt_mic_fifo() {
+    for (_, fifo, _) in MIC_SOURCES {
+        // the app writes, PulseAudio (root) reads: nobody else (the browser's user, other
+        // unprivileged processes) may listen in
+        give_to_android(fifo, 0o600);
+    }
+}
+
+/// A file or FIFO in the shared folder (/androidcache) for the Android app: its owner, `mode`,
+/// and the folder's SELinux label (without it the app may not open what root made)
+pub fn give_to_android(path: &str, mode: u32) {
     use std::ffi::CString;
     use std::os::unix::fs::MetadataExt;
     let Ok(dir) = std::fs::metadata("/androidcache") else { return };
-    let Ok(parent) = CString::new("/androidcache") else { return };
-    let Ok(attr) = CString::new("security.selinux") else { return };
+    let (Ok(parent), Ok(attr), Ok(path)) = (CString::new("/androidcache"), CString::new("security.selinux"), CString::new(path)) else {
+        return;
+    };
     let mut ctx = [0u8; 256];
     // SAFETY: valid C strings and a buffer of the given length
-    let n = unsafe { libc::getxattr(parent.as_ptr(), attr.as_ptr(), ctx.as_mut_ptr().cast(), ctx.len()) };
-    for (_, fifo, _) in MIC_SOURCES {
-        let Ok(path) = CString::new(fifo) else { continue };
-        // SAFETY: as above
-        unsafe {
-            libc::chown(path.as_ptr(), dir.uid(), dir.gid());
-            // the app writes, PulseAudio (root) reads: nobody else (the browser's user, other
-            // unprivileged processes) may listen in
-            libc::chmod(path.as_ptr(), 0o600);
-            if n > 0 {
-                libc::setxattr(path.as_ptr(), attr.as_ptr(), ctx.as_ptr().cast(), n as usize, 0);
-            }
+    unsafe {
+        let n = libc::getxattr(parent.as_ptr(), attr.as_ptr(), ctx.as_mut_ptr().cast(), ctx.len());
+        libc::chown(path.as_ptr(), dir.uid(), dir.gid());
+        libc::chmod(path.as_ptr(), mode as libc::mode_t);
+        if n > 0 {
+            libc::setxattr(path.as_ptr(), attr.as_ptr(), ctx.as_ptr().cast(), n as usize, 0);
         }
     }
 }

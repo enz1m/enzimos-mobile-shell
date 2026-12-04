@@ -142,6 +142,14 @@ pub struct ShellConfig {
     /// The keyboard's microphone: voice typing, recognised on the phone (dictation.rs)
     #[serde(default = "default_true")]
     pub keyboard_voice: bool,
+    /// Callers not in Contacts: 0 ring, 1 screened (the phone answers and shows what they say),
+    /// 2 silenced (a missed call)
+    #[serde(default)]
+    pub unknown_callers: u8,
+    /// The answering machine: after this many seconds of ringing the phone takes a message (0: off,
+    /// the carrier's voicemail)
+    #[serde(default)]
+    pub answering_machine_s: u32,
     /// When Settings asked the keyboard to forget what it learned (seconds; the shell, which holds
     /// the keyboard, clears it when this changes)
     #[serde(default)]
@@ -433,6 +441,8 @@ impl Default for ShellConfig {
             keyboard_autocorrect: true,
             keyboard_auto_caps: true,
             keyboard_voice: true,
+            unknown_callers: 0,
+            answering_machine_s: 0,
             keyboard_recent_emoji: Vec::new(),
             keyboard_reset_at: 0,
             keyboard_emoji_tone: 0,

@@ -246,6 +246,11 @@ impl PhoneShell {
                                 ));
                             }
                         }
+                        let screen_task = if prev_call != self.hw.call_state {
+                            self.screening_call_changed(&prev_call)
+                        } else {
+                            Task::none()
+                        };
                         if prev_call != self.hw.call_state {
                             self.call_note = None;
                             if self.hw.call_state == "active" && self.call_started_at.is_none() {
@@ -257,7 +262,7 @@ impl PhoneShell {
                             }
                             self.sync_home_gestures();
                         }
-                        let mut ended = ended_task.unwrap_or_else(Task::none);
+                        let mut ended = Task::batch([ended_task.unwrap_or_else(Task::none), screen_task]);
                         // after a reboot: the lock screen stands in for Android's until its PIN
                         // unlocks the user (even with the lock screen off or no PIN of ours)
                         if self.hw.android_user_locked && !self.locked && self.bridge_connected

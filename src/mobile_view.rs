@@ -20,6 +20,10 @@ pub enum MobileMsg {
     SaveName,
     NumberDraft(String),
     SaveNumber,
+    /// Callers not in Contacts: 0 ring, 1 screen, 2 silence
+    UnknownCallers(u8),
+    /// The answering machine after this many seconds of ringing (0 off)
+    AnsweringMachine(u32),
 }
 
 impl PhoneShell {
@@ -44,6 +48,16 @@ impl PhoneShell {
                 Task::none()
             }
             MobileMsg::Refresh => Self::load_mobile_info_task(),
+            MobileMsg::UnknownCallers(v) => {
+                self.config.unknown_callers = v;
+                desktop_apps::save_config(&self.config);
+                Task::none()
+            }
+            MobileMsg::AnsweringMachine(s) => {
+                self.config.answering_machine_s = s;
+                desktop_apps::save_config(&self.config);
+                Task::none()
+            }
             MobileMsg::Set(sub, key, value) => {
                 // Show the change right away; the reload confirms it
                 if let Some(info) = self.mobile.as_mut() {
@@ -287,7 +301,50 @@ impl PhoneShell {
         .bordered(true)
         .into_element();
 
+        // Calls: screening and the answering machine (call_screen.rs), where speech is recognised
+        let calls: Element<'_, Message> = if self.dictation_ok {
+            let u = self.config.unknown_callers;
+            let a = self.config.answering_machine_s;
+            enz_preferences_group(
+                column![
+                    self.chip_row(
+                        "Callers not in Contacts",
+                        vec![
+                            ("Ring".to_owned(), u == 0, Message::Mobile(MobileMsg::UnknownCallers(0))),
+                            ("Screen".to_owned(), u == 1, Message::Mobile(MobileMsg::UnknownCallers(1))),
+                            ("Silence".to_owned(), u == 2, Message::Mobile(MobileMsg::UnknownCallers(2))),
+                        ],
+                    ),
+                    self.chip_row(
+                        "Take a message when you don't answer",
+                        vec![
+                            ("Off".to_owned(), a == 0, Message::Mobile(MobileMsg::AnsweringMachine(0))),
+                            ("After 15 s".to_owned(), a == 15, Message::Mobile(MobileMsg::AnsweringMachine(15))),
+                            ("After 25 s".to_owned(), a == 25, Message::Mobile(MobileMsg::AnsweringMachine(25))),
+                        ],
+                    ),
+                    text(
+                        "Screen answers for you with the microphone off and shows what the caller says; \
+                         Pick up turns it into a call. A message is kept as text under the call in \
+                         Recents. Recognised on the phone; no audio is kept. Off: the carrier's voicemail \
+                         (which may answer first).",
+                    )
+                    .size(12.0)
+                    .color(p.text_subtle),
+                ]
+                .spacing(14)
+                .padding([12, 14]),
+            )
+            .bordered(true)
+            .into_element()
+        } else {
+            Space::new().height(Length::Fixed(0.0)).into()
+        };
+
         let mut col = column![self.st_section("SIMs"), sims].spacing(8);
+        if self.dictation_ok {
+            col = col.push(self.st_section("Calls")).push(calls);
+        }
         if on.len() > 1 {
             col = col.push(self.st_section("Preferred SIM")).push(prefs);
         }

@@ -43,6 +43,9 @@ impl PhoneShell {
         subs.push(self.mtheme.subscription().map(Message::Theme));
         subs.push(iced::time::every(Duration::from_secs(5)).map(|_| Message::Tick));
         // voice typing: the level meter while listening
+        if self.screening_active() {
+            subs.push(iced::time::every(Duration::from_millis(200)).map(|_| Message::Screen(crate::call_screen::ScreenMsg::Tick)));
+        }
         if matches!(self.dictation, crate::dictation::State::Listening(..)) {
             subs.push(iced::time::every(Duration::from_millis(100)).map(|_| Message::DictateTick));
         }

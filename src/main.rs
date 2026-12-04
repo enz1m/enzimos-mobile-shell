@@ -5,6 +5,7 @@ mod screenshot;
 mod screen_record;
 mod share_sheet;
 mod dictation;
+mod call_screen;
 mod web_downloads;
 mod web_shortcuts;
 mod android_view;
@@ -871,6 +872,12 @@ struct PhoneShell {
     /// Settings → App permissions
     perms: Vec<enzim_phone::PermissionEntry>,
     call_dtmf_log: String,
+    /// Call screening on the call now (call_screen.rs)
+    screening: Option<call_screen::Session>,
+    /// Screened calls and messages, for Recents
+    screened: Vec<call_screen::Screened>,
+    /// Counts ringing calls: the answering machine's timer belongs to one
+    ring_serial: u64,
     /// Why the last Hold / Swap / Merge didn't work (shown on the call screen until the call changes)
     call_note: Option<String>,
 }

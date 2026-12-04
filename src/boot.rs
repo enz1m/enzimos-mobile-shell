@@ -323,6 +323,9 @@ impl PhoneShell {
                 chooser_return_to: None,
                 perms: Vec::new(),
                 call_dtmf_log: String::new(),
+                screening: None,
+                screened: call_screen::load(),
+                ring_serial: 0,
                 call_note: None,
             },
             Task::batch(open_tasks.into_iter().chain([theme_task.map(Message::Theme)]).chain(

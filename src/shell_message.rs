@@ -145,6 +145,8 @@ pub(crate) enum Message {
     /// Hold / resume, swap to the held call, merge the two (phone services `calls.*`)
     CallOp(&'static str),
     CallOpDone(Option<String>),
+    /// Call screening and the answering machine
+    Screen(crate::call_screen::ScreenMsg),
     /// The "Call ended" moment is over
     CallEndedDone,
     CallDtmf(&'static str),
