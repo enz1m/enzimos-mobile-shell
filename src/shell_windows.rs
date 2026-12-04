@@ -226,6 +226,11 @@ impl PhoneShell {
         if self.drawer_visible {
             self.drawer_kb.set(1.0);
         }
+        // voice typing's word-by-word recogniser loads its model now (some seconds), not at the
+        // first tap on the microphone
+        if self.dictation_ok && self.config.keyboard_voice {
+            std::thread::spawn(crate::dictation::ensure_streaming);
+        }
         // asked for again while sliding away: it slides back up
         if let Some(id) = self.osk_leaving.take() {
             self.osk_window = Some(id);
@@ -261,7 +266,7 @@ impl PhoneShell {
         // (what the keyboard learned, to disk)
         osk_predict::save();
         // voice typing stops with the keyboard: what it heard isn't typed anywhere
-        if let crate::dictation::State::Listening(stop, _, _) = &self.dictation {
+        if let crate::dictation::State::Listening(stop, ..) = &self.dictation {
             stop.store(true, std::sync::atomic::Ordering::Relaxed);
             self.dictation_discard = true;
         }

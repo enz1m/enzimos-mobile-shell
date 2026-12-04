@@ -1302,7 +1302,7 @@ impl PhoneShell {
             self.sys_switch(
                 "Voice typing",
                 if self.dictation_ok {
-                    "The microphone above the keys: what you say is typed. Recognised on the phone (Whisper); nothing is sent anywhere"
+                    "The microphone above the keys: what you say is typed, word by word in English. Recognised on the phone; nothing is sent anywhere"
                 } else {
                     "Needs the on-device AI package (enzui-mobile-ai)"
                 },

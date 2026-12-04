@@ -1474,7 +1474,15 @@ impl PhoneShell {
         if self.dictation.busy() {
             let accent = p.accent;
             let listening = self.dictation_level();
-            let label = if listening.is_some() { "Listening…" } else { "Typing what you said…" };
+            // word by word: the words so far (their end, as much as fits)
+            let label = match (listening, self.dictation_heard()) {
+                (Some(_), Some(words)) => {
+                    let n = words.chars().count();
+                    if n > 34 { format!("…{}", words.chars().skip(n - 33).collect::<String>()) } else { words }
+                }
+                (Some(_), None) => "Listening…".to_owned(),
+                _ => "Typing what you said…".to_owned(),
+            };
             let meter: Element<'_, Message> = match listening {
                 Some(level) => {
                     // five bars, as tall as the voice is loud

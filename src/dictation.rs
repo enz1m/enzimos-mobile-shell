@@ -1,18 +1,23 @@
 //! Voice typing (Gboard's mic key; enzimOS desktop's Dictation): the keyboard's microphone records
 //! through the phone service (`Microphone.OpenStreamWithMode`, the "voice" processing: noise
-//! suppression and automatic gain), the speech is recognised on the phone by enzimOS's local
-//! inference service (`enzimos-inference`, whisper.cpp's Whisper base by default; nothing leaves
-//! the phone) and the words are typed where the keyboard types.
+//! suppression and automatic gain), the speech is recognised on the phone (nothing leaves it) and
+//! the words are typed where the keyboard types.
 //!
-//! A take ends with a tap, or by itself a second and a half after the speaking stops (the
-//! desktop's hands-free take), or after a minute (the service's limit). Nothing said: nothing is
-//! sent. The audio is never written to disk here; the service deletes its working copy.
+//! In English, word by word, as on the desktop: the resident streaming recogniser
+//! (`enzimos-streaming-speech`, Kroko's streaming Zipformer with Silero's voice detection) gets the
+//! microphone itself and sends the words as they are heard, shown in the keyboard's strip. In other
+//! languages, or until that recogniser has loaded, the take is recorded and recognised after it
+//! ends by enzimOS's local inference service (`enzimos-inference`, whisper.cpp's Whisper base).
+//!
+//! A take ends with a tap, or by itself after a pause once something was said, or after a minute.
+//! Nothing said: nothing is typed. The audio is never written to disk here; the inference service
+//! deletes its working copy.
 
 use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::Path;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 /// The service's socket (root's runtime folder is /tmp in the shell)
@@ -22,13 +27,19 @@ const RATE: u32 = 16_000;
 const MAX_SECONDS: u64 = 58;
 /// The speech model, unless the service has another default
 const DEFAULT_MODEL: &str = "whisper-base";
+/// The streaming recogniser: its runtime (`launch`, the worker, its libraries and models) and socket
+const STREAMING: &str = "/usr/lib/enzimos-inference/streaming-speech";
+pub const STREAMING_SOCKET: &str = "/tmp/enzimos-streaming-speech/service.sock";
+/// A word-by-word take ends this long after the words stopped changing
+const STREAMING_PAUSE: Duration = Duration::from_millis(1800);
 
 #[derive(Debug, Clone, Default)]
 pub enum State {
     #[default]
     Idle,
-    /// recording: its stop switch and how loud it is now (0–1000)
-    Listening(Arc<AtomicBool>, Arc<AtomicU32>, Instant),
+    /// recording: its stop switch, how loud it is now (0–1000), since when, and the words heard so
+    /// far (word by word: the streaming recogniser)
+    Listening(Arc<AtomicBool>, Arc<AtomicU32>, Instant, Arc<Mutex<String>>),
     Transcribing,
 }
 
@@ -49,8 +60,21 @@ pub fn available() -> bool {
 /// nothing was said.
 /// `language`: the keyboard's (its code is Whisper's too): recognising in a known language skips
 /// detecting it, a whole pass of the model
-pub async fn take(stop: Arc<AtomicBool>, level: Arc<AtomicU32>, language: String) -> Result<String, String> {
+pub async fn take(stop: Arc<AtomicBool>, level: Arc<AtomicU32>, heard: Arc<Mutex<String>>, language: String) -> Result<String, String> {
     let fd = crate::phone_api::open_microphone(RATE, 1, "voice").await?;
+    if streams(&language) {
+        match UnixStream::connect(STREAMING_SOCKET) {
+            Ok(socket) => {
+                return tokio::task::spawn_blocking(move || stream(socket, fd, &stop, &level, &heard))
+                    .await
+                    .map_err(|e| e.to_string())?;
+            }
+            // (still loading, or not started yet: this take goes to Whisper)
+            Err(_) => {
+                std::thread::spawn(ensure_streaming);
+            }
+        }
+    }
     let pcm = tokio::task::spawn_blocking(move || record(fd, &stop, &level))
         .await
         .map_err(|e| e.to_string())??;
@@ -121,6 +145,169 @@ fn record(fd: std::os::fd::OwnedFd, stop: &AtomicBool, level: &AtomicU32) -> Res
     }
     level.store(0, Ordering::Relaxed);
     Ok(if spoke { pcm } else { Vec::new() })
+}
+
+/// Word by word in this language: the streaming recogniser (English) is installed
+fn streams(language: &str) -> bool {
+    language.split(['-', '_']).next() == Some("en") && Path::new(STREAMING).join("launch").exists()
+}
+
+static STREAMING_WORKER: Mutex<Option<std::process::Child>> = Mutex::new(None);
+
+/// The streaming recogniser running, or starting (it takes a while to load its model: started when
+/// the keyboard first opens, so it's ready by the first take). True when it answers now.
+pub fn ensure_streaming() -> bool {
+    if UnixStream::connect(STREAMING_SOCKET).is_ok() {
+        return true;
+    }
+    let Ok(mut worker) = STREAMING_WORKER.lock() else { return false };
+    if let Some(child) = worker.as_mut()
+        && matches!(child.try_wait(), Ok(None))
+    {
+        return false; // loading
+    }
+    let launch = Path::new(STREAMING).join("launch");
+    let ready = std::process::Command::new(&launch).arg("--ready").env("HOME", "/root").status().is_ok_and(|s| s.success());
+    if !ready {
+        return false;
+    }
+    let dir = Path::new(STREAMING_SOCKET).parent().unwrap_or(Path::new("/tmp"));
+    let _ = std::fs::create_dir_all(dir);
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700));
+    }
+    // (left by a worker that ended: binding would fail)
+    let _ = std::fs::remove_file(STREAMING_SOCKET);
+    let log = std::fs::OpenOptions::new().create(true).append(true).open("/tmp/enzimos-streaming-speech.log").ok();
+    let mut cmd = std::process::Command::new(&launch);
+    cmd.arg(STREAMING_SOCKET)
+        .env("HOME", "/root")
+        // the phone's fast cores, one best path: real time several times over on a 2020 phone
+        .env("ENZ_SPEECH_THREADS", "4")
+        .env("ENZ_SPEECH_DECODING", "greedy_search")
+        .stdin(std::process::Stdio::null());
+    if let Some(l) = log {
+        if let Ok(l2) = l.try_clone() {
+            cmd.stdout(l2);
+        }
+        cmd.stderr(l);
+    }
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0);
+    }
+    match cmd.spawn() {
+        Ok(child) => *worker = Some(child),
+        Err(e) => log::warn!("streaming speech: {e}"),
+    }
+    false
+}
+
+/// One word-by-word take: the microphone goes to the recogniser with the request, the words come
+/// back as they are heard (into `heard`), and the take ends with `stop`, a pause once something
+/// was said, nothing said in 8 s, or a minute. The whole text, recognised to the end.
+fn stream(socket: UnixStream, mic: std::os::fd::OwnedFd, stop: &AtomicBool, level: &AtomicU32, heard: &Mutex<String>) -> Result<String, String> {
+    use std::os::fd::AsRawFd;
+    // the request: manual ('m': the take's end is ours), at most 60 s; the microphone with it
+    send_with_fd(&socket, b"m\x3c", mic.as_raw_fd()).map_err(|e| format!("streaming speech: {e}"))?;
+    drop(mic);
+    let mut socket = socket;
+    socket.set_read_timeout(Some(Duration::from_millis(100))).ok();
+    let started = Instant::now();
+    let mut changed = Instant::now();
+    let (mut finishing, mut words, mut pending) = (false, String::new(), Vec::<u8>::new());
+    let mut buf = [0u8; 4096];
+    let finish = |s: &mut UnixStream, finishing: &mut bool| {
+        if !*finishing {
+            *finishing = true;
+            let _ = s.write_all(b"f");
+        }
+    };
+    let result = loop {
+        if stop.load(Ordering::Relaxed)
+            || (!words.is_empty() && changed.elapsed() > STREAMING_PAUSE)
+            || started.elapsed() > Duration::from_secs(59)
+        {
+            finish(&mut socket, &mut finishing);
+        }
+        if words.is_empty() && !finishing && started.elapsed() > Duration::from_secs(8) {
+            break Ok(String::new()); // nothing said (closing cancels the take)
+        }
+        if finishing && started.elapsed() > Duration::from_secs(70) {
+            break Err("the recogniser didn't finish".into());
+        }
+        match socket.read(&mut buf) {
+            Ok(0) => break if words.is_empty() { Err("the recogniser stopped".into()) } else { Ok(words.clone()) },
+            Ok(n) => pending.extend_from_slice(&buf[..n]),
+            Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut | std::io::ErrorKind::Interrupted) => continue,
+            Err(e) => break Err(e.to_string()),
+        }
+        let mut done = None;
+        while let Some(end) = pending.iter().position(|b| *b == b'\n') {
+            let line: Vec<u8> = pending.drain(..=end).collect();
+            let line = String::from_utf8_lossy(&line[..line.len() - 1]).into_owned();
+            let (kind, text) = line.split_once('\t').unwrap_or((&line, ""));
+            match kind {
+                // the loudest sample of the last 64 ms
+                "level" => {
+                    let peak = text.parse::<f32>().unwrap_or(0.0);
+                    level.store(((peak / 9000.0).min(1.0) * 1000.0) as u32, Ordering::Relaxed);
+                }
+                "partial" => {
+                    if text != words {
+                        words = text.to_owned();
+                        changed = Instant::now();
+                        if let Ok(mut h) = heard.lock() {
+                            *h = words.clone();
+                        }
+                    }
+                }
+                "transcribing" => {
+                    finishing = true;
+                    level.store(0, Ordering::Relaxed);
+                }
+                "final" => done = Some(Ok(if text.trim().is_empty() { words.clone() } else { text.to_owned() })),
+                "error" => done = Some(Err(text.to_owned())),
+                _ => {}
+            }
+        }
+        if let Some(d) = done {
+            break d;
+        }
+    };
+    level.store(0, Ordering::Relaxed);
+    result.map(|t| clean(&t))
+}
+
+/// `data` with a file descriptor passed along (SCM_RIGHTS)
+fn send_with_fd(socket: &UnixStream, data: &[u8], fd: std::os::fd::RawFd) -> std::io::Result<()> {
+    use std::os::fd::AsRawFd;
+    unsafe {
+        let mut iov = libc::iovec { iov_base: data.as_ptr() as *mut libc::c_void, iov_len: data.len() };
+        let space = libc::CMSG_SPACE(std::mem::size_of::<libc::c_int>() as u32) as usize;
+        let mut control = vec![0u8; space];
+        let mut msg: libc::msghdr = std::mem::zeroed();
+        msg.msg_iov = &mut iov;
+        msg.msg_iovlen = 1;
+        msg.msg_control = control.as_mut_ptr() as *mut libc::c_void;
+        msg.msg_controllen = space as _;
+        let cmsg = libc::CMSG_FIRSTHDR(&msg);
+        (*cmsg).cmsg_level = libc::SOL_SOCKET;
+        (*cmsg).cmsg_type = libc::SCM_RIGHTS;
+        (*cmsg).cmsg_len = libc::CMSG_LEN(std::mem::size_of::<libc::c_int>() as u32) as _;
+        std::ptr::write_unaligned(libc::CMSG_DATA(cmsg) as *mut libc::c_int, fd);
+        let sent = libc::sendmsg(socket.as_raw_fd(), &msg, libc::MSG_NOSIGNAL);
+        if sent < 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        if (sent as usize) < data.len() {
+            // (the descriptor went with the first bytes)
+            let mut s = socket;
+            s.write_all(&data[sent as usize..])?;
+        }
+    }
+    Ok(())
 }
 
 fn wav(pcm: &[i16]) -> Vec<u8> {
@@ -355,10 +542,11 @@ impl PhoneShell {
                     }
                     let stop = Arc::new(AtomicBool::new(false));
                     let level = Arc::new(AtomicU32::new(0));
-                    self.dictation = State::Listening(stop.clone(), level.clone(), Instant::now());
-                    Task::perform(take(stop, level, self.config.keyboard_language.clone()), Message::DictateDone)
+                    let heard = Arc::new(Mutex::new(String::new()));
+                    self.dictation = State::Listening(stop.clone(), level.clone(), Instant::now(), heard.clone());
+                    Task::perform(take(stop, level, heard, self.config.keyboard_language.clone()), Message::DictateDone)
                 }
-                State::Listening(stop, _, _) => {
+                State::Listening(stop, ..) => {
                     stop.store(true, Ordering::Relaxed);
                     self.dictation = State::Transcribing;
                     Task::none()
@@ -366,12 +554,41 @@ impl PhoneShell {
                 State::Transcribing => Task::none(),
             },
             Message::DictateCancel => {
-                if let State::Listening(stop, _, _) = &self.dictation {
+                if let State::Listening(stop, ..) = &self.dictation {
                     stop.store(true, Ordering::Relaxed);
                 }
                 self.dictation_discard = true;
                 self.dictation = State::Idle;
                 Task::none()
+            }
+            Message::DictateType(text) => {
+                self.osk_compose.end_word("");
+                // the shell's own fields take the words straight: its windows share one Wayland
+                // text-input, which the keyboard's window (redrawn all through the take) leaves
+                // off, so text committed through the compositor would be dropped
+                let join = |cur: &str, t: &str| {
+                    let t = t.trim_start();
+                    if cur.is_empty() || cur.ends_with(char::is_whitespace) { format!("{cur}{t}") } else { format!("{cur} {t}") }
+                };
+                if let Some(sheet) = self.share.as_ref() {
+                    return if sheet.to.is_some() {
+                        let note = join(&sheet.note, &text);
+                        self.update(Message::Share(crate::share_sheet::ShareMsg::Note(note)))
+                    } else {
+                        let q = join(&sheet.people_query, &text);
+                        self.update(Message::Share(crate::share_sheet::ShareMsg::PeopleQuery(q)))
+                    };
+                }
+                if let Some((_, _, _, reply)) = self.notif_reply.as_ref() {
+                    let r = join(reply, &text);
+                    return self.update(Message::NotifReplyText(r));
+                }
+                if self.drawer_visible {
+                    let q = join(&self.drawer_search, &text);
+                    return self.update(Message::DrawerSearchChanged(q));
+                }
+                bridge::send_command(&BridgeCommand::InputText { text });
+                self.osk_refresh()
             }
             Message::DictateTick => {
                 // (the take ended by itself: the pause after speaking)
@@ -385,9 +602,9 @@ impl PhoneShell {
                         // a space before it when it would run into a word
                         let before = self.osk_ctx.before.chars().last();
                         let text = if before.is_some_and(|c| !c.is_whitespace()) { format!(" {t}") } else { t };
-                        self.osk_compose.end_word("");
-                        bridge::send_command(&BridgeCommand::InputText { text });
-                        self.osk_refresh()
+                        // (a moment later: the field the words go to has its text-input on again
+                        // once the strip is redrawn; text committed meanwhile is dropped)
+                        Task::perform(async move { tokio::time::sleep(Duration::from_millis(250)).await; text }, Message::DictateType)
                     }
                     Ok(_) => Task::none(),
                     Err(e) => {
@@ -404,7 +621,15 @@ impl PhoneShell {
     /// While listening: is it still? (the take may have ended on its own in the pause)
     pub(crate) fn dictation_level(&self) -> Option<f32> {
         match &self.dictation {
-            State::Listening(_, level, _) => Some(level.load(Ordering::Relaxed) as f32 / 1000.0),
+            State::Listening(_, level, ..) => Some(level.load(Ordering::Relaxed) as f32 / 1000.0),
+            _ => None,
+        }
+    }
+
+    /// While listening word by word: the words heard so far
+    pub(crate) fn dictation_heard(&self) -> Option<String> {
+        match &self.dictation {
+            State::Listening(.., heard) => heard.lock().ok().map(|h| h.clone()).filter(|h| !h.is_empty()),
             _ => None,
         }
     }

@@ -179,6 +179,8 @@ pub(crate) enum Message {
     DictateCancel,
     DictateTick,
     DictateDone(Result<String, String>),
+    /// What was recognised, typed a moment after the take (the keyboard's strip back first)
+    DictateType(String),
     ScreenRecordTile,
     ScreenRecordSound(screen_record::Sound),
     ScreenRecordStart,
