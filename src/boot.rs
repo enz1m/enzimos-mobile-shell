@@ -347,6 +347,7 @@ impl PhoneShell {
                 ai_tool: None,
                 ai_tool_busy: false,
                 ai_answer: None,
+                ai_summary: None,
                 logs_result: None,
                 link_status: None,
                 link_addr: String::new(),

@@ -909,6 +909,8 @@ struct PhoneShell {
     ai_tool: Option<(String, Result<String, String>)>,
     ai_tool_busy: bool,
     ai_answer: Option<(String, Option<Result<String, String>>)>,
+    /// Control Center's notification summary (ai_view.rs)
+    ai_summary: Option<Result<String, String>>,
     /// Recorder and Reminders (their apps)
     recorder: recorder::State,
     reminders: reminders::State,

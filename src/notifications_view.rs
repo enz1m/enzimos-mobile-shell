@@ -138,9 +138,12 @@ impl PhoneShell {
         }
 
         let mut list = column![].spacing(8).width(Length::Fill);
-        // the apps' work in progress first (activity.rs)
+        // the apps' work in progress first (activity.rs), then a summary of the rest (AI)
         if let Some(a) = self.view_activities() {
             list = list.push(a);
+        }
+        if let Some(s) = self.view_notif_summary() {
+            list = list.push(s);
         }
         if items.is_empty() {
             list = list.push(

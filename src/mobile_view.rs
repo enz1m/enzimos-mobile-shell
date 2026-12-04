@@ -585,6 +585,14 @@ impl PhoneShell {
             .push(network)
             .push(self.st_section("Calling"))
             .push(calling)
+            // forwarding, call waiting, caller ID, fixed numbers, voicemail number: Android's screen
+            .push(self.st_card(self.st_action_row(
+                "phone-forwarded",
+                "Forwarding, call waiting and more",
+                Some("Android's call settings".to_owned()),
+                StTone::Normal,
+                Message::Android(android_view::AndroidMsg::OpenApp("com.android.phone/.CallFeaturesSetting".to_owned())),
+            )))
             .into()
     }
 }

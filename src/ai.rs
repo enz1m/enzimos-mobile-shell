@@ -119,7 +119,25 @@ pub fn chat(at: &Where, system: &str, user: &str, max_tokens: u32) -> Result<Str
     if text.is_empty() {
         return Err("The model gave no answer".into());
     }
-    Ok(strip_thinking(&text))
+    Ok(plain(&strip_thinking(&text)))
+}
+
+/// Markdown the model may use, as plain text (the shell shows text): no bold markers or
+/// heading signs, bullets as •
+fn plain(t: &str) -> String {
+    t.lines()
+        .map(|l| {
+            let l = l.replace("**", "").replace("__", "");
+            let trimmed = l.trim_start();
+            let indent = &l[..l.len() - trimmed.len()];
+            if let Some(rest) = trimmed.strip_prefix("- ").or_else(|| trimmed.strip_prefix("* ")) {
+                format!("{indent}• {rest}")
+            } else {
+                format!("{indent}{}", trimmed.trim_start_matches('#').trim_start())
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// An error message in an OpenAI-style error reply
@@ -218,6 +236,11 @@ pub fn remove_phone_model() -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn markdown_goes() {
+        assert_eq!(super::plain("- **Call**: x\n## Head"), "• Call: x\nHead");
+    }
+
     #[test]
     fn thinking_goes() {
         assert_eq!(super::strip_thinking("<think>hm</think>\nHello"), "Hello");

@@ -26,6 +26,9 @@ pub enum AiMsg {
     /// keyboard: the result replaces the text, or is dropped
     ToolApply,
     ToolDismiss,
+    /// Control Center: the notifications in a few lines, and the result
+    Summarize,
+    Summary(Result<String, String>),
     /// search: ask the model, and its answer
     Ask(String),
     Answer(String, Result<String, String>),
@@ -178,6 +181,43 @@ impl PhoneShell {
                 self.ai_tool = None;
                 Task::none()
             }
+            AiMsg::Summarize => {
+                // the notifications as the person sees them (no app internals)
+                let mut lines: Vec<String> = self
+                    .hw
+                    .notifications
+                    .iter()
+                    .filter(|n| n.clearable && !n.title.trim().is_empty())
+                    .take(30)
+                    .map(|n| format!("{}: {} — {}", if n.app_label.is_empty() { &n.app } else { &n.app_label }, n.title, n.text.chars().take(200).collect::<String>()))
+                    .collect();
+                lines.extend(self.linux_notifications.iter().take(10).map(|n| format!("{}: {} — {}", n.app_name, n.summary, n.body.chars().take(200).collect::<String>())));
+                if lines.is_empty() {
+                    return Task::none();
+                }
+                self.ai_summary = Some(Err("Summarizing…".into()));
+                let at = self.ai_where();
+                let text = lines.join("\n");
+                Task::perform(
+                    async move {
+                        tokio::task::spawn_blocking(move || {
+                            crate::ai::chat(
+                                &at,
+                                "Summarize these phone notifications for their owner in at most four short bullet points: what needs attention first. Use only what they say.",
+                                &text,
+                                200,
+                            )
+                        })
+                        .await
+                        .unwrap_or_else(|e| Err(e.to_string()))
+                    },
+                    |r| Message::Ai(AiMsg::Summary(r)),
+                )
+            }
+            AiMsg::Summary(r) => {
+                self.ai_summary = Some(r);
+                Task::none()
+            }
             AiMsg::Ask(q) => {
                 if q.trim().is_empty() || self.ai_answer.as_ref().is_some_and(|a| a.0 == q && a.1.is_none()) {
                     return Task::none();
@@ -326,6 +366,26 @@ impl PhoneShell {
             }
         }
         iced::widget::scrollable(col).height(Length::Fill).into()
+    }
+
+    /// Control Center: Summarize, or the summary
+    pub(crate) fn view_notif_summary(&self) -> Option<Element<'_, Message>> {
+        let count = self.hw.notifications.iter().filter(|n| n.clearable).count() + self.linux_notifications.len();
+        if !self.ai_on() || count < 3 {
+            return None;
+        }
+        let p = self.palette();
+        let body: Element<'_, Message> = match &self.ai_summary {
+            Some(Ok(t)) => column![text(t.clone()).size(14.0).color(p.text), enz_button("Again", Message::Ai(AiMsg::Summarize)).kind(ButtonKind::Quiet).into_element()].spacing(6).into(),
+            Some(Err(e)) => text(e.clone()).size(13.0).color(p.text_muted).into(),
+            None => enz_button(format!("Summarize {count} notifications"), Message::Ai(AiMsg::Summarize)).kind(ButtonKind::Secondary).icon("sparkles").into_element(),
+        };
+        let bg = p.surface_elevated;
+        Some(container(body).padding([10, 14]).width(Length::Fill).style(move |_| container::Style {
+            background: Some(Background::Color(bg)),
+            border: Border { radius: 18.0.into(), ..Default::default() },
+            ..Default::default()
+        }).into())
     }
 
     /// Search: "Ask" for the query, and the answer once it came
