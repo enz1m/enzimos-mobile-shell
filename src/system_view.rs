@@ -927,6 +927,9 @@ impl PhoneShell {
         ]) {
             col = col.push(self.st_section("Data & NFC")).push(card);
         }
+        if let Some(card) = self.view_hotspot() {
+            col = col.push(self.st_section("Hotspot")).push(card);
+        }
         if let Some(card) = self.sys_card(vec![
             self.sys_android_row("wifi", "Hotspot & tethering", "Share the connection over Wi-Fi, USB or Bluetooth", "tether"),
             self.sys_android_row("shield", "VPN", "Android's VPN apps and profiles", "vpn"),

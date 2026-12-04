@@ -17,6 +17,7 @@ mod welcome;
 mod recorder;
 mod reminders;
 mod contact_tone;
+mod hotspot;
 mod web_downloads;
 mod web_shortcuts;
 mod android_view;
@@ -912,6 +913,8 @@ struct PhoneShell {
     ai_answer: Option<(String, Option<Result<String, String>>)>,
     /// Control Center's notification summary (ai_view.rs)
     ai_summary: Option<Result<String, String>>,
+    /// Settings → Network: the Wi-Fi hotspot (hotspot.rs)
+    hotspot: hotspot::Hot,
     /// Phone → Contacts: a person's ringtone being chosen (contact_tone.rs)
     contact_tone: Option<contact_tone::Picker>,
     /// Recorder and Reminders (their apps)

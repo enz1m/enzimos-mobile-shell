@@ -161,6 +161,8 @@ pub(crate) enum Message {
     Recorder(crate::recorder::RecMsg),
     /// A contact's ringtone
     ContactTone(crate::contact_tone::ToneMsg),
+    /// The Wi-Fi hotspot
+    Hotspot(crate::hotspot::HotMsg),
     Reminders(crate::reminders::RemMsg),
     /// The search index, built
     SearchIndex(std::sync::Arc<crate::search::Index>),

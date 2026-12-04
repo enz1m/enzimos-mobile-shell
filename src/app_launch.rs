@@ -74,6 +74,7 @@ impl PhoneShell {
         match view {
             BuiltinView::Settings(SettingsPage::Network) => {
                 fetches.push(fetch_items(BridgeCommand::GetWifiNetworks, Message::WifiLoaded));
+                fetches.push(self.update_hotspot(crate::hotspot::HotMsg::Load));
             }
             BuiltinView::Settings(SettingsPage::Mobile | SettingsPage::SimDetail | SettingsPage::Hub) => {
                 fetches.push(Self::load_mobile_info_task());

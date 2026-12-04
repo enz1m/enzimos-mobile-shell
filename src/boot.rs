@@ -336,6 +336,7 @@ impl PhoneShell {
                 welcome_step: 0,
                 recorder: Default::default(),
                 contact_tone: None,
+                hotspot: Default::default(),
                 reminders: Default::default(),
                 focus_editing: None,
                 ai_url_draft: None,
