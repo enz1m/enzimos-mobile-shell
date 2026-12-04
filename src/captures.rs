@@ -176,6 +176,37 @@ impl PhoneShell {
                     self.linux_notifications.retain(|n| n.id != screenshot::SCREENSHOT_NOTIF);
                     Task::batch([close, self.launch_by_id("io.github.enzui.Photos.desktop")])
                 }
+                Message::ScreenshotPreviewShare => {
+                    let close = self.close_screenshot_preview();
+                    // (its banner goes too, if it's still up)
+                    let close = if self.heads_up.as_ref().is_some_and(|h| h.0 == "Screenshots") {
+                        Task::batch([close, self.update(Message::DismissHeadsUp)])
+                    } else {
+                        close
+                    };
+                    self.linux_notifications.retain(|n| n.id != screenshot::SCREENSHOT_NOTIF);
+                    match self.last_screenshot.clone() {
+                        Some(path) => Task::batch([close, self.update(Message::ShareFiles(vec![path]))]),
+                        None => close,
+                    }
+                }
+                Message::ScreenshotPreviewDelete => {
+                    let close = self.close_screenshot_preview();
+                    // (its banner goes too, if it's still up)
+                    let close = if self.heads_up.as_ref().is_some_and(|h| h.0 == "Screenshots") {
+                        Task::batch([close, self.update(Message::DismissHeadsUp)])
+                    } else {
+                        close
+                    };
+                    self.linux_notifications.retain(|n| n.id != screenshot::SCREENSHOT_NOTIF);
+                    if let Some(path) = self.last_screenshot.take()
+                        && let Err(e) = std::fs::remove_file(&path)
+                    {
+                        log::warn!("delete {}: {e}", path.display());
+                    }
+                    self.status_toast = Some("Screenshot deleted".into());
+                    close
+                }
                 Message::ScreenshotSaved(result) => {
                     let preview = if result.is_ok() { self.show_screenshot_preview() } else { Task::none() };
                     if let Ok(name) = &result {

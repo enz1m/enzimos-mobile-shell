@@ -159,6 +159,9 @@ pub(crate) enum Message {
     LockTimerTick,
     /// The screenshot preview was tapped (opens Photos)
     ScreenshotPreviewTap,
+    /// The preview's own buttons: share the screenshot, delete it
+    ScreenshotPreviewShare,
+    ScreenshotPreviewDelete,
     /// A finger on the heads-up banner: down / moved (its y), lifted (the app to open on a tap)
     BannerDown(f32),
     BannerDrag(f32),

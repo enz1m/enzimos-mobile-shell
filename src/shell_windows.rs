@@ -102,7 +102,28 @@ impl PhoneShell {
             shadow: Shadow { color: Color::from_rgba(0.0, 0.0, 0.0, 0.45), offset: Vector::new(0.0, 2.0), blur_radius: 8.0 },
             ..Default::default()
         });
-        iced::widget::mouse_area(picture).on_press(Message::ScreenshotPreviewTap).into()
+        // Share and Delete over its foot (Android's preview), the picture opens Photos
+        let round = |icon: &'static str, msg: Message| {
+            button(container(enz_icon(icon).size(15.0).tint(Color::WHITE).into_element()).center_x(Length::Fixed(32.0)).center_y(Length::Fixed(32.0)))
+                .on_press(msg)
+                .padding(0)
+                .width(Length::Fixed(32.0))
+                .height(Length::Fixed(32.0))
+                .style(|_, st| button::Style {
+                    background: Some(Background::Color(Color::from_rgba(0.0, 0.0, 0.0, if matches!(st, button::Status::Pressed) { 0.85 } else { 0.62 }))),
+                    border: Border { radius: 16.0.into(), ..Default::default() },
+                    ..Default::default()
+                })
+        };
+        let actions = container(
+            row![round("share-2", Message::ScreenshotPreviewShare), round("trash-2", Message::ScreenshotPreviewDelete)].spacing(8),
+        )
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .center_x(Length::Fill)
+        .align_y(iced::alignment::Vertical::Bottom)
+        .padding(iced::Padding { bottom: 10.0, ..Default::default() });
+        iced::widget::stack![iced::widget::mouse_area(picture).on_press(Message::ScreenshotPreviewTap), actions].into()
     }
 
     pub(crate) fn close_volume_hud(&mut self) -> Task<Message> {
