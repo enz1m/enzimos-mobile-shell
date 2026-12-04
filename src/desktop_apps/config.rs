@@ -153,6 +153,9 @@ pub struct ShellConfig {
     /// Call recording says "this call is being recorded" into the call
     #[serde(default)]
     pub announce_recording: bool,
+    /// The first-start screens were seen (welcome.rs; an existing settings file counts as seen)
+    #[serde(default = "default_true")]
+    pub welcomed: bool,
     /// Where the language model runs: 0 off, 1 this phone, 2 a provider (ai.rs)
     #[serde(default)]
     pub ai_mode: u8,
@@ -462,6 +465,7 @@ impl Default for ShellConfig {
             answering_machine_s: 0,
             announce_recording: false,
             ai_mode: 0,
+            welcomed: false,
             focus_modes: Vec::new(),
             focus_active: None,
             ai_url: String::new(),

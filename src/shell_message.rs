@@ -155,6 +155,8 @@ pub(crate) enum Message {
     Focus(crate::focus::FocusMsg),
     /// The apps' work in progress, looked at again
     ActivityTick,
+    /// The first-start screens
+    Welcome(crate::welcome::WelcomeMsg),
     /// The search index, built
     SearchIndex(std::sync::Arc<crate::search::Index>),
     /// Settings → About: collect logs for a bug report, and where they went

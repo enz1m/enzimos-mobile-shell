@@ -333,6 +333,7 @@ impl PhoneShell {
                 sms_filter: 0,
                 focus_sched: None,
                 activity: Vec::new(),
+                welcome_step: 0,
                 focus_editing: None,
                 ai_url_draft: None,
                 ai_model_draft: None,

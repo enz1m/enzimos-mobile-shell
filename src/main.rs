@@ -13,6 +13,7 @@ mod ai;
 mod ai_view;
 mod focus;
 mod activity;
+mod welcome;
 mod web_downloads;
 mod web_shortcuts;
 mod android_view;
@@ -903,6 +904,8 @@ struct PhoneShell {
     ai_tool: Option<(String, Result<String, String>)>,
     ai_tool_busy: bool,
     ai_answer: Option<(String, Option<Result<String, String>>)>,
+    /// The first-start screen shown (welcome.rs)
+    welcome_step: usize,
     /// The apps' work in progress (activity.rs)
     activity: Vec<activity::Job>,
     /// Focus: the scheduled mode on now (focus.rs), the mode whose settings show
@@ -1280,6 +1283,8 @@ impl PhoneShell {
             _ if self.alarm_ringing.is_some() => self.view_alarm_ringing(self.alarm_ringing.as_ref().unwrap()),
             _ if self.locked => self.view_notif_menu_over(self.view_lockscreen(), false),
             _ if !self.consent_queue.is_empty() => self.view_consent(),
+            // first start: the welcome before Home (Settings still opens over it)
+            _ if !self.config.welcomed && self.builtin_view == BuiltinView::None => self.view_welcome(),
             _ => match self.builtin_view {
                 BuiltinView::None => self.view_notif_menu_over(self.view_homescreen(), false),
                 BuiltinView::Settings(page) => self.view_settings(page),
