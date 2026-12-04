@@ -811,7 +811,7 @@ impl PhoneShell {
                                 web_downloads::open(path);
                                 close
                             }
-                            _ => Task::batch([close, self.launch_by_id("io.github.enzui.Photos.desktop")]),
+                            _ => Task::batch([close, self.open_screenshot()]),
                         };
                     }
                     if let Some((title, url, icon)) = self.web_shortcut_asks.remove(&id) {

@@ -3,6 +3,15 @@
 use super::*;
 
 impl PhoneShell {
+    /// The last screenshot in Photos (that picture, not just the library)
+    pub(crate) fn open_screenshot(&mut self) -> Task<Message> {
+        let photos = "io.github.enzui.Photos.desktop".to_owned();
+        match self.last_screenshot.clone().filter(|p| p.exists()) {
+            Some(p) => self.update(Message::OpenFromAndroid(crate::paths::for_apps(&p).to_string_lossy().into_owned(), Some(photos))),
+            None => self.launch_by_id(&photos),
+        }
+    }
+
     /// One of the shell's own notifications (screenshots, recordings): posted like an app's
     pub(crate) fn post_shell_notification(
         &mut self,
@@ -174,7 +183,7 @@ impl PhoneShell {
                 Message::ScreenshotPreviewTap => {
                     let close = self.close_screenshot_preview();
                     self.linux_notifications.retain(|n| n.id != screenshot::SCREENSHOT_NOTIF);
-                    Task::batch([close, self.launch_by_id("io.github.enzui.Photos.desktop")])
+                    Task::batch([close, self.open_screenshot()])
                 }
                 Message::ScreenshotPreviewShare => {
                     let close = self.close_screenshot_preview();
