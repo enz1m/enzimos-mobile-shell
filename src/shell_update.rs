@@ -339,6 +339,18 @@ impl PhoneShell {
             Message::ContactTone(m) => self.update_contact_tone(m),
             Message::Hotspot(m) => self.update_hotspot(m),
             Message::Passwords(m) => self.update_passwords(m),
+            Message::LockApp(id, on) => {
+                self.config.locked_apps.retain(|a| *a != id);
+                if on {
+                    self.config.locked_apps.push(id);
+                }
+                desktop_apps::save_config(&self.config);
+                Task::none()
+            }
+            Message::AppUnlocked(id) => {
+                self.apps_unlocked.insert(id.clone());
+                self.launch_by_id(&id)
+            }
             Message::Reminders(m) => self.update_reminders(m),
             Message::ActivityTick => {
                 let now = crate::activity::jobs();

@@ -153,6 +153,9 @@ pub struct ShellConfig {
     /// Call recording says "this call is being recorded" into the call
     #[serde(default)]
     pub announce_recording: bool,
+    /// Apps that open only after the PIN or fingerprint (app_lock.rs)
+    #[serde(default)]
+    pub locked_apps: Vec<String>,
     /// The first-start screens were seen (welcome.rs; an existing settings file counts as seen)
     #[serde(default = "default_true")]
     pub welcomed: bool,
@@ -466,6 +469,7 @@ impl Default for ShellConfig {
             announce_recording: false,
             ai_mode: 0,
             welcomed: false,
+            locked_apps: Vec::new(),
             focus_modes: Vec::new(),
             focus_active: None,
             ai_url: String::new(),

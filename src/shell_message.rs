@@ -165,6 +165,9 @@ pub(crate) enum Message {
     Hotspot(crate::hotspot::HotMsg),
     /// Passwords
     Passwords(crate::passwords::PwMsg),
+    /// Lock an app behind the PIN (or not); an app's PIN was given: open it
+    LockApp(String, bool),
+    AppUnlocked(String),
     Reminders(crate::reminders::RemMsg),
     /// The search index, built
     SearchIndex(std::sync::Arc<crate::search::Index>),

@@ -19,6 +19,7 @@ mod reminders;
 mod contact_tone;
 mod hotspot;
 mod passwords;
+mod app_lock;
 mod web_downloads;
 mod web_shortcuts;
 mod android_view;
@@ -918,6 +919,8 @@ struct PhoneShell {
     ai_answer: Option<(String, Option<Result<String, String>>)>,
     /// Control Center's notification summary (ai_view.rs)
     ai_summary: Option<Result<String, String>>,
+    /// Locked apps opened since the phone last unlocked (app_lock.rs)
+    apps_unlocked: std::collections::HashSet<String>,
     /// Passwords (the app and the keyboard's panel)
     passwords: passwords::State,
     /// Settings → Network: the Wi-Fi hotspot (hotspot.rs)
@@ -1080,6 +1083,8 @@ impl PhoneShell {
         self.lock_pad = false;
         self.lock_pad_anim = None;
         self.lock_pending_open = None;
+        // locked apps ask again
+        self.apps_unlocked.clear();
         self.lock_pin_input.clear();
         self.lock_error = None;
         self.context_menu = None;

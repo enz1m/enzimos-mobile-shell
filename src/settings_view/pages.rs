@@ -927,6 +927,8 @@ impl PhoneShell {
             lock_group,
             self.st_section("PIN Protection"),
             pin_section,
+            self.st_section("Locked apps"),
+            self.view_locked_apps(),
             self.st_section("Android screen lock"),
             self.view_android_lock(),
             self.view_location().unwrap_or_else(|| Space::new().height(Length::Fixed(0.0)).into()),

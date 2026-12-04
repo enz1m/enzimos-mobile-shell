@@ -192,6 +192,9 @@ impl PhoneShell {
     }
 
     pub(crate) fn launch_by_id(&mut self, id: &str) -> Task<Message> {
+        if let Some(gate) = self.app_lock_gate(id) {
+            return gate;
+        }
         self.mark_badge_seen(id);
         self.drawer_menu = None;
         match id {
