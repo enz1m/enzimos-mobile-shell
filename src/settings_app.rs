@@ -31,10 +31,12 @@ pub enum AppKind {
     Phone,
     Messages,
     Clock,
+    Recorder,
+    Reminders,
 }
 
 impl AppKind {
-    const ALL: [AppKind; 4] = [AppKind::Settings, AppKind::Phone, AppKind::Messages, AppKind::Clock];
+    const ALL: [AppKind; 6] = [AppKind::Settings, AppKind::Phone, AppKind::Messages, AppKind::Clock, AppKind::Recorder, AppKind::Reminders];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -42,6 +44,8 @@ impl AppKind {
             AppKind::Phone => "phone",
             AppKind::Messages => "messages",
             AppKind::Clock => "clock",
+            AppKind::Recorder => "recorder",
+            AppKind::Reminders => "reminders",
         }
     }
 
@@ -51,6 +55,8 @@ impl AppKind {
             AppKind::Phone => "enzui-phone",
             AppKind::Messages => "enzui-messages",
             AppKind::Clock => "enzui-clock",
+            AppKind::Recorder => "enzui-recorder",
+            AppKind::Reminders => "enzui-reminders",
         }
     }
 
@@ -61,6 +67,8 @@ impl AppKind {
             AppKind::Phone => "Phone",
             AppKind::Messages => "Messages",
             AppKind::Clock => "Clock",
+            AppKind::Recorder => "Recorder",
+            AppKind::Reminders => "Reminders",
         }
     }
 
@@ -118,6 +126,8 @@ pub fn start_view() -> BuiltinView {
         Some(AppKind::Phone) => BuiltinView::Phone(PhoneTab::Keypad),
         Some(AppKind::Messages) => BuiltinView::Messages,
         Some(AppKind::Clock) => BuiltinView::Clock,
+        Some(AppKind::Recorder) => BuiltinView::Recorder,
+        Some(AppKind::Reminders) => BuiltinView::Reminders,
         _ => BuiltinView::Settings(page_from_name(&start_request()).unwrap_or(SettingsPage::Hub)),
     }
 }
@@ -412,6 +422,14 @@ impl PhoneShell {
                     self.sms_new = new;
                 }
                 t
+            }
+            Some(AppKind::Recorder) => {
+                let t = self.open_builtin_view(BuiltinView::Recorder);
+                Task::batch([t, self.update(Message::Recorder(crate::recorder::RecMsg::Load))])
+            }
+            Some(AppKind::Reminders) => {
+                self.reminders.list = crate::reminders::load();
+                self.open_builtin_view(BuiltinView::Reminders)
             }
             Some(AppKind::Clock) => {
                 let t = self.open_builtin_view(BuiltinView::Clock);

@@ -334,6 +334,8 @@ impl PhoneShell {
                 focus_sched: None,
                 activity: Vec::new(),
                 welcome_step: 0,
+                recorder: Default::default(),
+                reminders: Default::default(),
                 focus_editing: None,
                 ai_url_draft: None,
                 ai_model_draft: None,
@@ -365,6 +367,7 @@ impl PhoneShell {
                             settings_app::AppKind::Phone => "keypad".to_owned(),
                             settings_app::AppKind::Messages => "list".to_owned(),
                             settings_app::AppKind::Clock => "alarms".to_owned(),
+                            settings_app::AppKind::Recorder | settings_app::AppKind::Reminders => "list".to_owned(),
                         }
                     } else {
                         r

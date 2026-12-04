@@ -157,6 +157,9 @@ pub(crate) enum Message {
     ActivityTick,
     /// The first-start screens
     Welcome(crate::welcome::WelcomeMsg),
+    /// Recorder and Reminders
+    Recorder(crate::recorder::RecMsg),
+    Reminders(crate::reminders::RemMsg),
     /// The search index, built
     SearchIndex(std::sync::Arc<crate::search::Index>),
     /// Settings → About: collect logs for a bug report, and where they went

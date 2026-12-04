@@ -333,6 +333,8 @@ impl PhoneShell {
             Message::Ai(m) => self.update_ai(m),
             Message::Focus(m) => self.update_focus(m),
             Message::Welcome(m) => self.update_welcome(m),
+            Message::Recorder(m) => self.update_recorder(m),
+            Message::Reminders(m) => self.update_reminders(m),
             Message::ActivityTick => {
                 let now = crate::activity::jobs();
                 if now != self.activity {

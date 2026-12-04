@@ -24,6 +24,8 @@ impl PhoneShell {
                     return self.launch_builtin_app(AppKind::Messages, Some("list".to_owned()));
                 }
                 BuiltinView::Clock => return self.launch_builtin_app(AppKind::Clock, None),
+                BuiltinView::Recorder => return self.launch_builtin_app(AppKind::Recorder, None),
+                BuiltinView::Reminders => return self.launch_builtin_app(AppKind::Reminders, None),
                 _ => {}
             }
         }
@@ -201,6 +203,10 @@ impl PhoneShell {
                 return self.launch_builtin_app(settings_app::AppKind::Messages, None);
             }
             "builtin:clock" => return self.launch_builtin_app(settings_app::AppKind::Clock, None),
+            "builtin:recorder" => return self.launch_builtin_app(settings_app::AppKind::Recorder, None),
+            "builtin:reminders" => return self.launch_builtin_app(settings_app::AppKind::Reminders, None),
+            // Contacts: the Phone app's contacts
+            "builtin:contacts" => return self.launch_builtin_app(settings_app::AppKind::Phone, Some("contacts".to_owned())),
             _ => {}
         }
         if let Some(component) = id.strip_prefix(desktop_apps::ANDROID_PREFIX) {

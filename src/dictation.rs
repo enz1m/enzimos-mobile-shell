@@ -524,6 +524,39 @@ pub fn transcribe_file(path: &Path) -> Result<String, String> {
     transcribe(&pcm, "auto")
 }
 
+/// A whole recording as text (Whisper, a minute at a time; `language` a keyboard code or "auto"):
+/// the voice recorder's transcripts. Long ones take a while: call from a thread.
+pub fn transcribe_long(path: &Path, language: &str) -> Result<String, String> {
+    let out = std::process::Command::new("ffmpeg")
+        .args(["-nostdin", "-v", "error", "-i"])
+        .arg(path)
+        .args(["-vn", "-ac", "1", "-ar", "16000", "-f", "s16le", "-"])
+        .stdin(std::process::Stdio::null())
+        .output()
+        .map_err(|e| format!("ffmpeg: {e}"))?;
+    if !out.status.success() || out.stdout.len() < 3200 {
+        return Err("no sound in it".into());
+    }
+    let pcm: Vec<i16> = out.stdout.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
+    let chunk = (RATE as usize) * 55;
+    let mut text = String::new();
+    for part in pcm.chunks(chunk) {
+        // (a last scrap under a second has no words)
+        if part.len() < RATE as usize {
+            continue;
+        }
+        let t = transcribe(part, language)?;
+        let t = clean(&t);
+        if !t.trim().is_empty() {
+            if !text.is_empty() {
+                text.push(' ');
+            }
+            text.push_str(t.trim());
+        }
+    }
+    Ok(text)
+}
+
 /// The keyboard's language as Whisper names it ("auto": detected)
 fn whisper_language(code: &str) -> &str {
     match code {

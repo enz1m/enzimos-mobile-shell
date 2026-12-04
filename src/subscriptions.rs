@@ -43,6 +43,9 @@ impl PhoneShell {
         subs.push(self.mtheme.subscription().map(Message::Theme));
         subs.push(iced::time::every(Duration::from_secs(5)).map(|_| Message::Tick));
         // voice typing: the level meter while listening
+        if self.recorder.live.is_some() {
+            subs.push(iced::time::every(Duration::from_millis(150)).map(|_| Message::Recorder(crate::recorder::RecMsg::Tick)));
+        }
         if !self.activity.is_empty() {
             subs.push(iced::time::every(Duration::from_secs(1)).map(|_| Message::ActivityTick));
         }

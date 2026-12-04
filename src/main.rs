@@ -14,6 +14,8 @@ mod ai_view;
 mod focus;
 mod activity;
 mod welcome;
+mod recorder;
+mod reminders;
 mod web_downloads;
 mod web_shortcuts;
 mod android_view;
@@ -282,6 +284,9 @@ enum BuiltinView {
     Messages,
     /// Clock (alarms, world clock, timer, stopwatch)
     Clock,
+    /// Recorder (voice memos with transcripts) and Reminders
+    Recorder,
+    Reminders,
     /// An Android app in its frame (`android_open`)
     Android,
 }
@@ -904,6 +909,9 @@ struct PhoneShell {
     ai_tool: Option<(String, Result<String, String>)>,
     ai_tool_busy: bool,
     ai_answer: Option<(String, Option<Result<String, String>>)>,
+    /// Recorder and Reminders (their apps)
+    recorder: recorder::State,
+    reminders: reminders::State,
     /// The first-start screen shown (welcome.rs)
     welcome_step: usize,
     /// The apps' work in progress (activity.rs)
@@ -1269,6 +1277,8 @@ impl PhoneShell {
                 BuiltinView::Phone(tab) => self.view_phone(tab),
                 BuiltinView::Messages => self.view_messages_v2(),
                 BuiltinView::Clock => self.view_clock(),
+                BuiltinView::Recorder => self.view_recorder(),
+                BuiltinView::Reminders => self.view_reminders(),
                 _ => self.view_settings(SettingsPage::Hub),
             },
             // (the calling app's own screen when opened from here, but on the lock screen the
@@ -1291,6 +1301,8 @@ impl PhoneShell {
                 BuiltinView::Phone(tab) => self.view_phone(tab),
                 BuiltinView::Messages => self.view_messages_v2(),
                 BuiltinView::Clock => self.view_clock(),
+                BuiltinView::Recorder => self.view_recorder(),
+                BuiltinView::Reminders => self.view_reminders(),
                 BuiltinView::Android => self.view_android_frame(),
             },
         }
@@ -1503,6 +1515,17 @@ impl PhoneShell {
         ];
         if self.pending_night_temp.is_some() {
             subs.push(iced::time::every(Duration::from_millis(250)).map(|_| Message::NightLightFlush));
+        }
+        // the pages and apps that change while they show: Phone Link's status, the AI model's
+        // download, a recording's clock
+        if self.builtin_view == BuiltinView::Settings(SettingsPage::PhoneLink) {
+            subs.push(iced::time::every(Duration::from_secs(1)).map(|_| Message::Link(crate::link::LinkMsg::Refresh)));
+        }
+        if self.ai_downloading {
+            subs.push(iced::time::every(Duration::from_secs(1)).map(|_| Message::Ai(crate::ai_view::AiMsg::Progress)));
+        }
+        if self.recorder.live.is_some() {
+            subs.push(iced::time::every(Duration::from_millis(150)).map(|_| Message::Recorder(crate::recorder::RecMsg::Tick)));
         }
         // Settings → System update: the update's progress while it runs
         if self.system.update_run.as_ref().is_some_and(|r| r.state == "running") {
