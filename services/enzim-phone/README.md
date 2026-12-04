@@ -1,4 +1,4 @@
-# enzim phone services (`org.enzim.Phone`, API v1.5)
+# enzim phone services (`org.enzim.Phone`, API v1.8)
 
 The one way apps on an enzim phone use the phone: text and picture messages, calls (with hold,
 swap and conference), call history, contacts (read and edit), SIMs, device status (battery,
@@ -24,7 +24,7 @@ underneath) or the compositor's private bridge.
   "messages changed", never per-gesture or window traffic, so it does not wake while the
   phone is in use or asleep.
 - **Revisions.** `Revision` (on `org.enzim.Phone1`) counts additions within v1: 0 = 1.0, 1 = 1.1,
-  2 = 1.2, 3 = 1.3, 4 = 1.4, 5 = 1.5, 6 = 1.6, 7 = 1.7.
+  2 = 1.2, 3 = 1.3, 4 = 1.4, 5 = 1.5, 6 = 1.6, 7 = 1.7, 8 = 1.8.
 - **Permissions.** The first time an app uses something private, the system asks the user (a
   full-screen prompt: Allow / Don't allow / Not now). The answer is remembered per app
   (executable) and can be changed in Settings → Security & Lockscreen → App permissions.
@@ -40,6 +40,7 @@ underneath) or the compositor's private bridge.
   | camera | Camera.TakePhoto / OpenStream / StartRecording and the camera controls |
   | microphone | Microphone.OpenStream, recordings with sound, and any Linux app recording from PulseAudio |
   | settings | SystemSettings setters |
+  | calendar | Calendars |
 
   Free for every app: Device, Sims, SimStatus, Sensors, Location.Status, Camera.List, and all
   properties (e.g. call state). The system UI and the built-in apps are trusted.
@@ -309,6 +310,22 @@ its domain; browsers never take a link here. No permission: like opening any lin
 | `HandlerFor(uri)` | `s` → `s` | the name of the Android app that would open it, `""` if none would |
 | `Open(uri)` | `s` → `b` | open it in that app, in the shell's Android frame; false if no app takes it |
 | `CallBack(package, number, name)` | `sss` → `b` | call back in the Android app a call was in (`HistoryDetailed`'s `app_package`): the contact's own call entry in that app (WhatsApp's voice call), else the app itself; false if it isn't installed |
+
+### `org.enzim.Phone1.Calendars` · 1.8
+The phone's calendars: the ones synced from CalDAV servers (Settings → Contacts & calendars) and
+Android apps' own (Android's calendar store). Events go both ways as iCalendar (a VCALENDAR with
+one VEVENT: a series with its RRULE and EXDATEs, or a single event; floating times are the phone's
+zone). A change reaches the account's server through its sync, which the change starts. A series
+is changed as a whole (one occurrence moved: EXDATE on the series plus a new event). Calendar has
+it without a prompt (system grant). Reminders of these events are posted by the phone itself.
+
+| Member | Signature | |
+|---|---|---|
+| `List()` | → `a(xsssb)` | (id, name, account, colour `#RRGGBB`, writable) |
+| `Events(from_ms, to_ms)` | `xx` → `a(xxs)` | (id, calendar, iCalendar) of the events with a time in the range (at most three years) |
+| `Add(calendar, ics)` | `xs` → `x` | a new event in a calendar → its id |
+| `Update(id, ics)` | `xs` → | replace an event (a series: all of it) |
+| `Delete(id)` | `x` → | |
 
 ### `org.enzim.Phone1.Admin` (administrator commands; not part of the app API)
 `sudo` for the apps' ordinary user: `enzui-sudo` (`src/sudo`, installed as `/usr/local/bin/sudo`)

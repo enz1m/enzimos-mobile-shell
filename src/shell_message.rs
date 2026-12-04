@@ -151,6 +151,8 @@ pub(crate) enum Message {
     Link(crate::link::LinkMsg),
     QuickShare(crate::quickshare::QsMsg),
     Dav(crate::dav_view::DavMsg),
+    /// Today's events for the Home calendar widget
+    CalendarToday(Vec<crate::home_calendar::TodayEvent>),
     /// AI: settings, writing tools, Ask
     Ai(crate::ai_view::AiMsg),
     /// Focus modes

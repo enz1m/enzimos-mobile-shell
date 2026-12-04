@@ -13,6 +13,13 @@ mod mic;
 mod permissions;
 mod v12;
 mod v13;
+mod v18;
+// iCalendar ↔ Android's event fields: the sync service's own code (one place for the format)
+#[path = "../../../enzui-dav/src/ical.rs"]
+mod ical;
+#[allow(dead_code)]
+#[path = "../../../enzui-dav/src/lines.rs"]
+mod lines;
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -481,6 +488,7 @@ async fn run() -> zbus::Result<()> {
         .serve_at(OBJECT_PATH, mic::MicrophoneIface)?
         .serve_at(OBJECT_PATH, admin::AdminIface)?
         .serve_at(OBJECT_PATH, links::AndroidAppsIface)?
+        .serve_at(OBJECT_PATH, v18::CalendarsIface)?
         .build()
         .await?;
     // Everything set up first; then the name (D-Bus holds early calls until we have it)

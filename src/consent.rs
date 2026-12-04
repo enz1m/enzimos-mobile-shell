@@ -155,6 +155,7 @@ pub fn describe(category: &str) -> (&'static str, &'static str, &'static str) {
         "contacts" => ("users", "use your contacts", "Read and change your address book"),
         "calls" => ("phone", "make and manage calls", "Place calls, see call history, control calls in progress"),
         "notifications" => ("bell", "see your notifications", "Read and dismiss notifications from Android apps"),
+        "calendar" => ("calendar", "use your calendars", "Read and change the phone's calendars and their events"),
         "admin" => ("shield", "run this as administrator", "With full control of the phone's Linux system. Only allow a command you just typed or expected."),
         _ => ("shield", "access your phone", ""),
     }
@@ -171,6 +172,7 @@ pub fn category_label(category: &str) -> &'static str {
         "contacts" => "Contacts",
         "calls" => "Phone calls",
         "notifications" => "Notifications",
+        "calendar" => "Calendars",
         _ => "Phone access",
     }
 }

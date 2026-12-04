@@ -36,8 +36,8 @@ pub const API_VERSION: u32 = 1;
 /// CallControl, ContactsEditor, MultimediaMessages), 3 = 1.3 (SystemSettings, Camera.OpenStream,
 /// Permissions; access prompts), 4 = 1.4 (Microphone, Camera recording), 5 = 1.5 (camera
 /// controls, microphone processing modes), 6 = 1.6 (AndroidApps), 7 = 1.7 (Calls.HistoryDetailed,
-/// AndroidApps.CallBack). Check `Revision` before using newer members.
-pub const API_REVISION: u32 = 7;
+/// AndroidApps.CallBack), 8 = 1.8 (Calendars). Check `Revision` before using newer members.
+pub const API_REVISION: u32 = 8;
 
 /// Pass as `sim` to use the phone's default SIM for that purpose
 pub const DEFAULT_SIM: i32 = -1;
@@ -581,6 +581,46 @@ pub trait ContactsEditor {
     fn add(&self, name: &str, number: &str, label: &str) -> zbus::Result<i64>;
     /// Change the name and / or number ("" leaves it)
     fn update(&self, id: i64, name: &str, number: &str) -> zbus::Result<()>;
+    fn delete(&self, id: i64) -> zbus::Result<()>;
+}
+
+/// One of the phone's calendars (synced accounts' and Android apps')
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct PhoneCalendar {
+    pub id: i64,
+    pub name: String,
+    /// the account it belongs to ("" for none)
+    pub account: String,
+    /// "#RRGGBB"
+    pub color: String,
+    pub writable: bool,
+}
+
+/// An event of a phone calendar, as iCalendar (a VCALENDAR with one VEVENT: a series with its
+/// RRULE, or a single event)
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct PhoneEvent {
+    pub id: i64,
+    pub calendar: i64,
+    pub ics: String,
+}
+
+/// The phone's calendars (added in 1.8): the ones synced from servers (Settings → Contacts &
+/// calendars) and Android apps' own. Changes go to the account's server on its next sync, which a
+/// change starts. Events are iCalendar both ways; a series is edited as a whole.
+#[proxy(
+    interface = "org.enzim.Phone1.Calendars",
+    default_service = "org.enzim.Phone",
+    default_path = "/org/enzim/Phone"
+)]
+pub trait Calendars {
+    fn list(&self) -> zbus::Result<Vec<PhoneCalendar>>;
+    /// The events with a time between `from_ms` and `to_ms` (ms since 1970, UTC)
+    fn events(&self, from_ms: i64, to_ms: i64) -> zbus::Result<Vec<PhoneEvent>>;
+    /// A new event (the first VEVENT of `ics`) in a calendar; returns its id
+    fn add(&self, calendar: i64, ics: &str) -> zbus::Result<i64>;
+    /// Replace an event (a series: all of it)
+    fn update(&self, id: i64, ics: &str) -> zbus::Result<()>;
     fn delete(&self, id: i64) -> zbus::Result<()>;
 }
 

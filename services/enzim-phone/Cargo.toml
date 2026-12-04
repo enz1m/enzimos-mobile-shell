@@ -1,6 +1,6 @@
 [package]
 name = "enzim-phone"
-version = "1.5.0"
+version = "1.8.0"
 edition = "2024"
 description = "enzim phone services: the stable D-Bus API apps use for messages, calls, contacts and SIMs (org.enzim.Phone), and the enzim-phoned service that provides it on top of Android"
 
@@ -20,7 +20,7 @@ required-features = ["service"]
 [features]
 default = []
 # The service binary (tokio runtime, bridge client). Apps only need the library.
-service = ["dep:tokio", "dep:futures-lite", "dep:libc", "zbus/tokio"]
+service = ["dep:tokio", "dep:futures-lite", "dep:libc", "dep:chrono", "dep:chrono-tz", "zbus/tokio"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
@@ -29,6 +29,9 @@ zbus = { version = "5", default-features = false }
 tokio = { version = "1", features = ["net", "io-util", "time", "sync", "macros", "rt", "process", "signal"], optional = true }
 futures-lite = { version = "2", optional = true }
 libc = { version = "0.2", optional = true }
+# Calendars: iCalendar ↔ Android's event fields (the same code as enzui-dav's)
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"], optional = true }
+chrono-tz = { version = "0.10", optional = true }
 
 [patch.crates-io]
 zbus = { git = "https://github.com/enz1m/enzim-zbus.git", rev = "e182645b56d15e637bb6c8144f99ebfa7f900716" }

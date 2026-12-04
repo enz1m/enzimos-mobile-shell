@@ -305,7 +305,8 @@ impl PhoneShell {
                 let nearby = if settings_app::settings_mode() { Task::none() } else { crate::link::nearby_task() };
                 // Quick Share with Android phones (quickshare.rs)
                 let quick = if settings_app::settings_mode() { Task::none() } else { self.quickshare_tick() };
-                Task::batch([self.refresh_weather(false), alarm_check, schedules, self.auto_backup(), self.auto_update_check(), nearby, quick])
+                let today = if settings_app::settings_mode() { Task::none() } else { self.calendar_today_task() };
+                Task::batch([self.refresh_weather(false), alarm_check, schedules, self.auto_backup(), self.auto_update_check(), nearby, quick, today])
             }
             m @ (Message::SliderSettleTick | Message::HoldCheck | Message::PressStart(..) | Message::PointerDown(..) | Message::PointerMotion(..) | Message::PointerCancelled | Message::PressRelease(..) | Message::JiggleTick | Message::HomeDragMove(..) | Message::HomeDragEnd | Message::HomeSlideTick) => self.update_pointer(m),
             Message::ToggleShade(tab) => {
@@ -337,6 +338,10 @@ impl PhoneShell {
             Message::Link(m) => self.update_link(m),
             Message::QuickShare(m) => self.update_quickshare(m),
             Message::Dav(m) => self.update_dav(m),
+            Message::CalendarToday(list) => {
+                self.calendar_today = list;
+                Task::none()
+            }
             Message::Ai(m) => self.update_ai(m),
             Message::Focus(m) => self.update_focus(m),
             Message::Welcome(m) => self.update_welcome(m),

@@ -361,6 +361,8 @@ impl PhoneShell {
                 link_offer_seen: None,
                 quickshare: Default::default(),
                 dav: Default::default(),
+                calendar_today: Vec::new(),
+                calendar_read: None,
                 call_note: None,
             },
             Task::batch(open_tasks.into_iter().chain([theme_task.map(Message::Theme)]).chain(

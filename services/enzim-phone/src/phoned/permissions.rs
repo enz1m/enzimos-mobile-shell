@@ -17,14 +17,14 @@ use zbus::message::Header;
 const TRUSTED: &[&str] = &["/usr/local/bin/phone-shell"];
 
 /// enzimOS's own apps, granted their categories without asking (a choice made in Settings →
-/// App permissions still wins): Chats is the system texting app
-const SYSTEM_GRANTS: &[(&str, &[&str])] = &[("/usr/local/bin/enz-messages", &["messages", "contacts"])];
+/// App permissions still wins): Chats is the system texting app, Calendar the calendar app
+const SYSTEM_GRANTS: &[(&str, &[&str])] = &[("/usr/local/bin/enz-messages", &["messages", "contacts"]), ("/usr/local/bin/calendar-app", &["calendar"])];
 
 fn system_grant(app: &str, category: &str) -> bool {
     SYSTEM_GRANTS.iter().any(|(a, cats)| *a == app && cats.contains(&category))
 }
 
-pub const CATEGORIES: &[&str] = &["settings", "camera", "microphone", "location", "messages", "contacts", "calls", "notifications"];
+pub const CATEGORIES: &[&str] = &["settings", "camera", "microphone", "location", "messages", "contacts", "calls", "notifications", "calendar"];
 
 static CONN: OnceLock<zbus::Connection> = OnceLock::new();
 static STATE: OnceLock<Mutex<State>> = OnceLock::new();

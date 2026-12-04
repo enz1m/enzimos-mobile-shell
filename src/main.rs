@@ -9,6 +9,7 @@ mod call_screen;
 mod link;
 mod quickshare;
 mod dav_view;
+mod home_calendar;
 mod ocr;
 mod bug_report;
 mod ai;
@@ -966,6 +967,9 @@ struct PhoneShell {
     quickshare: quickshare::QsState,
     /// Settings → Accounts: the sync service's status and the account being added (dav_view.rs)
     dav: dav_view::DavState,
+    /// Today's events for the Home calendar widget, and when they were read (home_calendar.rs)
+    calendar_today: Vec<home_calendar::TodayEvent>,
+    calendar_read: Option<Instant>,
     /// Why the last Hold / Swap / Merge didn't work (shown on the call screen until the call changes)
     call_note: Option<String>,
 }

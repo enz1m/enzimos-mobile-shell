@@ -359,7 +359,8 @@ impl PhoneShell {
         let weekday = home::WEEKDAYS_LONG[now.weekday];
         let month = home::MONTHS_LONG[now.month as usize - 1];
         let rows = Self::month_rows(now, o.week_monday) as f32;
-        let day_block = |events: &'static str| {
+        let events_line = self.calendar_today_line();
+        let day_block = |events: String| {
             column![
                 eyebrow(None, weekday, ink.accent),
                 Space::new().height(Length::Fixed(4.0)),
@@ -371,11 +372,11 @@ impl PhoneShell {
             ]
         };
         match w.size {
-            WidgetSize::Small => day_block("No events").into(),
+            WidgetSize::Small => day_block(events_line).into(),
             WidgetSize::Medium => {
                 let cell = (s.height / rows).floor().min(24.0);
                 row![
-                    container(day_block("No events today")).width(Length::Fixed((s.width - 7.0 * cell - 10.0).min(130.0))),
+                    container(day_block(events_line)).width(Length::Fixed((s.width - 7.0 * cell - 10.0).min(130.0))),
                     Space::new().width(Length::Fill),
                     container(self.month_grid(now, o.week_monday, cell, (cell * 0.6).clamp(10.0, 12.5), ink))
                         .height(Length::Fill)
@@ -397,7 +398,7 @@ impl PhoneShell {
                         .width(Length::Fill)
                         .center_x(Length::Fill),
                     Space::new().height(Length::Fill),
-                    one_line(format!("{weekday} · No events"), 13.0, ink.muted),
+                    one_line(format!("{weekday} · {events_line}"), 13.0, ink.muted),
                 ]
                 .into()
             }
