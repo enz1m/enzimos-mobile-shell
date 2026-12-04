@@ -41,12 +41,21 @@ pub struct Host {
     pub share: Share,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct State {
     pub device_id: String,
     pub device_name: String,
     #[serde(default)]
     pub hosts: Vec<Host>,
+    /// Nearby devices (LocalSend) may offer files (each one still asks)
+    #[serde(default = "yes")]
+    pub localsend_receive: bool,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        State { device_id: String::new(), device_name: String::new(), hosts: Vec::new(), localsend_receive: true }
+    }
 }
 
 pub fn path() -> PathBuf {

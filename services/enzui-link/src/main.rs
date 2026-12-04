@@ -19,6 +19,7 @@
 
 mod bridge;
 mod host;
+mod localsend;
 mod state;
 mod tls;
 
@@ -101,6 +102,8 @@ pub struct Shared {
     /// the latest phone state, for a connection that starts now
     pub last: Mutex<Option<bridge::Event>>,
     pub outbox: Mutex<HashMap<String, mpsc::Sender<host::Out>>>,
+    /// Nearby sharing (LocalSend)
+    pub ls: localsend::LsShared,
 }
 
 #[tokio::main(flavor = "multi_thread", worker_threads = 2)]
@@ -112,6 +115,7 @@ async fn main() {
         events: tx.clone(),
         last: Mutex::new(None),
         outbox: Mutex::new(HashMap::new()),
+        ls: Mutex::new(localsend::Ls::default()),
     });
     state::save(&*shared.state.lock().await);
     tokio::spawn(bridge::follow(tx.clone()));
@@ -138,6 +142,7 @@ async fn main() {
         let rt = tokio::runtime::Handle::current();
         move || discover(shared, rt)
     });
+    tokio::spawn(localsend::run(shared.clone()));
     if let Err(e) = control(shared).await {
         eprintln!("enzui-link: control socket: {e}");
         std::process::exit(1);
@@ -305,6 +310,29 @@ async fn handle(shared: &Arc<Shared>, req: Value) -> Value {
                 Err(_) => json!({ "ok": false, "error": "The connection ended" }),
             }
         }
+        "ls_answer" => {
+            localsend::answer(shared, req["accept"].as_bool().unwrap_or(false)).await;
+            json!({ "ok": true })
+        }
+        "ls_receive" => {
+            let mut st = shared.state.lock().await;
+            st.localsend_receive = req["on"].as_bool().unwrap_or(true);
+            state::save(&st);
+            json!({ "ok": true })
+        }
+        "ls_send" => {
+            let path = std::path::PathBuf::from(s("path"));
+            if !path.is_file() {
+                return json!({ "ok": false, "error": "No such file" });
+            }
+            let (shared2, fp) = (shared.clone(), s("fingerprint"));
+            tokio::spawn(async move {
+                if let Err(e) = localsend::send(shared2, fp, path).await {
+                    eprintln!("localsend: {e}");
+                }
+            });
+            json!({ "ok": true })
+        }
         "rename" => {
             let name: String = s("name").trim().chars().filter(|c| !c.is_control()).take(64).collect();
             if name.is_empty() {
@@ -364,5 +392,7 @@ async fn status(shared: &Arc<Shared>) -> Value {
         .pairing
         .as_ref()
         .map(|p| json!({ "addr": p.addr, "host_name": p.host_name, "code": p.code, "state": p.state, "error": p.error }));
-    json!({ "ok": true, "device_name": st.device_name, "hosts": hosts, "found": found, "pairing": pairing, "transfers": transfers })
+    drop(status);
+    let nearby = localsend::status(shared).await;
+    json!({ "ok": true, "device_name": st.device_name, "hosts": hosts, "found": found, "pairing": pairing, "transfers": transfers, "nearby": nearby, "localsend_receive": st.localsend_receive })
 }

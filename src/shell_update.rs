@@ -300,7 +300,9 @@ impl PhoneShell {
                 } else {
                     self.apply_schedules()
                 };
-                Task::batch([self.refresh_weather(false), alarm_check, schedules, self.auto_backup(), self.auto_update_check()])
+                // a nearby device offering files (Phone Link's service: link.rs)
+                let nearby = if settings_app::settings_mode() { Task::none() } else { crate::link::nearby_task() };
+                Task::batch([self.refresh_weather(false), alarm_check, schedules, self.auto_backup(), self.auto_update_check(), nearby])
             }
             m @ (Message::SliderSettleTick | Message::HoldCheck | Message::PressStart(..) | Message::PointerDown(..) | Message::PointerMotion(..) | Message::PointerCancelled | Message::PressRelease(..) | Message::JiggleTick | Message::HomeDragMove(..) | Message::HomeDragEnd | Message::HomeSlideTick) => self.update_pointer(m),
             Message::ToggleShade(tab) => {

@@ -934,6 +934,8 @@ struct PhoneShell {
     link_status: Option<serde_json::Value>,
     link_addr: String,
     link_note: Option<String>,
+    /// The nearby offer (or its outcome) last told about (link.rs)
+    link_offer_seen: Option<String>,
     /// Why the last Hold / Swap / Merge didn't work (shown on the call screen until the call changes)
     call_note: Option<String>,
 }

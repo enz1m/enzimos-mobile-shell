@@ -68,6 +68,14 @@ pub fn request(req: Value) -> Option<Value> {
     serde_json::from_str(reply.trim()).ok()
 }
 
+/// The shell's notification for a nearby device offering files (Accept / Decline)
+pub const NEARBY_NOTIF: u32 = crate::screenshot::SHELL_NOTIF_BASE + 10;
+
+/// The service answers (started by this shell or an earlier one)
+pub fn running() -> bool {
+    UnixStream::connect(CONTROL).is_ok()
+}
+
 #[derive(Debug, Clone)]
 pub enum LinkMsg {
     Refresh,
@@ -79,6 +87,37 @@ pub enum LinkMsg {
     Unpair(String),
     Share(String, &'static str, bool),
     Done(Option<String>),
+    /// the shell's look at nearby sharing (an offer to answer)
+    Nearby(Option<Value>),
+    /// accept / decline the offer
+    Answer(bool),
+    /// let nearby devices offer files
+    Receive(bool),
+}
+
+/// The devices nearby (LocalSend): (fingerprint, name)
+pub fn nearby(status: &Option<Value>) -> Vec<(String, String)> {
+    status
+        .as_ref()
+        .and_then(|s| s["nearby"]["peers"].as_array())
+        .map(|a| a.iter().filter_map(|p| Some((p["fingerprint"].as_str()?.to_owned(), p["alias"].as_str()?.to_owned()))).collect())
+        .unwrap_or_default()
+}
+
+/// Send a file to a nearby device
+pub fn send_nearby(path: String, fingerprint: String) -> Task<Message> {
+    call(json!({ "cmd": "ls_send", "path": path, "fingerprint": fingerprint }))
+}
+
+/// The shell's regular look (its 5 s tick): an offer from a nearby device to answer
+pub fn nearby_task() -> Task<Message> {
+    if !running() {
+        return Task::none();
+    }
+    Task::perform(
+        async { tokio::task::spawn_blocking(|| request(json!({ "cmd": "status" }))).await.ok().flatten() },
+        |v| Message::Link(LinkMsg::Nearby(v)),
+    )
 }
 
 fn call(req: Value) -> Task<Message> {
@@ -173,6 +212,46 @@ impl PhoneShell {
             LinkMsg::Done(note) => {
                 self.link_note = note;
                 status_task()
+            }
+            LinkMsg::Nearby(v) => {
+                let Some(inc) = v.as_ref().map(|v| v["nearby"]["incoming"].clone()).filter(|i| !i.is_null()) else { return Task::none() };
+                let from = inc["from"].as_str().unwrap_or("A nearby device").to_owned();
+                let names: Vec<String> = inc["files"].as_array().map(|a| a.iter().filter_map(|f| f["name"].as_str().map(str::to_owned)).collect()).unwrap_or_default();
+                let state = inc["state"].as_str().unwrap_or("").to_owned();
+                // (each offer and outcome once)
+                let key = format!("{from}|{}|{state}", names.join("|"));
+                if self.link_offer_seen.as_deref() == Some(key.as_str()) {
+                    return Task::none();
+                }
+                self.link_offer_seen = Some(key);
+                let n = names.len();
+                let what = if n == 1 { names[0].clone() } else { format!("{n} files") };
+                match state.as_str() {
+                    "asking" => self.post_shell_notification(
+                        NEARBY_NOTIF,
+                        "Nearby sharing",
+                        "download",
+                        format!("{from} wants to send you {}", if n == 1 { "a file" } else { "files" }),
+                        what,
+                        &[("accept", "Accept"), ("decline", "Decline")],
+                    ),
+                    "done" => self.post_shell_notification(NEARBY_NOTIF, "Nearby sharing", "download", format!("From {from}"), format!("{what} · saved in Downloads"), &[]),
+                    "failed" => self.post_shell_notification(NEARBY_NOTIF, "Nearby sharing", "download", format!("From {from}"), "The transfer didn't finish".into(), &[]),
+                    _ => {
+                        self.linux_notifications.retain(|n| n.id != NEARBY_NOTIF);
+                        Task::none()
+                    }
+                }
+            }
+            LinkMsg::Answer(accept) => {
+                self.linux_notifications.retain(|n| n.id != NEARBY_NOTIF);
+                call(json!({ "cmd": "ls_answer", "accept": accept }))
+            }
+            LinkMsg::Receive(on) => {
+                if let Some(s) = self.link_status.as_mut() {
+                    s["localsend_receive"] = json!(on);
+                }
+                call(json!({ "cmd": "ls_receive", "on": on }))
             }
         }
     }
@@ -304,6 +383,25 @@ impl PhoneShell {
             .spacing(8)
             .align_y(Alignment::Center),
         );
+        // nearby sharing (LocalSend)
+        col = col.push(self.st_section("Nearby sharing"));
+        let peers = nearby(&self.link_status);
+        let mut near = column![
+            enz_preferences_row("Let nearby devices offer files")
+                .subtitle("LocalSend on phones and computers on this network; you accept each one")
+                .icon("radar")
+                .tokens(row_toks)
+                .switch(st["localsend_receive"] != false, |v| Message::Link(LinkMsg::Receive(v)))
+                .into_element(),
+        ]
+        .spacing(2);
+        if !peers.is_empty() {
+            near = near.push(self.st_divider());
+            near = near.push(
+                container(text(format!("Seen now: {}", peers.iter().map(|p| p.1.clone()).collect::<Vec<_>>().join(", "))).size(12.5).color(p.text_muted)).padding([8, 14]),
+            );
+        }
+        col = col.push(enz_preferences_group(near).bordered(true).into_element());
         // the last transfers
         let transfers = st["transfers"].as_array().cloned().unwrap_or_default();
         if !transfers.is_empty() {

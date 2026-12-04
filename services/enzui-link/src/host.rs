@@ -207,13 +207,13 @@ async fn pull_more(ws: &mut Socket, t: &mut Incoming) -> Result<(), String> {
     Ok(())
 }
 
-fn downloads() -> PathBuf {
+pub(crate) fn downloads() -> PathBuf {
     let home = std::env::var_os("HOME").filter(|h| !h.is_empty()).map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/root"));
     home.join("Downloads")
 }
 
 /// A plain file name, never over an existing file ("name (1).ext")
-fn free_name(dir: &Path, name: &str) -> PathBuf {
+pub(crate) fn free_name(dir: &Path, name: &str) -> PathBuf {
     let base: String = Path::new(name).file_name().and_then(|n| n.to_str()).unwrap_or("file").chars().filter(|c| *c != '/' && *c != '\0').collect();
     let base = if base.trim_matches('.').is_empty() { "file".to_owned() } else { base };
     let p = dir.join(&base);
@@ -548,6 +548,11 @@ async fn finish_incoming(ws: &mut Socket, shared: &Shared, mut t: Incoming) -> R
     let name = dest.file_name().and_then(|n| n.to_str()).unwrap_or("").to_owned();
     note_transfer(shared, &t.id, &name, "in", t.size, t.size, "done").await;
     send(ws, json!({ "type": "file_received", "v": 1, "transfer_id": t.id })).await
+}
+
+/// A transfer's progress in the status (also LocalSend's)
+pub(crate) async fn note(shared: &Shared, id: &str, name: &str, dir: &str, size: u64, done: u64, state: &str) {
+    note_transfer(shared, id, name, dir, size, done, state).await
 }
 
 async fn note_transfer(shared: &Shared, id: &str, name: &str, dir: &str, size: u64, done: u64, state: &str) {

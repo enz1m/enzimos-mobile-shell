@@ -795,6 +795,13 @@ impl PhoneShell {
                     if id == screen_record::RECORDING_NOTIF {
                         return self.update(Message::ScreenRecordStop);
                     }
+                    if id == crate::link::NEARBY_NOTIF {
+                        return match key.as_str() {
+                            "accept" => self.update(Message::Link(crate::link::LinkMsg::Answer(true))),
+                            "decline" => self.update(Message::Link(crate::link::LinkMsg::Answer(false))),
+                            _ => Task::none(),
+                        };
+                    }
                     if id == crate::system_view::UPDATE_NOTIF {
                         self.update_announced.clear();
                         return self.launch_settings_app(Some(SettingsPage::Updates));

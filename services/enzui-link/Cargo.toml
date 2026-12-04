@@ -23,6 +23,8 @@ base64 = "0.22"
 rand = "0.9"
 mdns-sd = "0.20"
 libc = "0.2"
+rcgen = { version = "0.13", default-features = false, features = ["ring", "pem"] }
+httparse = "1"
 
 [profile.release]
 opt-level = "s"
