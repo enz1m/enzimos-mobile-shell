@@ -205,6 +205,8 @@ pub struct Sheet {
     pub computers: Vec<(String, String)>,
     /// Devices nearby (LocalSend): (fingerprint, name)
     pub nearby: Vec<(String, String)>,
+    /// Android phones nearby (Quick Share): (id, name)
+    pub android_nearby: Vec<(String, String)>,
 }
 
 #[derive(Debug, Clone)]
@@ -239,6 +241,8 @@ pub enum ShareMsg {
     Translate(String),
     ToComputer(usize),
     ToNearby(usize),
+    /// to an Android phone nearby (Quick Share)
+    ToAndroidNearby(usize),
 }
 
 /// The people the sheet offers: the ones texted lately first, then the contacts (each number once)
@@ -317,6 +321,9 @@ impl PhoneShell {
                         async { tokio::task::spawn_blocking(|| crate::link::request(serde_json::json!({ "cmd": "status" }))).await.ok().flatten() },
                         |v| Message::Share(ShareMsg::Computers(crate::link::connected(&v), crate::link::nearby(&v))),
                     ),
+                    // Android phones nearby (Quick Share): look now, and again once they had time to answer
+                    self.quickshare_tick(),
+                    Task::perform(async { tokio::time::sleep(Duration::from_secs(4)).await }, |_| Message::QuickShare(crate::quickshare::QsMsg::Refresh)),
                 ])
             }
             ShareMsg::FromAndroid(manifest) => match Shared::from_android(&manifest) {
@@ -361,6 +368,15 @@ impl PhoneShell {
                 self.status_toast = Some(format!("Sending to {name}: it asks there"));
                 let close = self.close_share();
                 Task::batch(sends.into_iter().chain(std::iter::once(close)))
+            }
+            ShareMsg::ToAndroidNearby(i) => {
+                let Some(s) = self.share.as_ref() else { return Task::none() };
+                let Some((id, name)) = s.android_nearby.get(i).cloned() else { return Task::none() };
+                let paths: Vec<String> = s.shared.files.iter().map(|f| f.to_string_lossy().into_owned()).collect();
+                self.status_toast = Some(format!("Sending to {name}: accept it there"));
+                let send = crate::quickshare::send(id, paths);
+                let close = self.close_share();
+                Task::batch([send, close])
             }
             ShareMsg::ToComputer(i) => {
                 let Some(s) = self.share.as_ref() else { return Task::none() };
@@ -846,6 +862,10 @@ impl PhoneShell {
             }
             for (i, (_, name)) in s.nearby.iter().enumerate() {
                 actions = actions.push(enz_button(format!("To {name}"), Message::Share(ShareMsg::ToNearby(i))).kind(ButtonKind::Secondary).icon("radar").into_element());
+            }
+            for (i, (_, name)) in s.android_nearby.iter().enumerate() {
+                actions = actions
+                    .push(enz_button(format!("To {name}"), Message::Share(ShareMsg::ToAndroidNearby(i))).kind(ButtonKind::Secondary).icon("smartphone").into_element());
             }
         }
         // text in another language (where AI is set up): the keyboard's languages

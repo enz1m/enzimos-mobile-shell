@@ -359,6 +359,7 @@ impl PhoneShell {
                 link_addr: String::new(),
                 link_note: None,
                 link_offer_seen: None,
+                quickshare: Default::default(),
                 call_note: None,
             },
             Task::batch(open_tasks.into_iter().chain([theme_task.map(Message::Theme)]).chain(

@@ -7,6 +7,7 @@ mod share_sheet;
 mod dictation;
 mod call_screen;
 mod link;
+mod quickshare;
 mod ocr;
 mod bug_report;
 mod ai;
@@ -958,6 +959,8 @@ struct PhoneShell {
     link_note: Option<String>,
     /// The nearby offer (or its outcome) last told about (link.rs)
     link_offer_seen: Option<String>,
+    /// Quick Share's offer shown and outcomes told (quickshare.rs)
+    quickshare: quickshare::QsState,
     /// Why the last Hold / Swap / Merge didn't work (shown on the call screen until the call changes)
     call_note: Option<String>,
 }

@@ -21,10 +21,16 @@ static CHILD: Mutex<Option<(std::process::Child, Instant, u32)>> = Mutex::new(No
 
 /// Keep the service running (cheap when it runs: a look at the child)
 pub fn ensure() {
-    if !Path::new(SERVICE).exists() {
+    supervise(&CHILD, SERVICE, CONTROL, "/tmp/enzui-link.log");
+}
+
+/// A service the shell keeps running: started again when it ends, spaced out when it keeps
+/// failing; one an earlier shell started is left alone while its control socket answers
+pub(crate) fn supervise(slot: &Mutex<Option<(std::process::Child, Instant, u32)>>, service: &str, control: &str, log: &str) {
+    if !Path::new(service).exists() {
         return;
     }
-    let mut child = CHILD.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut child = slot.lock().unwrap_or_else(PoisonError::into_inner);
     let mut failures = 0;
     if let Some((c, started, f)) = child.as_mut() {
         match c.try_wait() {
@@ -39,12 +45,11 @@ pub fn ensure() {
             }
         }
     }
-    // (one started by an earlier shell still answers: leave it)
-    if child.is_none() && UnixStream::connect(CONTROL).is_ok() {
+    if child.is_none() && UnixStream::connect(control).is_ok() {
         return;
     }
-    let log = std::fs::OpenOptions::new().create(true).append(true).open("/tmp/enzui-link.log");
-    let mut cmd = std::process::Command::new(SERVICE);
+    let log = std::fs::OpenOptions::new().create(true).append(true).open(log);
+    let mut cmd = std::process::Command::new(service);
     cmd.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null());
     if let Ok(l) = log {
         cmd.stderr(l);
@@ -52,13 +57,13 @@ pub fn ensure() {
     std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
     match cmd.spawn() {
         Ok(c) => *child = Some((c, Instant::now(), failures)),
-        Err(e) => log::warn!("phone link: {e}"),
+        Err(e) => log::warn!("{service}: {e}"),
     }
 }
 
-/// One request to the service (None: it isn't running)
-pub fn request(req: Value) -> Option<Value> {
-    let mut s = UnixStream::connect(CONTROL).ok()?;
+/// One request to a service's control socket (a JSON line each way; None: it isn't running)
+pub(crate) fn request_at(control: &str, req: Value) -> Option<Value> {
+    let mut s = UnixStream::connect(control).ok()?;
     s.set_read_timeout(Some(Duration::from_secs(3))).ok()?;
     let mut line = req.to_string();
     line.push('\n');
@@ -66,6 +71,11 @@ pub fn request(req: Value) -> Option<Value> {
     let mut reply = String::new();
     BufReader::new(s).read_line(&mut reply).ok()?;
     serde_json::from_str(reply.trim()).ok()
+}
+
+/// One request to the service (None: it isn't running)
+pub fn request(req: Value) -> Option<Value> {
+    request_at(CONTROL, req)
 }
 
 /// The shell's notification for a nearby device offering files (Accept / Decline)
@@ -401,6 +411,16 @@ impl PhoneShell {
                 container(text(format!("Seen now: {}", peers.iter().map(|p| p.1.clone()).collect::<Vec<_>>().join(", "))).size(12.5).color(p.text_muted)).padding([8, 14]),
             );
         }
+        // Quick Share with Android phones (quickshare.rs)
+        near = near.push(self.st_divider());
+        near = near.push(
+            enz_preferences_row("Quick Share with Android phones")
+                .subtitle("Android phones on this network can send to this phone, and the share sheet sends to them; you accept each one")
+                .icon("smartphone")
+                .tokens(row_toks)
+                .switch(crate::quickshare::enabled(), |v| Message::QuickShare(crate::quickshare::QsMsg::Enable(v)))
+                .into_element(),
+        );
         col = col.push(enz_preferences_group(near).bordered(true).into_element());
         // the last transfers
         let transfers = st["transfers"].as_array().cloned().unwrap_or_default();

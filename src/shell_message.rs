@@ -149,6 +149,7 @@ pub(crate) enum Message {
     Screen(crate::call_screen::ScreenMsg),
     /// Phone Link
     Link(crate::link::LinkMsg),
+    QuickShare(crate::quickshare::QsMsg),
     /// AI: settings, writing tools, Ask
     Ai(crate::ai_view::AiMsg),
     /// Focus modes

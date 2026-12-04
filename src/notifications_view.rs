@@ -798,6 +798,13 @@ impl PhoneShell {
                     if id == screen_record::RECORDING_NOTIF {
                         return self.update(Message::ScreenRecordStop);
                     }
+                    if id == crate::quickshare::QS_NOTIF {
+                        return match key.as_str() {
+                            "accept" => self.update(Message::QuickShare(crate::quickshare::QsMsg::Answer(true))),
+                            "decline" => self.update(Message::QuickShare(crate::quickshare::QsMsg::Answer(false))),
+                            _ => Task::none(),
+                        };
+                    }
                     if id == crate::link::NEARBY_NOTIF {
                         return match key.as_str() {
                             "accept" => self.update(Message::Link(crate::link::LinkMsg::Answer(true))),
