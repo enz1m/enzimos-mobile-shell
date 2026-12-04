@@ -6,6 +6,7 @@ mod screen_record;
 mod share_sheet;
 mod dictation;
 mod call_screen;
+mod link;
 mod web_downloads;
 mod web_shortcuts;
 mod android_view;
@@ -280,6 +281,8 @@ enum BuiltinView {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum SettingsPage {
+    /// Phone Link with enzimOS computers (link.rs)
+    PhoneLink,
     /// SIMs & mobile network
     Mobile,
     /// One SIM (`sim_detail`)
@@ -878,6 +881,10 @@ struct PhoneShell {
     screened: Vec<call_screen::Screened>,
     /// Counts ringing calls: the answering machine's timer belongs to one
     ring_serial: u64,
+    /// Phone Link's status (Settings → Phone Link), the address being typed, the last problem
+    link_status: Option<serde_json::Value>,
+    link_addr: String,
+    link_note: Option<String>,
     /// Why the last Hold / Swap / Merge didn't work (shown on the call screen until the call changes)
     call_note: Option<String>,
 }

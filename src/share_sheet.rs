@@ -201,6 +201,8 @@ pub struct Sheet {
     pub all_android: bool,
     /// Finding a person by name or number
     pub people_query: String,
+    /// Computers connected through Phone Link that take files: (id, name)
+    pub computers: Vec<(String, String)>,
 }
 
 #[derive(Debug, Clone)]
@@ -229,6 +231,9 @@ pub enum ShareMsg {
     MoreAndroid,
     /// The people search
     PeopleQuery(String),
+    /// Phone Link's connected computers, and sending the files to one
+    Computers(Vec<(String, String)>),
+    ToComputer(usize),
 }
 
 /// The people the sheet offers: the ones texted lately first, then the contacts (each number once)
@@ -303,6 +308,10 @@ impl PhoneShell {
                         async { (phone_api::messages().await, phone_api::contacts().await) },
                         |(m, c)| Message::Share(ShareMsg::People(people(m, c))),
                     ),
+                    Task::perform(
+                        async { tokio::task::spawn_blocking(|| crate::link::request(serde_json::json!({ "cmd": "status" }))).await.ok().flatten() },
+                        |v| Message::Share(ShareMsg::Computers(crate::link::connected(&v))),
+                    ),
                 ])
             }
             ShareMsg::FromAndroid(manifest) => match Shared::from_android(&manifest) {
@@ -314,6 +323,21 @@ impl PhoneShell {
                     s.android = t;
                 }
                 Task::none()
+            }
+            ShareMsg::Computers(c) => {
+                if let Some(s) = self.share.as_mut() {
+                    s.computers = c;
+                }
+                Task::none()
+            }
+            ShareMsg::ToComputer(i) => {
+                let Some(s) = self.share.as_ref() else { return Task::none() };
+                let Some((id, name)) = s.computers.get(i).cloned() else { return Task::none() };
+                let sends: Vec<Task<Message>> =
+                    s.shared.files.iter().map(|f| crate::link::send_file(f.to_string_lossy().into_owned(), id.clone())).collect();
+                self.status_toast = Some(format!("Sending to {name}"));
+                let close = self.close_share();
+                Task::batch(sends.into_iter().chain(std::iter::once(close)))
             }
             ShareMsg::People(p) => {
                 if let Some(s) = self.share.as_mut() {
@@ -775,6 +799,14 @@ impl PhoneShell {
                 .into_element(),
         ]
         .spacing(10);
+        // files to a computer through Phone Link
+        if !s.shared.is_text() {
+            for (i, (_, name)) in s.computers.iter().enumerate() {
+                actions = actions.push(
+                    enz_button(format!("To {name}"), Message::Share(ShareMsg::ToComputer(i))).kind(ButtonKind::Secondary).icon("monitor").into_element(),
+                );
+            }
+        }
         if media && s.transcript.is_none() {
             actions = actions.push(
                 enz_button(if s.transcribing { "Transcribing…" } else { "Transcribe" }, Message::Share(ShareMsg::Transcribe))

@@ -274,6 +274,7 @@ impl PhoneShell {
             Message::Tick => {
                 if !settings_app::settings_mode() {
                     self.observe_screen_time();
+                    crate::link::ensure();
                 }
                 let alarm_check = if !settings_app::settings_mode()
                     && self.next_alarm_read.is_none_or(|t| t.elapsed() > Duration::from_secs(600))
@@ -326,6 +327,7 @@ impl PhoneShell {
             }
             Message::LockTimerTick => Task::none(),
             Message::Screen(m) => self.update_screen(m),
+            Message::Link(m) => self.update_link(m),
             m @ (Message::DictateToggle | Message::DictateCancel | Message::DictateTick | Message::DictateDone(..) | Message::DictateType(..)) => self.update_dictation(m),
             Message::Share(m) => self.update_share(m),
             Message::ShareFiles(files) => self.update_share(crate::share_sheet::ShareMsg::Open(crate::share_sheet::Shared::files(files))),

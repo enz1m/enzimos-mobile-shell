@@ -138,6 +138,7 @@ const PAGES: &[(SettingsPage, &str)] = &[
     (SettingsPage::ScreenTime, "screen-time"),
     (SettingsPage::Android, "android"),
     (SettingsPage::Mobile, "mobile"),
+    (SettingsPage::PhoneLink, "phone-link"),
     (SettingsPage::SimDetail, "sim"),
     (SettingsPage::Notifications, "notifications"),
     (SettingsPage::NotificationHistory, "notification-history"),

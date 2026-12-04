@@ -43,6 +43,9 @@ impl PhoneShell {
         subs.push(self.mtheme.subscription().map(Message::Theme));
         subs.push(iced::time::every(Duration::from_secs(5)).map(|_| Message::Tick));
         // voice typing: the level meter while listening
+        if self.builtin_view == BuiltinView::Settings(SettingsPage::PhoneLink) {
+            subs.push(iced::time::every(Duration::from_secs(1)).map(|_| Message::Link(crate::link::LinkMsg::Refresh)));
+        }
         if self.screening_active() {
             subs.push(iced::time::every(Duration::from_millis(200)).map(|_| Message::Screen(crate::call_screen::ScreenMsg::Tick)));
         }

@@ -147,6 +147,8 @@ pub(crate) enum Message {
     CallOpDone(Option<String>),
     /// Call screening and the answering machine
     Screen(crate::call_screen::ScreenMsg),
+    /// Phone Link
+    Link(crate::link::LinkMsg),
     /// The "Call ended" moment is over
     CallEndedDone,
     CallDtmf(&'static str),
