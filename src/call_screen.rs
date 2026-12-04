@@ -350,17 +350,15 @@ fn transcribe_side(s: &Shared, fd: OwnedFd, who: &str, partial: &Mutex<String>) 
     }
 }
 
-/// Record the call (a thread): the announcement, both sides transcribed, then the file kept as
+/// Record the call (a thread): the announcement if asked for, both sides transcribed, then the file kept as
 /// Opus in Documents → Call recordings. The file's path.
-fn run_record(s: Arc<Shared>, title: String, utc_offset: i64) -> Result<String, String> {
+fn run_record(s: Arc<Shared>, title: String, utc_offset: i64, announce: bool) -> Result<String, String> {
     let rx = open_fifo(RX_FIFO)?;
     let tx = open_fifo(TX_FIFO)?;
     let words = std::thread::spawn(|| crate::dictation::streaming_ready(Duration::from_secs(20)));
     let v = service("calls.record_start", serde_json::json!({}))?;
-    if v["speak"].as_bool().unwrap_or(false) {
+    if announce && v["speak"].as_bool().unwrap_or(false) {
         let _ = say("recording");
-    } else {
-        set_status(&s, "Recording · tell the other person: the phone can't say it on this network");
     }
     let _ = words.join();
     set_status(&s, "Recording");
@@ -523,8 +521,9 @@ impl PhoneShell {
                 });
                 bridge::send_command(&BridgeCommand::Haptic { ms: 15 });
                 let offset = self.utc_offset_sec();
+                let announce = self.config.announce_recording;
                 Task::perform(
-                    async move { tokio::task::spawn_blocking(move || run_record(shared, title, offset)).await.unwrap_or_else(|e| Err(e.to_string())) },
+                    async move { tokio::task::spawn_blocking(move || run_record(shared, title, offset, announce)).await.unwrap_or_else(|e| Err(e.to_string())) },
                     |r| Message::Screen(ScreenMsg::Recorded(r)),
                 )
             }

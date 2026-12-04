@@ -150,6 +150,9 @@ pub struct ShellConfig {
     /// the carrier's voicemail)
     #[serde(default)]
     pub answering_machine_s: u32,
+    /// Call recording says "this call is being recorded" into the call
+    #[serde(default)]
+    pub announce_recording: bool,
     /// When Settings asked the keyboard to forget what it learned (seconds; the shell, which holds
     /// the keyboard, clears it when this changes)
     #[serde(default)]
@@ -443,6 +446,7 @@ impl Default for ShellConfig {
             keyboard_voice: true,
             unknown_callers: 0,
             answering_machine_s: 0,
+            announce_recording: false,
             keyboard_recent_emoji: Vec::new(),
             keyboard_reset_at: 0,
             keyboard_emoji_tone: 0,

@@ -24,6 +24,8 @@ pub enum MobileMsg {
     UnknownCallers(u8),
     /// The answering machine after this many seconds of ringing (0 off)
     AnsweringMachine(u32),
+    /// Call recording announced in the call
+    AnnounceRecording(bool),
 }
 
 impl PhoneShell {
@@ -50,6 +52,11 @@ impl PhoneShell {
             MobileMsg::Refresh => Self::load_mobile_info_task(),
             MobileMsg::UnknownCallers(v) => {
                 self.config.unknown_callers = v;
+                desktop_apps::save_config(&self.config);
+                Task::none()
+            }
+            MobileMsg::AnnounceRecording(on) => {
+                self.config.announce_recording = on;
                 desktop_apps::save_config(&self.config);
                 Task::none()
             }
@@ -323,6 +330,11 @@ impl PhoneShell {
                             ("After 25 s".to_owned(), a == 25, Message::Mobile(MobileMsg::AnsweringMachine(25))),
                         ],
                     ),
+                    enz_preferences_row("Announce call recording")
+                        .subtitle("The phone says \"this call is being recorded\" when you tap Record")
+                        .tokens(row_toks)
+                        .switch(self.config.announce_recording, |v| Message::Mobile(MobileMsg::AnnounceRecording(v)))
+                        .into_element(),
                     text(
                         "Screen answers for you with the microphone off and shows what the caller says; \
                          Pick up turns it into a call. A message is kept as text under the call in \
