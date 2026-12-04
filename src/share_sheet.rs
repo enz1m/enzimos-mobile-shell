@@ -197,6 +197,8 @@ pub struct Sheet {
     /// Transcribe (audio and video, on the phone): running, then the text or why not
     pub transcribing: bool,
     pub transcript: Option<Result<String, String>>,
+    /// Every Android target shown (the first eight otherwise)
+    pub all_android: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -221,6 +223,8 @@ pub enum ShareMsg {
     /// The transcript: to the clipboard, or shared on as text
     CopyTranscript,
     ShareTranscript,
+    /// The Android targets past the first eight
+    MoreAndroid,
 }
 
 /// The people the sheet offers: the ones texted lately first, then the contacts (each number once)
@@ -464,6 +468,12 @@ impl PhoneShell {
                 }
                 Task::none()
             }
+            ShareMsg::MoreAndroid => {
+                if let Some(s) = self.share.as_mut() {
+                    s.all_android = true;
+                }
+                Task::none()
+            }
             ShareMsg::ShareTranscript => {
                 if let Some(Some(Ok(t))) = self.share.as_ref().map(|s| s.transcript.clone()) {
                     self.share = None;
@@ -684,10 +694,13 @@ impl PhoneShell {
             col = col.push(card(column![heading("Open in"), grid(tiles)].spacing(10).into()));
         }
         if !s.android.is_empty() {
-            let tiles = s
+            // (eight, then More: with Android's own apps there may be dozens)
+            let shown = if s.all_android || s.android.len() <= 8 { s.android.len() } else { 7 };
+            let mut tiles: Vec<Element<'a, Message>> = s
                 .android
                 .iter()
                 .enumerate()
+                .take(shown)
                 .map(|(i, t)| {
                     let icon: Element<'a, Message> = match &t.icon {
                         Some(path) => iced::widget::image(iced::widget::image::Handle::from_path(path))
@@ -699,6 +712,13 @@ impl PhoneShell {
                     tile(icon, t.label.clone(), Message::Share(ShareMsg::ToAndroid(i)))
                 })
                 .collect();
+            if shown < s.android.len() {
+                tiles.push(tile(
+                    enz_icon("ellipsis").size(30.0).tint(p.text_muted).into_element(),
+                    format!("{} more", s.android.len() - shown),
+                    Message::Share(ShareMsg::MoreAndroid),
+                ));
+            }
             col = col.push(card(column![heading("Android apps"), grid(tiles)].spacing(10).into()));
         }
         // speech in a recording or a voice message: its words (on the phone)
