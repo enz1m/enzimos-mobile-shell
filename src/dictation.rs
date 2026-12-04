@@ -30,8 +30,11 @@ const DEFAULT_MODEL: &str = "whisper-base";
 /// The streaming recogniser: its runtime (`launch`, the worker, its libraries and models) and socket
 const STREAMING: &str = "/usr/lib/enzimos-inference/streaming-speech";
 pub const STREAMING_SOCKET: &str = "/tmp/enzimos-streaming-speech/service.sock";
-/// A word-by-word take ends this long after the words stopped changing
-const STREAMING_PAUSE: Duration = Duration::from_millis(1800);
+/// A word-by-word take ends after this much quiet once something was said (the recogniser has
+/// all the audio by then: it finishes the last words itself)…
+const STREAMING_QUIET: Duration = Duration::from_millis(1200);
+/// …or, where it never gets quiet (a noisy room), this long after the words stopped changing
+const STREAMING_PAUSE: Duration = Duration::from_millis(2500);
 
 #[derive(Debug, Clone, Default)]
 pub enum State {
@@ -206,7 +209,8 @@ pub fn ensure_streaming() -> bool {
 
 /// One word-by-word take: the microphone goes to the recogniser with the request, the words come
 /// back as they are heard (into `heard`), and the take ends with `stop`, a pause once something
-/// was said, nothing said in 8 s, or a minute. The whole text, recognised to the end.
+/// was said (quiet for 1.2 s, or no new words for 2.5 s), nothing said in 8 s, or a minute. The
+/// whole text, recognised to the end.
 fn stream(socket: UnixStream, mic: std::os::fd::OwnedFd, stop: &AtomicBool, level: &AtomicU32, heard: &Mutex<String>) -> Result<String, String> {
     use std::os::fd::AsRawFd;
     // the request: manual ('m': the take's end is ours), at most 60 s; the microphone with it
@@ -216,6 +220,8 @@ fn stream(socket: UnixStream, mic: std::os::fd::OwnedFd, stop: &AtomicBool, leve
     socket.set_read_timeout(Some(Duration::from_millis(100))).ok();
     let started = Instant::now();
     let mut changed = Instant::now();
+    // quiet: well under the loudest the speaking has been
+    let (mut loudest, mut quiet_since): (f32, Option<Instant>) = (0.0, None);
     let (mut finishing, mut words, mut pending) = (false, String::new(), Vec::<u8>::new());
     let mut buf = [0u8; 4096];
     let finish = |s: &mut UnixStream, finishing: &mut bool| {
@@ -227,6 +233,7 @@ fn stream(socket: UnixStream, mic: std::os::fd::OwnedFd, stop: &AtomicBool, leve
     let result = loop {
         if stop.load(Ordering::Relaxed)
             || (!words.is_empty() && changed.elapsed() > STREAMING_PAUSE)
+            || (!words.is_empty() && quiet_since.is_some_and(|q| q.elapsed() > STREAMING_QUIET))
             || started.elapsed() > Duration::from_secs(59)
         {
             finish(&mut socket, &mut finishing);
@@ -253,6 +260,12 @@ fn stream(socket: UnixStream, mic: std::os::fd::OwnedFd, stop: &AtomicBool, leve
                 "level" => {
                     let peak = text.parse::<f32>().unwrap_or(0.0);
                     level.store(((peak / 9000.0).min(1.0) * 1000.0) as u32, Ordering::Relaxed);
+                    loudest = loudest.max(peak);
+                    if peak > (loudest * 0.2).max(800.0) {
+                        quiet_since = None;
+                    } else if quiet_since.is_none() {
+                        quiet_since = Some(Instant::now());
+                    }
                 }
                 "partial" => {
                     if text != words {
