@@ -407,10 +407,11 @@ impl PhoneShell {
         let panel = container(content).padding(5).style(move |_| container::Style {
             background: Some(Background::Color(bg)),
             border: Border { color: rim, width: 1.0, radius: 23.0.into() },
+            // (soft and close: the window leaves room for it on every side, so nothing is cut)
             shadow: Shadow {
-                color: Color::from_rgba(0.0, 0.0, 0.0, 0.35),
-                offset: Vector::new(0.0, 4.0),
-                blur_radius: 14.0,
+                color: Color::from_rgba(0.0, 0.0, 0.0, 0.22),
+                offset: Vector::new(0.0, 3.0),
+                blur_radius: 12.0,
             },
             ..Default::default()
         });
@@ -419,12 +420,18 @@ impl PhoneShell {
             Alignment::Center => iced::alignment::Horizontal::Center,
             Alignment::End => iced::alignment::Horizontal::Right,
         };
-        container(panel)
-            .padding(Padding { top: 6.0, right: 10.0, bottom: 0.0, left: 0.0 })
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .align_x(h)
-            .into()
+        // a press on the panel stays there; one beside it (the window's clear margin) closes the
+        // HUD, as a touch anywhere else on the screen does (the compositor's "hud_outside")
+        let panel = iced::widget::mouse_area(panel).on_press(Message::Noop);
+        iced::widget::mouse_area(
+            container(panel)
+                .padding(Padding { top: 8.0, right: 10.0, bottom: 0.0, left: 0.0 })
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .align_x(h),
+        )
+        .on_press(Message::DismissVolumeHud)
+        .into()
     }
 }
 

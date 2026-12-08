@@ -392,7 +392,7 @@ impl PhoneShell {
                 let name_of = |addr: &str| {
                     self.contacts
                         .iter()
-                        .find(|c| crate::messages_view::same_number(&c.number, addr))
+                        .find(|c| crate::numbers::same_number(&c.number, addr))
                         .map(|c| c.name.clone())
                         .unwrap_or_else(|| addr.to_owned())
                 };

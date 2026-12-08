@@ -420,6 +420,7 @@ impl PhoneShell {
                             Task::none()
                         }
                         "volume_hud" => self.show_volume_hud(),
+                        "hud_outside" => self.close_volume_hud(),
                         g if g.starts_with("android_lock:") => {
                             self.update(Message::AndroidLock(android_lock_view::AlMsg::Answer(g["android_lock:".len()..].to_owned())))
                         }
@@ -505,13 +506,8 @@ impl PhoneShell {
                         }
                         // Another Android app asked to text someone
                         g if g.starts_with("open_messages:") => {
-                            if let Some(chats) = self.chats_app_id() {
-                                // Chats has no "open this number" yet: it opens on its list
-                                return self.launch_by_id(&chats);
-                            }
                             let num = g["open_messages:".len()..].to_owned();
-                            let req = if num.is_empty() { "new".to_owned() } else { format!("thread:{num}") };
-                            self.launch_builtin_app(settings_app::AppKind::Messages, Some(req))
+                            self.open_texts(Some(&num))
                         }
                         // Another Android app asked to dial a number: the keypad with it filled in,
                         // never a call by itself

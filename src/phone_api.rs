@@ -1,17 +1,14 @@
-//! The apps' (Phone, Messages, Contacts widget) way to the phone: the `org.enzim.Phone`
+//! The apps' (Phone, Contacts widget, search, the share sheet) way to the phone: the `org.enzim.Phone`
 //! service (crate `enzim_phone`, provided by enzim-phoned), like any third-party app would.
 //! Only the system UI (lock screen, in-call screen, Settings, Control Center) still talks
 //! to the compositor bridge directly.
 //!
 //! Results come back in the shapes the views already use (`bridge::SmsEntry`, …).
 
-use enzim_phone::{CallsProxy, ContactsProxy, DEFAULT_SIM, MessagesProxy, MultimediaMessagesProxy, SimsProxy};
-use futures::StreamExt;
-use iced::Subscription;
-use iced::futures::SinkExt;
+use enzim_phone::{CallsProxy, ContactsProxy, DEFAULT_SIM, MessagesProxy, MultimediaMessagesProxy};
 use tokio::sync::OnceCell;
 
-use crate::bridge::{CallLogEntry, ContactEntry, SimEntry, SmsEntry};
+use crate::bridge::{CallLogEntry, ContactEntry, SmsEntry};
 
 static CONN: OnceCell<zbus::Connection> = OnceCell::const_new();
 
@@ -73,16 +70,6 @@ pub async fn messages() -> Vec<SmsEntry> {
         .collect()
 }
 
-pub async fn sims() -> Vec<SimEntry> {
-    let Some(c) = conn().await else { return Vec::new() };
-    let Some(p) = warn("sims", SimsProxy::new(&c).await) else { return Vec::new() };
-    warn("sims", p.list().await)
-        .unwrap_or_default()
-        .into_iter()
-        .map(|s| SimEntry { sub_id: s.id, name: s.name, slot: s.slot, default_sms: s.default_for_messages })
-        .collect()
-}
-
 pub async fn contacts() -> Vec<ContactEntry> {
     let Some(c) = conn().await else { return Vec::new() };
     let Some(p) = warn("contacts", ContactsProxy::new(&c).await) else { return Vec::new() };
@@ -122,13 +109,6 @@ pub async fn call_history() -> Vec<CallLogEntry> {
         .collect()
 }
 
-pub async fn send_message(address: String, body: String, sub_id: Option<i32>) {
-    let Some(c) = conn().await else { return };
-    if let Some(p) = warn("send", MessagesProxy::new(&c).await) {
-        warn("send", p.send(&address, &body, sim(sub_id)).await);
-    }
-}
-
 /// A picture message (the share sheet): `files` go along; Err says why it didn't go
 pub async fn send_picture_message(address: String, body: String, files: Vec<String>, sub_id: Option<i32>) -> Result<(), String> {
     let c = conn().await.ok_or("no phone service")?;
@@ -159,39 +139,11 @@ pub async fn android_share_targets(mime: String, multiple: bool) -> String {
     warn("share targets", p.share_targets(&mime, multiple).await).unwrap_or_else(|| "[]".into())
 }
 
-pub async fn mark_read(address: String) {
-    let Some(c) = conn().await else { return };
-    if let Some(p) = warn("mark read", MessagesProxy::new(&c).await) {
-        warn("mark read", p.mark_read(&address).await);
-    }
-}
-
 pub async fn dial(number: String, sub_id: Option<i32>) {
     let Some(c) = conn().await else { return };
     if let Some(p) = warn("dial", CallsProxy::new(&c).await) {
         warn("dial", p.dial(&number, sim(sub_id)).await);
     }
-}
-
-/// `Messages.Changed`: a text arrived or was sent (the Messages app reloads)
-pub fn messages_changed() -> Subscription<()> {
-    Subscription::run(|| {
-        iced::stream::channel(4, |mut out: iced::futures::channel::mpsc::Sender<()>| async move {
-            loop {
-                if let Some(c) = conn().await
-                    && let Ok(p) = MessagesProxy::new(&c).await
-                    && let Ok(mut s) = p.receive_changed().await
-                {
-                    while s.next().await.is_some() {
-                        if out.send(()).await.is_err() {
-                            return;
-                        }
-                    }
-                }
-                tokio::time::sleep(std::time::Duration::from_secs(5)).await;
-            }
-        })
-    })
 }
 
 /// Settings → App permissions: every remembered answer

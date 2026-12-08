@@ -220,6 +220,11 @@ impl PhoneShell {
                     let preview = if result.is_ok() { self.show_screenshot_preview() } else { Task::none() };
                     if let Ok(name) = &result {
                         self.last_screenshot = Some(screenshot::folder().join(name));
+                        // the picture in the corner says it was taken (with Share / Delete): no
+                        // notification too, unless the picture couldn't show
+                        if self.preview_window.is_some() {
+                            return preview;
+                        }
                     }
                     let (summary, body) = match &result {
                         Ok(name) => ("Screenshot saved".to_owned(), format!("Pictures › Screenshots › {name}")),

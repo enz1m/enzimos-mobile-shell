@@ -171,16 +171,13 @@ pub(crate) enum Message {
     Passwords(crate::passwords::PwMsg),
     /// Lock an app behind the PIN (or not); an app's PIN was given: open it
     LockApp(String, bool),
-    /// Messages: send later
-    SmsLater(crate::sms_later::LaterMsg),
     AppUnlocked(String),
     Reminders(crate::reminders::RemMsg),
     /// The search index, built
     SearchIndex(std::sync::Arc<crate::search::Index>),
     /// Settings → About: collect logs for a bug report, and where they went
     CollectLogs,
-    /// Messages: which conversations show; block a sender (Android's blocked numbers)
-    SmsFilter(u8),
+    /// Block a number (Android's blocked numbers)
     BlockSender(String),
     /// Settings → Battery: battery care read, and set (enabled, mode 1 adaptive / 3 limit, limit)
     BatteryCare(Option<serde_json::Value>),
@@ -405,16 +402,6 @@ pub(crate) enum Message {
     WifiDetailsLoaded(Vec<bridge::DetailEntry>),
     /// The connected network's details: a random MAC address, or the device's own
     ToggleWifiMacRandom,
-    SmsLoaded(Vec<bridge::SmsEntry>),
-    SimsLoaded(Vec<bridge::SimEntry>),
-    /// Messages: send from the next SIM
-    CycleSmsSim,
-    SmsToChanged(String),
-    SmsBodyChanged(String),
-    SendSmsNow,
-    OpenSmsThread(String),
-    NewSms,
-    CloseSmsThread,
     RefreshWifi,
     Theme(enzui_core::theme_file::integration::ThemeEvent),
     // Home pages & widgets

@@ -37,7 +37,7 @@ pub const API_VERSION: u32 = 1;
 /// Permissions; access prompts), 4 = 1.4 (Microphone, Camera recording), 5 = 1.5 (camera
 /// controls, microphone processing modes), 6 = 1.6 (AndroidApps), 7 = 1.7 (Calls.HistoryDetailed,
 /// AndroidApps.CallBack), 8 = 1.8 (Calendars). Check `Revision` before using newer members.
-pub const API_REVISION: u32 = 8;
+pub const API_REVISION: u32 = 9;
 
 /// Pass as `sim` to use the phone's default SIM for that purpose
 pub const DEFAULT_SIM: i32 = -1;
@@ -791,4 +791,40 @@ pub trait Microphone {
     /// recordings at once: voice wins, then default, then raw (one microphone).
     #[zbus(property)]
     fn mode(&self) -> zbus::Result<String>;
+}
+
+/// A text waiting to be sent (added in 1.9)
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct ScheduledText {
+    pub id: i64,
+    pub address: String,
+    pub body: String,
+    /// When it goes, ms since 1970
+    pub at_ms: i64,
+}
+
+/// Texts sent later (added in 1.9): the phone sends each at its time (an exact alarm), whether or
+/// not the app that scheduled it still runs. Needs the "messages" permission.
+#[proxy(
+    interface = "org.enzim.Phone1.TextsLater",
+    default_service = "org.enzim.Phone",
+    default_path = "/org/enzim/Phone"
+)]
+pub trait TextsLater {
+    /// Send `body` to `address` at `at_ms` (from `sim`, [`DEFAULT_SIM`] for the default); its id
+    fn schedule(&self, address: &str, body: &str, sim: i32, at_ms: i64) -> zbus::Result<i64>;
+    /// The texts still waiting, soonest first
+    fn list(&self) -> zbus::Result<Vec<ScheduledText>>;
+    fn cancel(&self, id: i64) -> zbus::Result<()>;
+}
+
+/// Blocking a number (added in 1.9): Android's blocked numbers, no more calls or texts from it.
+/// Needs the "messages" permission.
+#[proxy(
+    interface = "org.enzim.Phone1.Blocking",
+    default_service = "org.enzim.Phone",
+    default_path = "/org/enzim/Phone"
+)]
+pub trait Blocking {
+    fn block(&self, number: &str) -> zbus::Result<()>;
 }

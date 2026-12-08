@@ -1,6 +1,6 @@
 //! Thick pill slider (Pixel QS brightness / Android volume panel / iOS Control Center): one
-//! rounded track with the fill growing from the start end. The fill never gets shorter than the
-//! track is thick, so an icon placed at the start always sits on the fill.
+//! rounded track with the fill growing from the start end; at 0 the track is empty (an icon at
+//! the start then sits on the track: the caller picks its colour, `covers`).
 //!
 //! Touch: dragging moves the value *relative* to where the finger started (no jump on touch-down,
 //! like iOS); a tap without a drag sets the value at the tapped spot.
@@ -77,16 +77,16 @@ struct State {
 }
 
 impl<'a, Message> PillSlider<'a, Message> {
-    /// Track length the value maps onto (the minimum fill is one thickness)
+    /// Track length and thickness
     fn span(&self, b: Rectangle) -> (f32, f32) {
         if self.vertical { (b.height, b.width) } else { (b.width, b.height) }
     }
 
     fn value_at(&self, b: Rectangle, p: Point) -> f32 {
         let (len, thick) = self.span(b);
-        let usable = (len - thick).max(1.0);
+        let _ = thick;
         let along = if self.vertical { b.y + b.height - p.y } else { p.x - b.x };
-        ((along - thick / 2.0) / usable).clamp(0.0, 1.0)
+        (along / len.max(1.0)).clamp(0.0, 1.0)
     }
 }
 
@@ -148,8 +148,8 @@ where
                         return;
                     }
                     if *dragging {
-                        let (len, thick) = self.span(b);
-                        let v = (*v0 + d / (len - thick).max(1.0)).clamp(0.0, 1.0);
+                        let (len, _) = self.span(b);
+                        let v = (*v0 + d / len.max(1.0)).clamp(0.0, 1.0);
                         if (v - self.value).abs() > f32::EPSILON {
                             self.value = v;
                             shell.publish((self.on_change)(v));
@@ -197,9 +197,14 @@ where
             },
             self.track,
         );
-        let fill_len = thick + (len - thick) * self.value;
-        // The moving end is nearly square, rounding into the track's end as it gets there
-        let end_r = (r - (len - fill_len)).clamp(6.0_f32.min(r), r);
+        let fill_len = len * self.value;
+        if fill_len < 0.5 {
+            return;
+        }
+        // The moving end is nearly square, rounding into the track's end as it gets there; a short
+        // fill keeps to the track's rounded start
+        let end_r = (r - (len - fill_len)).clamp(6.0_f32.min(r), r).min(fill_len / 2.0);
+        let r = r.min(fill_len / 2.0).max(end_r);
         let (rect, radius) = if self.vertical {
             (
                 Rectangle { x: b.x, y: b.y + b.height - fill_len, width: b.width, height: fill_len },
@@ -240,4 +245,9 @@ where
     fn from(s: PillSlider<'a, Message>) -> Self {
         Element::new(s)
     }
+}
+
+/// Whether the fill reaches over an icon of the track's thickness at the start
+pub fn covers(value: f32, len: f32, thick: f32) -> bool {
+    len * value >= thick * 0.7
 }

@@ -1,4 +1,4 @@
-# enzim phone services (`org.enzim.Phone`, API v1.8)
+# enzim phone services (`org.enzim.Phone`, API v1.9)
 
 The one way apps on an enzim phone use the phone: text and picture messages, calls (with hold,
 swap and conference), call history, contacts (read and edit), SIMs, device status (battery,
@@ -24,7 +24,7 @@ underneath) or the compositor's private bridge.
   "messages changed", never per-gesture or window traffic, so it does not wake while the
   phone is in use or asleep.
 - **Revisions.** `Revision` (on `org.enzim.Phone1`) counts additions within v1: 0 = 1.0, 1 = 1.1,
-  2 = 1.2, 3 = 1.3, 4 = 1.4, 5 = 1.5, 6 = 1.6, 7 = 1.7, 8 = 1.8.
+  2 = 1.2, 3 = 1.3, 4 = 1.4, 5 = 1.5, 6 = 1.6, 7 = 1.7, 8 = 1.8, 9 = 1.9.
 - **Permissions.** The first time an app uses something private, the system asks the user (a
   full-screen prompt: Allow / Don't allow / Not now). The answer is remembered per app
   (executable) and can be changed in Settings → Security & Lockscreen → App permissions.
@@ -326,6 +326,21 @@ it without a prompt (system grant). Reminders of these events are posted by the 
 | `Add(calendar, ics)` | `xs` → `x` | a new event in a calendar → its id |
 | `Update(id, ics)` | `xs` → | replace an event (a series: all of it) |
 | `Delete(id)` | `x` → | |
+
+### `org.enzim.Phone1.TextsLater` · 1.9
+Texts sent later: the phone sends each at its time (an exact Android alarm), whether or not the app
+that scheduled it still runs. Needs the "messages" permission.
+
+| Member | Signature | |
+|---|---|---|
+| `Schedule(address, body, sim, at_ms)` | `ssix` → `x` | send it at `at_ms` (ms since 1970) from `sim` (`-1`: the default for texts) → its id |
+| `List()` | → `a(xssx)` | (id, address, body, at_ms) of the texts still waiting, soonest first |
+| `Cancel(id)` | `x` → | |
+
+### `org.enzim.Phone1.Blocking` · 1.9
+| Member | Signature | |
+|---|---|---|
+| `Block(number)` | `s` → | Android's blocked numbers: no more calls or texts from it ("messages" permission) |
 
 ### `org.enzim.Phone1.Admin` (administrator commands; not part of the app API)
 `sudo` for the apps' ordinary user: `enzui-sudo` (`src/sudo`, installed as `/usr/local/bin/sudo`)

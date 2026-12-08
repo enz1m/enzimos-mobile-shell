@@ -105,22 +105,6 @@ fn builtin_apps() -> Vec<DesktopApp> {
             actions: Vec::new(),
         },
         DesktopApp {
-            id: "builtin:messages".to_owned(),
-            name: "Messages".to_owned(),
-            comment: "SMS Inbox & Messaging".to_owned(),
-            exec: String::new(),
-            icon_name: "message-square".to_owned(),
-            icon: AppIconSource::Fallback {
-                lucide: "message-square",
-                grad_top: Color::from_rgb(0.24, 0.72, 1.00),
-                grad_bottom: Color::from_rgb(0.10, 0.44, 0.92),
-            },
-            builtin: true,
-            folder: "Social",
-            keywords: "sms text chat".to_owned(),
-            actions: Vec::new(),
-        },
-        DesktopApp {
             id: "builtin:recorder".to_owned(),
             name: "Recorder".to_owned(),
             comment: "Voice memos, with what was said".to_owned(),
@@ -166,22 +150,6 @@ fn builtin_apps() -> Vec<DesktopApp> {
             builtin: true,
             folder: "Utilities",
             keywords: "password login keychain keyring credentials autofill".to_owned(),
-            actions: Vec::new(),
-        },
-        DesktopApp {
-            id: "builtin:contacts".to_owned(),
-            name: "Contacts".to_owned(),
-            comment: "People and their numbers".to_owned(),
-            exec: String::new(),
-            icon_name: "contact".to_owned(),
-            icon: AppIconSource::Fallback {
-                lucide: "contact",
-                grad_top: Color::from_rgb(0.56, 0.60, 0.66),
-                grad_bottom: Color::from_rgb(0.36, 0.40, 0.46),
-            },
-            builtin: true,
-            folder: "Social",
-            keywords: "people address book phone numbers".to_owned(),
             actions: Vec::new(),
         },
         DesktopApp {
@@ -257,7 +225,7 @@ pub const REPLACED_APPS: &[(&str, &str)] = &[
     ("org.kde.okular.desktop", "io.github.enzui.Reader.desktop"),
     // the desktop build of Terminal installed before it had a phone layout
     ("enzui-terminal.desktop", "io.github.enzui.Terminal.desktop"),
-    // enzim Chats is the texting app (the built-in Messages only stands in without it)
+    // enzim Chats is the texting app (an old Home / dock Messages icon is Chats)
     ("builtin:messages", "io.github.enzui.Messages.desktop"),
 ];
 

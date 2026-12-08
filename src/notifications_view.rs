@@ -21,7 +21,8 @@ impl PhoneShell {
             } else {
                 None
             };
-            if let Some(id) = ours.and_then(|id| self.all_apps.iter().find(|a| a.id == id)) {
+            // (Messages: Chats, the texting app)
+            if let Some(id) = ours.and_then(|id| self.find_app(id)) {
                 return Some(id);
             }
             self.all_apps

@@ -8,6 +8,20 @@ impl PhoneShell {
         if let Message::PointerDown(p) | Message::PointerMotion(p) = &message {
             self.last_motion_pos = Some(*p);
         }
+        // Lock Screen: a flick up that starts anywhere in the bottom band (up to the flashlight and
+        // lock buttons) unlocks, not only one from the very edge (that one comes from the compositor)
+        if let Message::PointerMotion(p) = &message
+            && self.locked
+            && !self.lock_pad
+            && self.lock_emergency.is_none()
+            && self.notif_menu.is_none()
+            && let Some(a) = self.last_press_pos
+            && a.y >= screen::h() - LOCK_SWIPE_BAND
+            && a.y - p.y >= 56.0
+            && a.y - p.y > (p.x - a.x).abs() * 1.3
+        {
+            return self.update(Message::ShowLockPad);
+        }
         match message {
                 Message::SliderSettleTick => {
                     let now = Instant::now();
@@ -360,3 +374,7 @@ impl PhoneShell {
         }
     }
 }
+
+/// The Lock Screen's bottom band a swipe up may start in (dp from the bottom: the flashlight and
+/// lock buttons and the hint between them)
+const LOCK_SWIPE_BAND: f32 = 170.0;

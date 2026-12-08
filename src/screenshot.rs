@@ -2,7 +2,7 @@
 //! together, has the compositor read its next frame back (`renderer.rs`) into
 //! `/androidcache/screenshot.rgba`; on `screenshot_ready` the shell saves it as a PNG in
 //! `~/Pictures/Screenshots` (Android's own Screenshots folder: storage sync puts it in the
-//! Gallery) and says so in a notification that opens Photos.
+//! Gallery) and shows it in the corner for a moment (a notification only if it failed).
 
 use std::path::PathBuf;
 

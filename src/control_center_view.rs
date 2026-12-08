@@ -702,6 +702,15 @@ impl PhoneShell {
         if vertical {
             slider = slider.vertical();
         }
+        // at (or near) 0 the track is empty: the icon then sits on the track, not the fill
+        let shown_len = if len > 0.0 { len } else { crate::screen::w() - 48.0 };
+        let glyph_ink = if pill_slider::covers(value, shown_len, thick) {
+            glyph_ink
+        } else if glass {
+            if self.is_dark() { Color::WHITE } else { glyph_ink }
+        } else {
+            p.text_muted
+        };
         let glyph = container(enz_icon(icon).size(thick * 0.38).tint(glyph_ink).into_element())
             .width(Length::Fixed(thick))
             .height(Length::Fixed(thick))

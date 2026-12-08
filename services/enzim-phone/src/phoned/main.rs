@@ -14,6 +14,7 @@ mod permissions;
 mod v12;
 mod v13;
 mod v18;
+mod v19;
 // iCalendar ↔ Android's event fields: the sync service's own code (one place for the format)
 #[path = "../../../enzui-dav/src/ical.rs"]
 mod ical;
@@ -489,6 +490,8 @@ async fn run() -> zbus::Result<()> {
         .serve_at(OBJECT_PATH, admin::AdminIface)?
         .serve_at(OBJECT_PATH, links::AndroidAppsIface)?
         .serve_at(OBJECT_PATH, v18::CalendarsIface)?
+        .serve_at(OBJECT_PATH, v19::TextsLaterIface)?
+        .serve_at(OBJECT_PATH, v19::BlockingIface)?
         .build()
         .await?;
     // Everything set up first; then the name (D-Bus holds early calls until we have it)

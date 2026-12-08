@@ -155,8 +155,10 @@ impl PhoneShell {
                     return Task::batch([t, self.open_builtin_view(BuiltinView::Phone(PhoneTab::Recents))]);
                 }
                 if needle.contains("messag") || needle.contains("mms") || needle == "sms" {
+                    // in Chats: the sender's conversation when the card names a contact or a number
+                    let number = self.texter_of(&needle);
                     let t = self.close_shade_window();
-                    return Task::batch([t, self.open_builtin_view(BuiltinView::Messages)]);
+                    return Task::batch([t, self.open_texts(number.as_deref())]);
                 }
                 // (a hibernated app's card can't take focus: it is launched again, below)
                 if let Some(win) = self.hw.windows.iter().find(|w| {
@@ -349,7 +351,6 @@ impl PhoneShell {
             Message::ContactTone(m) => self.update_contact_tone(m),
             Message::Hotspot(m) => self.update_hotspot(m),
             Message::Passwords(m) => self.update_passwords(m),
-            Message::SmsLater(m) => self.update_sms_later(m),
             Message::LockApp(id, on) => {
                 self.config.locked_apps.retain(|a| *a != id);
                 if on {
@@ -368,10 +369,6 @@ impl PhoneShell {
                 if now != self.activity {
                     self.activity = now;
                 }
-                Task::none()
-            }
-            Message::SmsFilter(f) => {
-                self.sms_filter = f;
                 Task::none()
             }
             Message::BlockSender(number) => Task::perform(
@@ -614,7 +611,7 @@ impl PhoneShell {
                 self.wifi_networks = list;
                 Task::none()
             }
-            m @ (Message::SmsLoaded(..) | Message::SimsLoaded(..) | Message::CycleSmsSim | Message::ContactTap(..) | Message::PlaceCall(..) | Message::SmsToChanged(..) | Message::SmsBodyChanged(..) | Message::SendSmsNow | Message::OpenSmsThread(..) | Message::NewSms | Message::CloseSmsThread) => self.update_sms(m),
+            m @ (Message::ContactTap(..) | Message::PlaceCall(..)) => self.update_sms(m),
             Message::RefreshWifi => fetch_items(BridgeCommand::GetWifiNetworks, Message::WifiLoaded),
             m @ (Message::WmHome | Message::WmBack | Message::WmFocus(..) | Message::WmClose(..) | Message::CloseAllWindows) => self.update_windows(m),
         }

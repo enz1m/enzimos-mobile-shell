@@ -1,7 +1,7 @@
-//! Settings, Phone and Messages as their own enzUI apps.
+//! Settings, Phone, Clock, Recorder, Reminders and Passwords as their own enzUI apps.
 //!
-//! The same binary runs as `phone-shell --settings[=<req>]`, `--phone[=<req>]` or
-//! `--messages[=<req>]`: one normal app window (app id `enzui-<kind>`) showing that app, nothing
+//! The same binary runs as `phone-shell --settings[=<req>]`, `--phone[=<req>]`, `--clock` …: one
+//! normal app window (app id `enzui-<kind>`) showing that app, nothing
 //! of the shell (no home / bars / panels, no notification server, no app lifecycle, no gesture
 //! handling). It is a regular app to the compositor: it opens with the app animation, has its
 //! own switcher card, goes edge to edge, Back navigates inside it.
@@ -18,7 +18,6 @@
 //! sends it over `/tmp/enzui-<kind>.sock` and focuses its window.
 //!   settings: a page name ("hub", "network", …)
 //!   phone:    "keypad" | "recents" | "contacts" | "dial:<number>"
-//!   messages: "list" | "new" | "thread:<number>" | "refresh"
 
 use std::sync::OnceLock;
 use std::time::{Instant, SystemTime};
@@ -29,7 +28,6 @@ use super::*;
 pub enum AppKind {
     Settings,
     Phone,
-    Messages,
     Clock,
     Recorder,
     Reminders,
@@ -37,13 +35,12 @@ pub enum AppKind {
 }
 
 impl AppKind {
-    const ALL: [AppKind; 7] = [AppKind::Settings, AppKind::Phone, AppKind::Messages, AppKind::Clock, AppKind::Recorder, AppKind::Reminders, AppKind::Passwords];
+    const ALL: [AppKind; 6] = [AppKind::Settings, AppKind::Phone, AppKind::Clock, AppKind::Recorder, AppKind::Reminders, AppKind::Passwords];
 
     pub fn name(self) -> &'static str {
         match self {
             AppKind::Settings => "settings",
             AppKind::Phone => "phone",
-            AppKind::Messages => "messages",
             AppKind::Clock => "clock",
             AppKind::Recorder => "recorder",
             AppKind::Reminders => "reminders",
@@ -55,7 +52,6 @@ impl AppKind {
         match self {
             AppKind::Settings => "enzui-settings",
             AppKind::Phone => "enzui-phone",
-            AppKind::Messages => "enzui-messages",
             AppKind::Clock => "enzui-clock",
             AppKind::Recorder => "enzui-recorder",
             AppKind::Reminders => "enzui-reminders",
@@ -68,7 +64,6 @@ impl AppKind {
         match self {
             AppKind::Settings => "Settings",
             AppKind::Phone => "Phone",
-            AppKind::Messages => "Messages",
             AppKind::Clock => "Clock",
             AppKind::Recorder => "Recorder",
             AppKind::Reminders => "Reminders",
@@ -109,7 +104,7 @@ pub fn init_from_args() -> bool {
     false
 }
 
-/// This process is one of the apps (Settings / Phone / Messages), not the shell
+/// This process is one of the apps (Settings / Phone / Clock …), not the shell
 pub fn settings_mode() -> bool {
     MODE.get().is_some()
 }
@@ -128,7 +123,6 @@ pub fn start_request() -> String {
 pub fn start_view() -> BuiltinView {
     match app_kind() {
         Some(AppKind::Phone) => BuiltinView::Phone(PhoneTab::Keypad),
-        Some(AppKind::Messages) => BuiltinView::Messages,
         Some(AppKind::Clock) => BuiltinView::Clock,
         Some(AppKind::Recorder) => BuiltinView::Recorder,
         Some(AppKind::Reminders) => BuiltinView::Reminders,
@@ -329,8 +323,6 @@ impl PhoneShell {
             .map(|w| w.id);
         if let Some(id) = running {
             self.lifecycle.thaw_window(id, &self.hw.windows);
-            // Messages: pick up texts that came in while it was suspended
-            let req = req.or_else(|| (kind == AppKind::Messages).then(|| "refresh".to_owned()));
             if let Some(r) = req {
                 send_request(kind, &r);
             }
@@ -410,25 +402,6 @@ impl PhoneShell {
                 };
                 self.open_builtin_view(BuiltinView::Phone(tab))
             }
-            Some(AppKind::Messages) => {
-                let (thread, new) = (self.sms_thread.clone(), self.sms_new);
-                // reloads the list (and resets to it)
-                let mut t = self.open_builtin_view(BuiltinView::Messages);
-                if let Some(num) = req.strip_prefix("thread:") {
-                    t = Task::batch([t, Task::perform(crate::phone_api::mark_read(num.to_owned()), |_| Message::Noop)]);
-                    self.sms_to = num.to_owned();
-                    self.sms_thread = Some(num.to_owned());
-                } else if req == "new" {
-                    self.sms_new = true;
-                    self.sms_to.clear();
-                    self.sms_body.clear();
-                } else if req == "refresh" {
-                    // keep whatever was open
-                    self.sms_thread = thread;
-                    self.sms_new = new;
-                }
-                t
-            }
             Some(AppKind::Recorder) => {
                 let t = self.open_builtin_view(BuiltinView::Recorder);
                 Task::batch([t, self.update(Message::Recorder(crate::recorder::RecMsg::Load))])
@@ -466,9 +439,6 @@ impl PhoneShell {
             BuiltinView::Settings(p) if p != SettingsPage::Hub => {
                 let up = self.settings_back(p).unwrap_or(SettingsPage::Hub);
                 self.open_builtin_view(BuiltinView::Settings(up))
-            }
-            BuiltinView::Messages if self.sms_thread.is_some() || self.sms_new => {
-                self.update(Message::CloseSmsThread)
             }
             BuiltinView::Clock if self.clock.picker.is_some() => {
                 self.clock.picker = None;

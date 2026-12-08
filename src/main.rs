@@ -23,7 +23,6 @@ mod contact_tone;
 mod hotspot;
 mod passwords;
 mod app_lock;
-mod sms_later;
 mod web_downloads;
 mod web_shortcuts;
 mod android_view;
@@ -45,7 +44,7 @@ mod lockscreen;
 use shell_fonts as lock_fonts;
 mod fingerprints_view;
 mod android_lock_view;
-mod messages_view;
+mod numbers;
 mod phone_view;
 mod sound_view;
 mod osk_layouts;
@@ -116,7 +115,7 @@ use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use bridge::{
-    BridgeCommand, BridgeEvent, CallLogEntry, ContactEntry, HardwareState, SmsEntry,
+    BridgeCommand, BridgeEvent, CallLogEntry, ContactEntry, HardwareState,
     WifiNetworkEntry,
 };
 use desktop_apps::{AppIconSource, DesktopApp, ShellConfig};
@@ -164,10 +163,10 @@ fn fmt_call_secs(secs: u64) -> String {
     }
 }
 /// Volume HUD window (must match the compositor's SHELL_HUD_W / SHELL_HUD_H)
-const HUD_W: f32 = 64.0;
-const HUD_H: f32 = 200.0;
+const HUD_W: f32 = 84.0;
+const HUD_H: f32 = 236.0;
 /// The opened-out HUD (must match the compositor's SHELL_HUD_WIDE_W)
-const HUD_WIDE_W: f32 = 268.0;
+const HUD_WIDE_W: f32 = 290.0;
 /// Screenshot preview window (must match the compositor's SHELL_PREVIEW_W / SHELL_PREVIEW_H)
 const PREVIEW_W: f32 = 88.0;
 const PREVIEW_H: f32 = 196.0;
@@ -289,7 +288,6 @@ enum BuiltinView {
     None,
     Settings(SettingsPage),
     Phone(PhoneTab),
-    Messages,
     /// Clock (alarms, world clock, timer, stopwatch)
     Clock,
     /// Recorder (voice memos with transcripts) and Reminders
@@ -671,13 +669,10 @@ struct PhoneShell {
     pending_brightness_flush: Option<f32>,
     local_volumes: HashMap<&'static str, (i32, Instant)>,
     last_volume_send: Instant,
-    // Built-in full-screen shell apps (Settings, Phone, Messages)
+    // Built-in full-screen shell apps (Settings, Phone, Clock …)
     builtin_view: BuiltinView,
     dial_number: String,
-    sms_to: String,
-    sms_body: String,
     call_log: Vec<CallLogEntry>,
-    sms_list: Vec<SmsEntry>,
     contacts: Vec<ContactEntry>,
     wifi_networks: Vec<WifiNetworkEntry>,
     bt_devices: Vec<bridge::BtDeviceEntry>,
@@ -802,12 +797,6 @@ struct PhoneShell {
     locked: bool,
     /// Settings → Apps → selected app (desktop id)
     settings_app: Option<String>,
-    /// Messages: open conversation (address) / composing a new message
-    sms_thread: Option<String>,
-    sms_new: bool,
-    /// Active SIMs, and the one Messages sends from (None: Android's default SMS SIM)
-    sims: Vec<bridge::SimEntry>,
-    sms_sim: Option<i32>,
     /// Settings search query (hub)
     settings_query: String,
     /// MPRIS now-playing state for the Music widget
@@ -925,9 +914,6 @@ struct PhoneShell {
     ai_answer: Option<(String, Option<Result<String, String>>)>,
     /// Control Center's notification summary (ai_view.rs)
     ai_summary: Option<Result<String, String>>,
-    /// Messages: scheduled texts (sms_later.rs) and the time picker
-    sms_later: Vec<serde_json::Value>,
-    sms_later_picker: bool,
     /// Locked apps opened since the phone last unlocked (app_lock.rs)
     apps_unlocked: std::collections::HashSet<String>,
     /// Passwords (the app and the keyboard's panel)
@@ -947,7 +933,6 @@ struct PhoneShell {
     focus_sched: Option<usize>,
     focus_editing: Option<usize>,
     /// Messages: all conversations (0), known people's (1) or unknown senders' (2)
-    sms_filter: u8,
     /// Settings → Battery: health and charging control (EnzBattery)
     battery_care: Option<serde_json::Value>,
     /// Settings → About → Collect logs: running, then where the archive went (or why not)
@@ -1313,7 +1298,6 @@ impl PhoneShell {
             Some(ShellWindowKind::SettingsApp) => match self.builtin_view {
                 BuiltinView::Settings(page) => self.view_settings(page),
                 BuiltinView::Phone(tab) => self.view_phone(tab),
-                BuiltinView::Messages => self.view_messages_v2(),
                 BuiltinView::Clock => self.view_clock(),
                 BuiltinView::Recorder => self.view_recorder(),
                 BuiltinView::Reminders => self.view_reminders(),
@@ -1338,7 +1322,6 @@ impl PhoneShell {
                 BuiltinView::None => self.view_notif_menu_over(self.view_homescreen(), false),
                 BuiltinView::Settings(page) => self.view_settings(page),
                 BuiltinView::Phone(tab) => self.view_phone(tab),
-                BuiltinView::Messages => self.view_messages_v2(),
                 BuiltinView::Clock => self.view_clock(),
                 BuiltinView::Recorder => self.view_recorder(),
                 BuiltinView::Reminders => self.view_reminders(),
@@ -1544,12 +1527,6 @@ impl PhoneShell {
             bridge::subscription().map(Message::Bridge),
             settings_app::page_requests(),
             self.mtheme.subscription().map(Message::Theme),
-            // Messages: reload when the phone service says a text arrived / was sent (no polling)
-            if settings_app::app_kind() == Some(settings_app::AppKind::Messages) {
-                phone_api::messages_changed().map(|_| Message::AppRequest("refresh".into()))
-            } else {
-                Subscription::none()
-            },
             iced::time::every(Duration::from_secs(5)).map(|_| Message::Tick),
             self.clock_subscription(),
         ];

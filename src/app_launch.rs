@@ -17,12 +17,6 @@ impl PhoneShell {
                     };
                     return self.launch_builtin_app(AppKind::Phone, Some(r.to_owned()));
                 }
-                BuiltinView::Messages => {
-                    if let Some(chats) = self.chats_app_id() {
-                        return self.launch_by_id(&chats);
-                    }
-                    return self.launch_builtin_app(AppKind::Messages, Some("list".to_owned()));
-                }
                 BuiltinView::Clock => return self.launch_builtin_app(AppKind::Clock, None),
                 BuiltinView::Recorder => return self.launch_builtin_app(AppKind::Recorder, None),
                 BuiltinView::Reminders => return self.launch_builtin_app(AppKind::Reminders, None),
@@ -148,17 +142,6 @@ impl PhoneShell {
                 // which SIMs can call (the keypad's SIM chip)
                 fetches.push(Self::load_mobile_info_task());
             }
-            BuiltinView::Messages => {
-                fetches.push(Task::perform(phone_api::messages(), Message::SmsLoaded));
-                if self.sims.is_empty() {
-                    fetches.push(Task::perform(phone_api::sims(), Message::SimsLoaded));
-                }
-                if self.contacts.is_empty() {
-                    fetches.push(Self::load_people_task());
-                }
-                self.sms_thread = None;
-                self.sms_new = false;
-            }
             BuiltinView::Clock => fetches.push(clock_app::load_task()),
             _ => {}
         }
@@ -205,12 +188,8 @@ impl PhoneShell {
             "builtin:settings" => return self.launch_settings_app(None),
             // as they were (or their start screen)
             "builtin:phone" => return self.launch_builtin_app(settings_app::AppKind::Phone, None),
-            "builtin:messages" => {
-                if let Some(chats) = self.chats_app_id() {
-                    return self.launch_by_id(&chats);
-                }
-                return self.launch_builtin_app(settings_app::AppKind::Messages, None);
-            }
+            // (an old Home icon: texts are Chats')
+            "builtin:messages" => return self.open_texts(None),
             "builtin:clock" => return self.launch_builtin_app(settings_app::AppKind::Clock, None),
             "builtin:recorder" => return self.launch_builtin_app(settings_app::AppKind::Recorder, None),
             "builtin:reminders" => return self.launch_builtin_app(settings_app::AppKind::Reminders, None),

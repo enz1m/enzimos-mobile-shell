@@ -421,7 +421,8 @@ impl PhoneShell {
                 }
                 s.sending = true;
                 s.error = None;
-                let sim = self.sms_sim;
+                // (Android's SIM for texts)
+                let sim = None;
                 if s.shared.is_text() {
                     let body = if s.note.trim().is_empty() { s.shared.text.clone() } else { format!("{}\n{}", s.note.trim(), s.shared.text) };
                     Task::perform(phone_api::send_text(to.number, body, sim), |r| Message::Share(ShareMsg::Sent(r)))

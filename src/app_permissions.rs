@@ -92,11 +92,7 @@ impl PhoneShell {
                 }
                 if let Some(rest) = lower.strip_prefix("smsto:").or_else(|| lower.strip_prefix("sms:")) {
                     let n = number(rest);
-                    if let Some(chats) = self.chats_app_id() {
-                        return self.launch_by_id(&chats);
-                    }
-                    let req = if n.is_empty() { "new".to_owned() } else { format!("thread:{n}") };
-                    return self.launch_builtin_app(settings_app::AppKind::Messages, Some(req));
+                    return self.open_texts(Some(&n));
                 }
                 if !crate::web_downloads::android_target_allowed(&uri, false) {
                     return Task::none();
