@@ -40,6 +40,14 @@ pub fn ensure_pulseaudio() {
         if std::fs::write(&path, CONFIG).is_err() {
             return;
         }
+        // the microphone FIFOs of a PulseAudio that was stopped: its pipe source won't start on
+        // one that exists (the whole daemon failed: no sound at all), it makes them itself
+        for (_, fifo, _) in MIC_SOURCES {
+            use std::os::unix::fs::FileTypeExt;
+            if std::fs::symlink_metadata(fifo).is_ok_and(|m| m.file_type().is_fifo()) {
+                let _ = std::fs::remove_file(fifo);
+            }
+        }
         let status = std::process::Command::new("pulseaudio")
             .args(["-n", "-F"])
             .arg(&path)
