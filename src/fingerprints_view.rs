@@ -33,8 +33,11 @@ pub enum FpMsg {
 
 #[derive(Debug, Clone)]
 pub enum Enroll {
-    /// Android's PIN being typed
-    Pin { pin: String, error: Option<String> },
+    /// Android's PIN being typed. `create`: Android has none yet, so this one becomes it (typed
+    /// twice: `first` holds the first entry while it's being confirmed)
+    Pin { pin: String, error: Option<String>, create: bool, first: Option<String> },
+    /// The new PIN went to Android; enrolling starts once it's set
+    SettingPin,
     /// Touching the sensor: steps left (and the most seen, for the progress), the latest hint
     Scanning { total: i32, remaining: i32, hint: Option<&'static str> },
     Done,
@@ -67,6 +70,9 @@ pub struct FpState {
     pub confirm_remove: Option<i32>,
     pub enroll: Option<Enroll>,
     pub error: Option<String>,
+    /// A PIN just chosen here, being set as Android's: enrolling goes on with it once Android
+    /// has it (`android_pin_set`)
+    pub pin_for_enroll: Option<String>,
 }
 
 pub(crate) fn load_task() -> Task<Message> {
@@ -166,13 +172,16 @@ impl PhoneShell {
                 Task::none()
             }
             FpMsg::AddStart => {
-                fp.enroll = Some(Enroll::Pin { pin: String::new(), error: None });
+                // Android keeps fingerprints behind its own PIN: with none yet, one is chosen here
+                let create = self.android_lock.kind.as_deref() == Some("none");
+                let fp = &mut self.fp;
+                fp.enroll = Some(Enroll::Pin { pin: String::new(), error: None, create, first: None });
                 fp.rename = None;
                 fp.confirm_remove = None;
                 Task::none()
             }
             FpMsg::PinDigit(d) => {
-                if let Some(Enroll::Pin { pin, error }) = fp.enroll.as_mut()
+                if let Some(Enroll::Pin { pin, error, .. }) = fp.enroll.as_mut()
                     && pin.len() < 16
                 {
                     pin.push(d);
@@ -187,11 +196,32 @@ impl PhoneShell {
                 Task::none()
             }
             FpMsg::PinSubmit => {
-                let Some(Enroll::Pin { pin, .. }) = fp.enroll.as_mut() else { return Task::none() };
+                let Some(Enroll::Pin { pin, error, create, first }) = fp.enroll.as_mut() else { return Task::none() };
                 if pin.len() < 4 {
                     return Task::none();
                 }
                 let pin = std::mem::take(pin);
+                if *create {
+                    // choose, confirm, then Android gets it (and enrolling follows)
+                    match first.take() {
+                        None => {
+                            *first = Some(pin);
+                            *error = None;
+                        }
+                        Some(f) if f != pin => {
+                            *error = Some("The PINs didn't match. Choose one again.".to_owned());
+                            bridge::send_command(&BridgeCommand::Haptic { ms: 45 });
+                        }
+                        Some(_) => {
+                            fp.enroll = Some(Enroll::SettingPin);
+                            fp.pin_for_enroll = Some(pin.clone());
+                            self.android_lock.setting = true;
+                            self.android_lock.pending = true;
+                            bridge::send_command(&BridgeCommand::SetAndroidPin { pin });
+                        }
+                    }
+                    return Task::none();
+                }
                 fp.enroll = Some(Enroll::Scanning { total: 0, remaining: 0, hint: None });
                 fp.anim = FpAnim { since: Some(Instant::now()), ..Default::default() };
                 bridge::send_command(&BridgeCommand::FingerprintEnroll { pin });
@@ -207,7 +237,7 @@ impl PhoneShell {
                         } else {
                             "Wrong PIN".to_owned()
                         };
-                        fp.enroll = Some(Enroll::Pin { pin: String::new(), error: Some(error) });
+                        fp.enroll = Some(Enroll::Pin { pin: String::new(), error: Some(error), create: false, first: None });
                     }
                     ("progress", Some(Enroll::Scanning { total, remaining, hint })) => {
                         *total = (*total).max(n + 1);
@@ -423,7 +453,14 @@ impl PhoneShell {
         };
         let a = &self.fp.anim;
         match e {
-            Enroll::Pin { pin, error } => {
+            Enroll::SettingPin => page(
+                "Setting Android's PIN".to_owned(),
+                "A moment: then the sensor.".to_owned(),
+                fp_badge_small("lock", p.accent),
+                Space::new().into(),
+                Space::new().into(),
+            ),
+            Enroll::Pin { pin, error, create, first } => {
                 let mut dots = row![].spacing(14).align_y(Alignment::Center);
                 for i in 0..pin.len().max(4) {
                     let on = i < pin.len();
@@ -480,8 +517,16 @@ impl PhoneShell {
                 };
                 column![
                     page(
-                        "Enter Android's PIN".to_owned(),
-                        "Android keeps fingerprints behind its own PIN: the one set in Android, which may differ from this Lock Screen's.".to_owned(),
+                        match (create, first.is_some()) {
+                            (false, _) => "Enter Android's PIN".to_owned(),
+                            (true, false) => "Choose a PIN for Android".to_owned(),
+                            (true, true) => "Enter it again".to_owned(),
+                        },
+                        if *create {
+                            "Android keeps fingerprints behind a PIN of its own and has none yet: this one becomes it. Android asks for it after a restart.".to_owned()
+                        } else {
+                            "Android keeps fingerprints behind its own PIN: the one set in Android, which may differ from this Lock Screen's.".to_owned()
+                        },
                         fp_badge_small("lock", p.accent),
                         below,
                         pad.into(),
@@ -852,5 +897,23 @@ impl<M> iced::widget::canvas::Program<M> for SensorHint {
             );
         }
         vec![frame.into_geometry()]
+    }
+}
+
+impl PhoneShell {
+    /// Android answered a PIN this page set for enrolling: on to the sensor (`ok`), or say why not
+    pub(crate) fn android_pin_set(&mut self, ok: bool) -> Task<Message> {
+        let Some(pin) = self.fp.pin_for_enroll.take() else { return Task::none() };
+        if !matches!(self.fp.enroll, Some(Enroll::SettingPin)) {
+            return Task::none();
+        }
+        if ok {
+            self.fp.enroll = Some(Enroll::Scanning { total: 0, remaining: 0, hint: None });
+            self.fp.anim = FpAnim { since: Some(Instant::now()), ..Default::default() };
+            bridge::send_command(&BridgeCommand::FingerprintEnroll { pin });
+        } else {
+            self.fp.enroll = Some(Enroll::Failed("Android didn't take the PIN".to_owned(), None));
+        }
+        Task::none()
     }
 }

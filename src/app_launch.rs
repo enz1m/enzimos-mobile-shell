@@ -95,6 +95,8 @@ impl PhoneShell {
             }
             BuiltinView::Settings(SettingsPage::Fingerprints) => {
                 fetches.push(fingerprints_view::load_task());
+                // whether Android has a PIN yet (Add asks for it, or has one chosen)
+                android_lock_view::status_task();
             }
             BuiltinView::Settings(SettingsPage::Bluetooth) => {
                 fetches.push(fetch_items(BridgeCommand::GetBluetoothDevices, Message::BtDevicesLoaded));

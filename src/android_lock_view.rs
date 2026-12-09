@@ -49,6 +49,21 @@ impl PhoneShell {
         match msg {
             AlMsg::Answer(answer) => {
                 let (kind, arg) = answer.split_once(' ').unwrap_or((answer.as_str(), ""));
+                // a PIN Fingerprints set for enrolling: enrolling goes on (or stops) with the answer
+                if self.fp.pin_for_enroll.is_some() && kind != "status" {
+                    let ok = kind == "ok";
+                    let al = &mut self.android_lock;
+                    al.pending = false;
+                    al.setting = false;
+                    al.first = None;
+                    al.entry = None;
+                    if ok {
+                        al.kind = Some("pin".to_owned());
+                        al.set_done = true;
+                    }
+                    return self.android_pin_set(ok);
+                }
+                let al = &mut self.android_lock;
                 match kind {
                     "status" => al.kind = Some(arg.trim().to_owned()),
                     "ok" => {
