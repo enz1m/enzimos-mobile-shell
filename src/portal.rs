@@ -75,6 +75,35 @@ pub fn set_appearance(dark: bool, accent: (f64, f64, f64)) {
 static BUTTON_LAYOUT: Mutex<&'static str> = Mutex::new(crate::desktop_apps::BUTTONS_PHONE);
 const WM_PREFERENCES: &str = "org.gnome.desktop.wm.preferences";
 
+/// The shell's enzUI theme (`~/.config/enzui/theme.toml`), as enzUI apps in a Flatpak sandbox read
+/// it: only through this portal (enzui_core::theme_file::PORTAL_NAMESPACE). Without it the enzim
+/// apps sandboxed on the phone drew in the default theme, not the user's.
+static THEME_DOCUMENT: Mutex<String> = Mutex::new(String::new());
+const THEME_NAMESPACE: &str = "org.enzimos.theme";
+
+/// The theme file was (re)loaded: apps following the portal are told when its text changed
+pub fn set_theme_document(text: String) {
+    if text.len() > 64 * 1024 {
+        return;
+    }
+    let changed = THEME_DOCUMENT.lock().is_ok_and(|mut t| {
+        if *t == text {
+            return false;
+        }
+        *t = text.clone();
+        true
+    });
+    let Some(conn) = CONNECTION.get().cloned() else { return };
+    let Ok(rt) = tokio::runtime::Handle::try_current() else { return };
+    if !changed {
+        return;
+    }
+    rt.spawn(async move {
+        let Ok(emitter) = SignalEmitter::new(&conn, PATH) else { return };
+        let _ = Settings::setting_changed(&emitter, THEME_NAMESPACE, "document", Value::from(text.as_str())).await;
+    });
+}
+
 /// The apps' window buttons changed (phone / desktop mode): apps following the portal are told
 pub fn set_button_layout(layout: &'static str) {
     let changed = BUTTON_LAYOUT.lock().is_ok_and(|mut l| std::mem::replace(&mut *l, layout) != layout);
@@ -402,6 +431,11 @@ impl Settings {
         m
     }
 
+    fn theme() -> Option<HashMap<String, OwnedValue>> {
+        let text = THEME_DOCUMENT.lock().ok()?.clone();
+        (!text.is_empty()).then(|| HashMap::from([("document".to_owned(), owned(Value::from(text.as_str())))]))
+    }
+
     fn wm_preferences() -> HashMap<String, OwnedValue> {
         let layout = BUTTON_LAYOUT.lock().map_or(crate::desktop_apps::BUTTONS_PHONE, |l| *l);
         HashMap::from([("button-layout".to_owned(), owned(Value::from(layout)))])
@@ -431,6 +465,11 @@ impl Settings {
         if Self::wanted(&namespaces, WM_PREFERENCES) {
             out.insert(WM_PREFERENCES.to_owned(), Self::wm_preferences());
         }
+        if Self::wanted(&namespaces, THEME_NAMESPACE)
+            && let Some(theme) = Self::theme()
+        {
+            out.insert(THEME_NAMESPACE.to_owned(), theme);
+        }
         out
     }
 
@@ -447,6 +486,11 @@ impl Settings {
         }
         if namespace == WM_PREFERENCES
             && let Some(v) = Self::wm_preferences().remove(key)
+        {
+            return Ok(v);
+        }
+        if namespace == THEME_NAMESPACE
+            && let Some(v) = Self::theme().and_then(|mut t| t.remove(key))
         {
             return Ok(v);
         }

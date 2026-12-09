@@ -18,7 +18,56 @@ const TRUSTED: &[&str] = &["/usr/local/bin/phone-shell"];
 
 /// enzimOS's own apps, granted their categories without asking (a choice made in Settings →
 /// App permissions still wins): Chats is the system texting app, Calendar the calendar app
-const SYSTEM_GRANTS: &[(&str, &[&str])] = &[("/usr/local/bin/enz-messages", &["messages", "contacts"]), ("/usr/local/bin/calendar-app", &["calendar"])];
+/// (Installed as Flatpaks from enzimOS Mobile's own remote they are `flatpak:<app id>`, below)
+const SYSTEM_GRANTS: &[(&str, &[&str])] = &[
+    ("/usr/local/bin/enz-messages", &["messages", "contacts"]),
+    ("/usr/local/bin/calendar-app", &["calendar"]),
+    ("flatpak:io.github.enzui.Messages", &["messages", "contacts"]),
+    ("flatpak:io.github.enzui.Calendar", &["calendar"]),
+];
+
+/// The remote enzimOS Mobile's own Flatpak apps come from
+const OWN_REMOTE: &str = "enzimos-mobile";
+
+/// A Flatpak app behind `pid` (its sandbox's /.flatpak-info, which the app can't change; a bus
+/// client is seen through Flatpak's bus proxy, which carries the same file): `flatpak:<app id>` for
+/// one installed from enzimOS Mobile's remote, `flatpak:<app id> (<origin>)` for any other, so an
+/// app from elsewhere can't take a built-in app's grants by its id.
+fn flatpak_app(pid: u32) -> Option<(String, String)> {
+    let info = std::fs::read_to_string(format!("/proc/{pid}/root/.flatpak-info")).ok()?;
+    let mut section = "";
+    let (mut id, mut path) = (None, None);
+    for line in info.lines() {
+        let line = line.trim();
+        if line.starts_with('[') {
+            section = line;
+        } else if let Some((k, v)) = line.split_once('=') {
+            match (section, k.trim()) {
+                ("[Application]", "name") => id = Some(v.trim().to_owned()),
+                ("[Instance]", "app-path") => path = Some(v.trim().to_owned()),
+                _ => {}
+            }
+        }
+    }
+    let id = id.filter(|i| !i.is_empty() && i.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c)))?;
+    let origin = path.as_deref().and_then(deploy_origin).unwrap_or_default();
+    let display = id.rsplit('.').next().unwrap_or(&id).to_owned();
+    if origin == OWN_REMOTE {
+        Some((format!("flatpak:{id}"), display))
+    } else {
+        Some((format!("flatpak:{id} ({origin})"), display))
+    }
+}
+
+/// The remote a deployed Flatpak app came from: the `deploy` file beside its `files` directory
+/// starts with it (a GVariant whose first member is the origin, NUL-terminated)
+fn deploy_origin(app_path: &str) -> Option<String> {
+    let dir = std::path::Path::new(app_path).parent()?;
+    let data = std::fs::read(dir.join("deploy")).ok()?;
+    let end = data.iter().position(|b| *b == 0)?;
+    let origin = std::str::from_utf8(&data[..end]).ok()?;
+    origin.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c)).then(|| origin.to_owned())
+}
 
 fn system_grant(app: &str, category: &str) -> bool {
     SYSTEM_GRANTS.iter().any(|(a, cats)| *a == app && cats.contains(&category))
@@ -109,6 +158,9 @@ async fn identify(sender: &str) -> Option<(String, String)> {
 
 /// The app behind a process: (executable, a name for it)
 pub fn identify_pid(pid: u32) -> Option<(String, String)> {
+    if let Some(app) = flatpak_app(pid) {
+        return Some(app);
+    }
     let exe = local_path(pid)?;
     // interpreters (python3, gjs, node…): the script is the app
     let mut app = exe.clone();

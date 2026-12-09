@@ -116,5 +116,10 @@ impl PhoneShell {
     pub(crate) fn tell_portal_appearance(&self) {
         let a = self.palette().accent;
         portal::set_appearance(self.is_dark(), (a.r as f64, a.g as f64, a.b as f64));
+        // the theme file for sandboxed enzUI apps (small: read again at each theme event)
+        let path = crate::paths::home().join(".config/enzui/theme.toml");
+        if let Ok(text) = std::fs::read_to_string(path) {
+            portal::set_theme_document(text);
+        }
     }
 }
