@@ -162,13 +162,13 @@ impl PhoneShell {
             .notifications
             .iter()
             .map(|n| {
-                let name = if n.app_label.is_empty() || n.package() == "com.example.compositorapp" { notifications::humanize_app(&n.app).0 } else { n.app_label.clone() };
+                let name = if n.app_label.is_empty() || notifications::is_own_android_package(&n.package()) { notifications::humanize_app(&n.app).0 } else { n.app_label.clone() };
                 (self.notif_app_key_android(n), name, n.package(), n.channel.clone(), n.channel_name.clone())
             })
             .collect();
         let mut changed = false;
         // the enzimOS Android app was remembered under its package's name ("Compositorapp")
-        for a in self.config.notif_seen_apps.iter_mut().filter(|a| a.package == "com.example.compositorapp" && a.name != "enzimOS") {
+        for a in self.config.notif_seen_apps.iter_mut().filter(|a| notifications::is_own_android_package(&a.package) && a.name != "enzimOS") {
             a.name = "enzimOS".to_owned();
             changed = true;
         }

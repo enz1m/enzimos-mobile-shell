@@ -458,8 +458,19 @@ pub fn humanize_app_with_icon(raw_app: &str, raw_icon: &str) -> (String, &'stati
 
 /// Map raw Android package suffixes (e.g. `gm`, `aliexpresshd`, `android`) to
 /// clean human-readable app titles and matching enzUI icons.
+/// The enzimOS Android app's packages: its own and the one it had before
+pub const OWN_ANDROID_PACKAGES: [&str; 2] = ["dev.enzim.mobile", "com.example.compositorapp"];
+
+/// A package is the enzimOS Android app's own
+pub fn is_own_android_package(pkg: &str) -> bool {
+    OWN_ANDROID_PACKAGES.contains(&pkg)
+}
+
 pub fn humanize_app(raw: &str) -> (String, &'static str) {
     let full = raw.trim().to_lowercase();
+    if is_own_android_package(&full) {
+        return ("enzimOS".to_owned(), "smartphone");
+    }
     // Full package names ("com.android.dialer") → last segment ("dialer")
     let lower = if full.contains('.') && !full.contains(' ') {
         full.rsplit('.').next().unwrap_or(&full).to_owned()
@@ -471,7 +482,7 @@ pub fn humanize_app(raw: &str) -> (String, &'static str) {
         "setupwizard" | "provision" => ("Setup".to_owned(), "settings"),
         "dynsystem" => ("System Updates".to_owned(), "download"),
         // the enzimOS Android app itself (its own notices: Phone services, calendar reminders …)
-        "compositorapp" | "compositor app" => ("enzimOS".to_owned(), "smartphone"),
+        "compositorapp" | "compositor app" | "enzimos" => ("enzimOS".to_owned(), "smartphone"),
         "documentsui" => ("Files".to_owned(), "folder"),
         "bluetooth" => ("Bluetooth".to_owned(), "bluetooth"),
         "camera" | "camera2" | "aperture" => ("Camera".to_owned(), "camera"),

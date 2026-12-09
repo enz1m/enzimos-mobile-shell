@@ -377,7 +377,7 @@ impl PhoneShell {
             }
             let (nice, icon) = notifications::humanize_app(if a.package.is_empty() { &a.name } else { &a.package });
             // (the enzimOS Android app: its own name, not its package's)
-            let name = if a.package == "com.example.compositorapp" { nice } else { a.name.clone() };
+            let name = if notifications::is_own_android_package(&a.package) { nice } else { a.name.clone() };
             add(a.key.clone(), name, icon);
         }
         for n in &self.linux_notifications {
@@ -389,7 +389,7 @@ impl PhoneShell {
         }
         for n in &self.hw.notifications {
             let (nice, icon) = notifications::humanize_app(&n.app);
-            let name = if n.app_label.is_empty() || n.package() == "com.example.compositorapp" { nice } else { n.app_label.clone() };
+            let name = if n.app_label.is_empty() || notifications::is_own_android_package(&n.package()) { nice } else { n.app_label.clone() };
             add(self.notif_app_key_android(n), name, icon);
         }
         for e in self.notif_history_cache.entries() {

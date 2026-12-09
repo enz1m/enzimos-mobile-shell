@@ -21,7 +21,7 @@ use crate::{Shared, Transfer, hex};
 
 const CHUNK: usize = 40 * 1024;
 /// The desktop app's package on Android: its own (foreground) notifications aren't mirrored
-const OWN_PACKAGES: &[&str] = &["com.example.compositorapp", "android"];
+const OWN_PACKAGES: &[&str] = &["dev.enzim.mobile", "com.example.compositorapp", "android"];
 
 type Socket = tokio_tungstenite::WebSocketStream<tokio_rustls::client::TlsStream<tokio::net::TcpStream>>;
 
