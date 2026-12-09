@@ -511,8 +511,10 @@ pub fn app_folder(categories: &str) -> &'static str {
 
 fn build_icon_index(home: &str) -> HashMap<String, PathBuf> {
     let mut map = HashMap::new();
-    // Priority order: higher-res & scalable icons win
+    // Priority order: the enzim icon theme first (as the desktop draws apps it has an icon for),
+    // then higher-res & scalable icons
     let search_dirs = [
+        PathBuf::from("/usr/share/icons/enzim/scalable/apps"),
         PathBuf::from(home).join(".local/share/flatpak/exports/share/icons/hicolor/scalable/apps"),
         PathBuf::from(crate::paths::APPS_HOME).join(".local/share/flatpak/exports/share/icons/hicolor/scalable/apps"),
         PathBuf::from(crate::paths::APPS_HOME).join(".local/share/flatpak/exports/share/icons/hicolor/128x128/apps"),

@@ -754,7 +754,7 @@ impl PhoneShell {
                         }
                         self.lock_pin_input.push_str(d);
                         self.lock_error = None;
-                        bridge::send_command(&BridgeCommand::Haptic { ms: 10 });
+                        bridge::send_command(&BridgeCommand::Haptic { ms: 6 });
                         if self.config.lock_pin_hash.as_ref().is_some_and(|h| desktop_apps::hash_pin(&self.lock_pin_input) == *h) {
                             return self.update(Message::LockPinEnter);
                         }
@@ -764,7 +764,7 @@ impl PhoneShell {
                     if self.lock_pin_input.len() < want.max(4) {
                         self.lock_pin_input.push_str(d);
                         self.lock_error = None;
-                        bridge::send_command(&BridgeCommand::Haptic { ms: 10 });
+                        bridge::send_command(&BridgeCommand::Haptic { ms: 6 });
                         if let Some(ref expected) = self.config.lock_pin_hash {
                             if desktop_apps::hash_pin(&self.lock_pin_input) == *expected {
                                 self.locked = false;
@@ -951,7 +951,7 @@ impl PhoneShell {
                     if self.pin_setup_draft.len() < 16 && self.pin_wait.is_none() {
                         self.pin_setup_draft.push_str(d);
                         self.pin_setup_error = None;
-                        bridge::send_command(&BridgeCommand::Haptic { ms: 10 });
+                        bridge::send_command(&BridgeCommand::Haptic { ms: 6 });
                     }
                     Task::none()
                 }

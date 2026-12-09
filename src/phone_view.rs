@@ -642,13 +642,17 @@ impl PhoneShell {
         };
 
         // Floating tab capsule (iOS 26 / Pixel bottom navigation), over the list's end
-        let tabs = container(self.floating_tabs(
+        // Missed calls not seen yet (Android's missed-call notification is still up: opening
+        // Recents clears it) badge the Recents tab while the app is on another one
+        let recents_badge: &[usize] = if tab != PhoneTab::Recents && self.missed_calls_unseen() { &[0] } else { &[] };
+        let tabs = container(self.floating_tabs_badged(
             vec![
                 ("clock", "Recents", tab == PhoneTab::Recents, Message::OpenBuiltin(BuiltinView::Phone(PhoneTab::Recents))),
                 ("users", "Contacts", tab == PhoneTab::Contacts, Message::OpenBuiltin(BuiltinView::Phone(PhoneTab::Contacts))),
                 ("grid-3x3", "Keypad", tab == PhoneTab::Keypad, Message::OpenBuiltin(BuiltinView::Phone(PhoneTab::Keypad))),
             ],
             300.0,
+            recents_badge,
         ))
         .width(Length::Fill)
         .height(Length::Fill)
@@ -670,16 +674,51 @@ impl PhoneShell {
 }
 
 impl PhoneShell {
+    /// An unanswered call Android still notifies about (its missed-call / voicemail notification)
+    pub(crate) fn missed_calls_unseen(&self) -> bool {
+        self.hw.notifications.iter().any(|n| {
+            n.clearable
+                && !self.dismissed_android_notifs.contains(&n.shell_key())
+                && self.badge_app_android(n).as_deref() == Some("builtin:phone")
+        })
+    }
+
     /// The built-in apps' bottom navigation: a floating capsule of (icon, label, active, message)
     pub(crate) fn floating_tabs<'a>(&self, items: Vec<(&'static str, &'static str, bool, Message)>, width: f32) -> Element<'a, Message> {
+        self.floating_tabs_badged(items, width, &[])
+    }
+
+    /// `floating_tabs` with a red dot on the tabs whose index is listed (something unseen there)
+    pub(crate) fn floating_tabs_badged<'a>(
+        &self,
+        items: Vec<(&'static str, &'static str, bool, Message)>,
+        width: f32,
+        badged: &[usize],
+    ) -> Element<'a, Message> {
         let p = self.palette();
         let mut r = row![].spacing(4);
-        for (icon, lbl, active, msg) in items {
+        for (i, (icon, lbl, active, msg)) in items.into_iter().enumerate() {
             let fg = if active { p.accent } else { p.text_muted };
             let lozenge = p.accent_soft;
+            let glyph: Element<'a, Message> = if badged.contains(&i) {
+                let dot_col = p.danger;
+                let ring = p.surface_elevated;
+                let dot = container(Space::new().width(9).height(9)).style(move |_| container::Style {
+                    background: Some(Background::Color(dot_col)),
+                    border: Border { color: ring, width: 1.5, radius: 5.0.into() },
+                    ..Default::default()
+                });
+                iced::widget::stack![
+                    container(enz_icon(icon).size(20.0).tint(fg).into_element()).padding([0, 6]),
+                    container(dot).width(32).align_x(iced::alignment::Horizontal::Right),
+                ]
+                .into()
+            } else {
+                enz_icon(icon).size(20.0).tint(fg).into_element()
+            };
             r = r.push(
                 button(
-                    column![enz_icon(icon).size(20.0).tint(fg).into_element(), text(lbl).size(11.0).color(fg).wrapping(iced::widget::text::Wrapping::None)]
+                    column![glyph, text(lbl).size(11.0).color(fg).wrapping(iced::widget::text::Wrapping::None)]
                         .spacing(2)
                         .align_x(Alignment::Center)
                         .width(Length::Fill),

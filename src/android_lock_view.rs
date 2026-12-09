@@ -150,7 +150,7 @@ impl PhoneShell {
                 {
                     pin.push(d);
                     al.error = None;
-                    bridge::send_command(&BridgeCommand::Haptic { ms: 10 });
+                    bridge::send_command(&BridgeCommand::Haptic { ms: 6 });
                 }
                 Task::none()
             }
