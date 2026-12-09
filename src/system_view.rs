@@ -460,6 +460,7 @@ fn reset_config(old: &desktop_apps::ShellConfig) -> desktop_apps::ShellConfig {
     c.android_apps = old.android_apps.clone();
     c.sim_numbers = old.sim_numbers.clone();
     c.lock_pin_hash = old.lock_pin_hash.clone();
+    c.lock_pin_len = old.lock_pin_len;
     c.lockscreen_enabled = old.lockscreen_enabled;
     c.fingerprint_unlock = old.fingerprint_unlock;
     c.world_cities = old.world_cities.clone();
@@ -1765,11 +1766,13 @@ mod tests {
     fn reset_keeps_home_apps_and_security() {
         let mut old = desktop_apps::ShellConfig::default();
         old.lock_pin_hash = Some("x".to_owned());
+        old.lock_pin_len = 6;
         old.dock_ids = vec!["a".to_owned()];
         old.battery_saver = true;
         old.keyboard_haptics = false;
         let c = reset_config(&old);
         assert_eq!(c.lock_pin_hash.as_deref(), Some("x"));
+        assert_eq!(c.lock_pin_len, 6);
         assert_eq!(c.dock_ids, ["a"]);
         assert!(!c.battery_saver && c.keyboard_haptics);
     }

@@ -283,7 +283,7 @@ impl PhoneShell {
                 failed_pin_attempts: 0,
                 lockout_until: None,
                 pin_setup_mode: false,
-                pin_stage: pin_sync::PinStage::New,
+                pin_stage: pin_sync::PinStage::New { old: None },
                 pin_wait: None,
                 android_unlock_adopt: None,
                 pin_setup_first: None,

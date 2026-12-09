@@ -81,7 +81,14 @@ impl PhoneShell {
                 }
                 let al = &mut self.android_lock;
                 match kind {
-                    "status" => al.kind = Some(arg.trim().to_owned()),
+                    "status" => {
+                        al.kind = Some(arg.trim().to_owned());
+                        // Security → PIN chose its steps before Android said: it has a PIN, so
+                        // it's that one to enter (`pin_sync`)
+                        if arg.trim() == "pin" {
+                            self.android_pin_known();
+                        }
+                    }
                     "ok" => {
                         al.pending = false;
                         al.entry = None;
@@ -187,6 +194,7 @@ impl PhoneShell {
                 Task::none()
             }
             AlMsg::Cancel => {
+                al.sent = None;
                 al.entry = None;
                 al.error = None;
                 al.pending = false;
@@ -203,7 +211,8 @@ impl PhoneShell {
         let al = &self.android_lock;
         let body: Element<'_, Message> = if let Some(pin) = &al.entry {
             let ink = p.text;
-            let mut dots = row![].spacing(14).align_y(Alignment::Center);
+            // (a long PIN's dots close up, so 16 fit)
+            let mut dots = row![].spacing(if pin.len() > 8 { 6 } else { 14 }).align_y(Alignment::Center);
             for i in 0..pin.len().max(4) {
                 let on = i < pin.len();
                 let (fill, edge) = if on { (p.text, p.text) } else { (Color::TRANSPARENT, p.text_muted) };

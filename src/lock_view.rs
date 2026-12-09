@@ -307,8 +307,11 @@ impl PhoneShell {
         } else if has_pin && self.lock_emergency.is_some() {
             self.view_lock_emergency()
         } else if has_pin {
-            let mut dots = row![].spacing(14).align_y(Alignment::Center);
-            let n_dots = if android_locked { self.lock_pin_input.len().max(4) } else { 4 };
+            // one dot per digit of the PIN (4–16; after a restart Android's, its length unknown);
+            // a long PIN's dots are smaller and closer, so 16 still fit across
+            let n_dots = if android_locked { self.lock_pin_input.len().max(4) } else { crate::pin_sync::pin_len(&self.config) };
+            let (dot, gap) = if n_dots > 8 { (9.0, 7.0) } else { (12.0, 14.0) };
+            let mut dots = row![].spacing(gap).align_y(Alignment::Center);
             for i in 0..n_dots {
                 let filled = i < self.lock_pin_input.len();
                 let dot_bg = if filled {
@@ -318,12 +321,12 @@ impl PhoneShell {
                 };
                 dots = dots.push(
                     container(Space::new())
-                        .width(Length::Fixed(12.0))
-                        .height(Length::Fixed(12.0))
+                        .width(Length::Fixed(dot))
+                        .height(Length::Fixed(dot))
                         .style(move |_| container::Style {
                             background: Some(Background::Color(dot_bg)),
                             border: Border {
-                                radius: 6.0.into(),
+                                radius: (dot / 2.0).into(),
                                 ..Default::default()
                             },
                             ..Default::default()
@@ -824,6 +827,11 @@ impl PhoneShell {
                     if self.pin_pad_answer(true, kind) {
                         return Task::none();
                     }
+                    // only an answer to this Lock Screen's own PIN unlocks it (a check another
+                    // process asked for — Settings adopting Android's PIN — reaches it too)
+                    if !self.android_unlock_pending {
+                        return Task::none();
+                    }
                     self.android_unlock_pending = false;
                     self.lock_pin_input.clear();
                     let adopt = self.android_unlock_adopt.take();
@@ -932,7 +940,7 @@ impl PhoneShell {
                 Message::CancelPinSetup => {
                     self.pin_setup_mode = false;
                     self.pin_wait = None;
-                    self.pin_stage = crate::pin_sync::PinStage::New;
+                    self.pin_stage = crate::pin_sync::PinStage::New { old: None };
                     self.pin_setup_first = None;
                     self.pin_setup_draft.clear();
                     self.pin_setup_error = None;

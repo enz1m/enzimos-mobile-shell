@@ -461,7 +461,8 @@ impl PhoneShell {
                 Space::new().into(),
             ),
             Enroll::Pin { pin, error, create, first } => {
-                let mut dots = row![].spacing(14).align_y(Alignment::Center);
+                // (a long PIN's dots close up, so 16 fit)
+                let mut dots = row![].spacing(if pin.len() > 8 { 5 } else { 14 }).align_y(Alignment::Center);
                 for i in 0..pin.len().max(4) {
                     let on = i < pin.len();
                     let (fill, edge) = if on { (p.text, p.text) } else { (Color::TRANSPARENT, p.text_muted) };

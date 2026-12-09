@@ -812,7 +812,8 @@ impl PhoneShell {
         .into_element();
 
         let pin_section: Element<'_, Message> = if self.pin_setup_mode {
-            let mut dots = row![].spacing(12).align_y(Alignment::Center);
+            // (a long PIN's dots close up, so 16 fit)
+            let mut dots = row![].spacing(if self.pin_setup_draft.len() > 8 { 6 } else { 12 }).align_y(Alignment::Center);
             for i in 0..self.pin_setup_draft.len().max(4) {
                 let filled = i < self.pin_setup_draft.len();
                 let dot_bg = if filled { p.accent } else { p.surface_alt };
@@ -853,15 +854,16 @@ impl PhoneShell {
             use crate::pin_sync::PinStage;
             let prompt_title = match &self.pin_stage {
                 _ if self.pin_wait.is_some() => "Checking with Android…",
-                PinStage::New => "Choose a PIN (4–16 digits)",
-                PinStage::Confirm(_) => "Enter it again",
+                PinStage::New { old: None } => "Choose a PIN (4–16 digits)",
+                PinStage::New { .. } => "Choose the new PIN (4–16 digits)",
+                PinStage::Confirm { .. } => "Enter it again",
                 PinStage::Current { change: true } => "Enter your current PIN",
                 PinStage::Current { change: false } => "Enter your PIN to remove it",
                 PinStage::Adopt => "Enter Android's PIN",
             };
             let action_lbl = match &self.pin_stage {
-                PinStage::New => "Next",
-                PinStage::Confirm(_) => "Save PIN",
+                PinStage::New { .. } => "Next",
+                PinStage::Confirm { .. } => "Save PIN",
                 PinStage::Current { change: false } => "Remove PIN",
                 _ => "Continue",
             };
