@@ -322,3 +322,33 @@ impl PhoneShell {
         Task::batch([unfocus, close])
     }
 }
+
+impl PhoneShell {
+    /// The Back swipe's bubble (its own small window; the compositor slides it out of the edge
+    /// under the finger, grows it as the swipe nears Back and fades it after): a disc with an
+    /// arrow pointing out of the edge it came from
+    pub(crate) fn view_back_bubble(&self, left: bool) -> Element<'_, Message> {
+        let p = self.palette();
+        let (bg, ink) = (p.surface_elevated, p.text);
+        let rim = Color { a: 0.14, ..p.text };
+        let d = BACK_BUBBLE - 12.0;
+        container(
+            container(enz_icon(if left { "chevron-left" } else { "chevron-right" }).size(22.0).tint(ink).into_element())
+                .width(Length::Fixed(d))
+                .height(Length::Fixed(d))
+                .center_x(Length::Fixed(d))
+                .center_y(Length::Fixed(d))
+                .style(move |_| container::Style {
+                    background: Some(Background::Color(bg)),
+                    border: Border { color: rim, width: 1.0, radius: (d / 2.0).into() },
+                    shadow: Shadow { color: Color::from_rgba(0.0, 0.0, 0.0, 0.28), offset: Vector::new(0.0, 2.0), blur_radius: 5.0 },
+                    ..Default::default()
+                }),
+        )
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .center_x(Length::Fill)
+        .center_y(Length::Fill)
+        .into()
+    }
+}

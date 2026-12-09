@@ -63,6 +63,12 @@ impl PhoneShell {
                 true,
             );
 
+            // the Back swipe's bubbles (drawn by the compositor at the finger)
+            let (back_l_id, back_l_task) = open_shell_window(ShellWindowKind::BackLeft, Size::new(BACK_BUBBLE, BACK_BUBBLE), true);
+            let (back_r_id, back_r_task) = open_shell_window(ShellWindowKind::BackRight, Size::new(BACK_BUBBLE, BACK_BUBBLE), true);
+            windows.insert(back_l_id, ShellWindowKind::BackLeft);
+            windows.insert(back_r_id, ShellWindowKind::BackRight);
+
             windows.insert(switcher_id, ShellWindowKind::Switcher);
             windows.insert(labels_id, ShellWindowKind::SwitcherLabels);
             windows.insert(home_id, ShellWindowKind::Home);
@@ -71,7 +77,7 @@ impl PhoneShell {
             windows.insert(shade_id, ShellWindowKind::Shade);
             windows.insert(drawer_id, ShellWindowKind::Drawer);
 
-            vec![home_task, status_task, nav_task, shade_task, drawer_task, switcher_task, labels_task]
+            vec![home_task, status_task, nav_task, shade_task, drawer_task, switcher_task, labels_task, back_l_task, back_r_task]
         };
 
         let (time_str, date_str) = current_time_and_date(0, true);

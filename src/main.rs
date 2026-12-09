@@ -162,6 +162,8 @@ fn fmt_call_secs(secs: u64) -> String {
         format!("{:02}:{:02}", secs / 60, secs % 60)
     }
 }
+/// The Back swipe's bubble window (must match the compositor's SHELL_BACK_SIZE)
+const BACK_BUBBLE: f32 = 56.0;
 /// Volume HUD window (must match the compositor's SHELL_HUD_W / SHELL_HUD_H)
 const HUD_W: f32 = 84.0;
 const HUD_H: f32 = 236.0;
@@ -275,6 +277,10 @@ enum ShellWindowKind {
     Preview,
     /// Notification banner over apps (under the status bar; compositor role "banner")
     Banner,
+    /// The Back swipe's bubble at the left / right edge: never shown as a window, the
+    /// compositor draws it where the finger is (roles "back-l" / "back-r")
+    BackLeft,
+    BackRight,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -976,6 +982,8 @@ impl PhoneShell {
             Some(ShellWindowKind::HudWide) => "phone-shell:hud-wide".to_owned(),
             Some(ShellWindowKind::Preview) => "phone-shell:preview".to_owned(),
             Some(ShellWindowKind::Banner) => "phone-shell:banner".to_owned(),
+            Some(ShellWindowKind::BackLeft) => "phone-shell:back-l".to_owned(),
+            Some(ShellWindowKind::BackRight) => "phone-shell:back-r".to_owned(),
             Some(ShellWindowKind::SettingsApp) => {
                 settings_app::app_kind().map(|k| k.title()).unwrap_or("Settings").to_owned()
             }
@@ -1295,6 +1303,8 @@ impl PhoneShell {
             Some(ShellWindowKind::HudWide) => self.view_volume_hud_wide(),
             Some(ShellWindowKind::Preview) => self.view_screenshot_preview(),
             Some(ShellWindowKind::Banner) => self.view_heads_up_overlay(0.0).unwrap_or_else(|| Space::new().into()),
+            Some(ShellWindowKind::BackLeft) => self.view_back_bubble(true),
+            Some(ShellWindowKind::BackRight) => self.view_back_bubble(false),
             Some(ShellWindowKind::SettingsApp) => match self.builtin_view {
                 BuiltinView::Settings(page) => self.view_settings(page),
                 BuiltinView::Phone(tab) => self.view_phone(tab),
