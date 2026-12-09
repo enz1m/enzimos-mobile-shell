@@ -12,9 +12,16 @@ const SECTION_GAP: f32 = 14.0;
 impl PhoneShell {
     /// Section title with room above it
     pub(crate) fn st_section<'a>(&self, title: impl Into<String>) -> Element<'a, Message> {
-        container(enz_section_header(title.into()).into_element())
-            .padding(Padding { top: SECTION_GAP, right: 4.0, bottom: 0.0, left: 4.0 })
-            .into()
+        // the Settings home's heading (`hub_section`): one heading style on every page
+        let c = self.palette().text_muted;
+        container(
+            text(title.into())
+                .size(13.5)
+                .font(iced::Font { weight: iced::font::Weight::Semibold, ..iced::Font::DEFAULT })
+                .color(c),
+        )
+        .padding(Padding { top: SECTION_GAP, right: 4.0, bottom: 2.0, left: 16.0 })
+        .into()
     }
 
     /// A settings card around free-form content (same look as the row groups)

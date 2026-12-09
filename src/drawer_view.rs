@@ -123,10 +123,22 @@ impl PhoneShell {
             None => NAV_BAR_H + 6.0 + lift,
         };
         grid = grid.push(Space::new().height(Length::Fixed(DRAWER_SEARCH_H + bar_bottom + 12.0)));
-        // the bar floats: no veil or fade, the list runs on under it
-        let search = container(search)
-            .width(Length::Fill)
-            .padding(Padding { top: 14.0, right: 16.0, bottom: bar_bottom, left: 16.0 });
+        // the bar floats: no veil or fade, the list runs on under it; with the keyboard up the
+        // gap between bar and keyboard is the panel's own (the list didn't peek through it)
+        let band = if lift > 1.0 {
+            let c = Color { a: 1.0, ..self.panel_background() };
+            Some(c)
+        } else {
+            None
+        };
+        let search: Element<'_, Message> = column![
+            container(search).width(Length::Fill).padding(Padding { top: 14.0, right: 16.0, bottom: 0.0, left: 16.0 }),
+            container(Space::new().width(Length::Fill).height(Length::Fixed(bar_bottom)))
+                .width(Length::Fill)
+                .style(move |_| container::Style { background: band.map(Background::Color), ..Default::default() }),
+        ]
+        .width(Length::Fill)
+        .into();
         let drawer_content = container(
             stack![
                 container(

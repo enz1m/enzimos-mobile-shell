@@ -229,7 +229,8 @@ impl PhoneShell {
             } else {
                 vec![
                     (None, "Off".into(), mode == 0, Message::SetSchedule(night, 0)),
-                    (None, "Sunset to sunrise".into(), mode == 1, Message::SetSchedule(night, 1)),
+                    // (one line: the times it gives are beside "Schedule")
+                    (None, "Sunset".into(), mode == 1, Message::SetSchedule(night, 1)),
                     (None, "Custom".into(), mode == 2, Message::SetSchedule(night, 2)),
                 ]
             }),
