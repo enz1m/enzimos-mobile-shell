@@ -466,7 +466,7 @@ impl PhoneShell {
                     .color(p.text_muted)
                     .into()
             } else {
-                text("Enter 4-digit PIN").size(12.0).color(p.text_muted).into()
+                text("Enter PIN").size(12.0).color(p.text_muted).into()
             };
 
             column![
@@ -757,7 +757,8 @@ impl PhoneShell {
                         }
                         return Task::none();
                     }
-                    if self.lock_pin_input.len() < 6 {
+                    let want = crate::pin_sync::pin_len(&self.config);
+                    if self.lock_pin_input.len() < want.max(4) {
                         self.lock_pin_input.push_str(d);
                         self.lock_error = None;
                         bridge::send_command(&BridgeCommand::Haptic { ms: 10 });
@@ -773,7 +774,7 @@ impl PhoneShell {
                                 bridge::send_command(&BridgeCommand::CancelBiometricAuth);
                                 bridge::send_command(&BridgeCommand::Haptic { ms: 20 });
                                 return self.resume_after_unlock();
-                            } else if self.lock_pin_input.len() >= 4 {
+                            } else if self.lock_pin_input.len() >= want {
                                 self.failed_pin_attempts = self.failed_pin_attempts.saturating_add(1);
                                 self.lock_pin_input.clear();
                                 if self.failed_pin_attempts >= 5 {
@@ -808,15 +809,29 @@ impl PhoneShell {
                     self.android_unlock_pending = true;
                     self.lock_error = None;
                     let pin = std::mem::take(&mut self.lock_pin_input);
+                    // (the Lock Screen without a PIN of its own takes Android's: `pin_sync`)
+                    self.android_unlock_adopt = self
+                        .config
+                        .lock_pin_hash
+                        .is_none()
+                        .then(|| (desktop_apps::hash_pin(&pin), pin.len() as u8));
                     bridge::send_command(&BridgeCommand::UnlockAndroid { pin });
                     Task::none()
                 }
                 Message::AndroidUnlockAnswer(answer) => {
+                    let (kind, arg) = answer.split_once(' ').unwrap_or((answer.as_str(), ""));
+                    // Settings → PIN checking Android's (to adopt it), not the Lock Screen
+                    if self.pin_pad_answer(true, kind) {
+                        return Task::none();
+                    }
                     self.android_unlock_pending = false;
                     self.lock_pin_input.clear();
-                    let (kind, arg) = answer.split_once(' ').unwrap_or((answer.as_str(), ""));
+                    let adopt = self.android_unlock_adopt.take();
                     match kind {
                         "ok" => {
+                            if let Some((hash, len)) = adopt.filter(|_| self.config.lock_pin_hash.is_none()) {
+                                self.keep_pin(hash, len);
+                            }
                             // (the bridge's state follows with the unlock broadcast)
                             self.hw.android_user_locked = false;
                             if !self.locked {
@@ -911,21 +926,21 @@ impl PhoneShell {
     pub(crate) fn update_pin_setup(&mut self, message: Message) -> Task<Message> {
         match message {
                 Message::BeginPinSetup => {
-                    self.pin_setup_mode = true;
-                    self.pin_setup_first = None;
-                    self.pin_setup_draft.clear();
-                    self.pin_setup_error = None;
+                    self.begin_pin_pad(false);
                     Task::none()
                 }
                 Message::CancelPinSetup => {
                     self.pin_setup_mode = false;
+                    self.pin_wait = None;
+                    self.pin_stage = crate::pin_sync::PinStage::New;
                     self.pin_setup_first = None;
                     self.pin_setup_draft.clear();
                     self.pin_setup_error = None;
                     Task::none()
                 }
                 Message::PinSetupDigit(d) => {
-                    if self.pin_setup_draft.len() < 4 {
+                    // (Android's PINs go up to 16 digits)
+                    if self.pin_setup_draft.len() < 16 && self.pin_wait.is_none() {
                         self.pin_setup_draft.push_str(d);
                         self.pin_setup_error = None;
                         bridge::send_command(&BridgeCommand::Haptic { ms: 10 });
@@ -938,40 +953,12 @@ impl PhoneShell {
                     Task::none()
                 }
                 Message::SavePinSetup => {
-                    if self.pin_setup_draft.len() == 4 {
-                        if let Some(ref first) = self.pin_setup_first {
-                            if *first == self.pin_setup_draft {
-                                self.config.lock_pin_hash =
-                                    Some(desktop_apps::hash_pin(&self.pin_setup_draft));
-                                self.config.lockscreen_enabled = true;
-                                desktop_apps::save_config(&self.config);
-                                self.pin_setup_mode = false;
-                                self.pin_setup_first = None;
-                                self.pin_setup_draft.clear();
-                                self.pin_setup_error = None;
-                                bridge::send_command(&BridgeCommand::Haptic { ms: 20 });
-                            } else {
-                                self.pin_setup_first = None;
-                                self.pin_setup_draft.clear();
-                                self.pin_setup_error =
-                                    Some("PINs did not match — enter again".to_owned());
-                                bridge::send_command(&BridgeCommand::Haptic { ms: 40 });
-                            }
-                        } else {
-                            self.pin_setup_first = Some(self.pin_setup_draft.clone());
-                            self.pin_setup_draft.clear();
-                            self.pin_setup_error = None;
-                        }
-                    }
+                    self.submit_pin_pad();
                     Task::none()
                 }
                 Message::RemovePin => {
-                    self.config.lock_pin_hash = None;
-                    desktop_apps::save_config(&self.config);
-                    self.pin_setup_mode = false;
-                    self.pin_setup_first = None;
-                    self.pin_setup_draft.clear();
-                    self.pin_setup_error = None;
+                    // asks for it first, then it goes from Android too
+                    self.begin_pin_pad(true);
                     Task::none()
                 }
             _ => Task::none(),

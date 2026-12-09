@@ -37,6 +37,8 @@ pub struct AlState {
     /// Setting a new PIN (not removing one); its first entry while it's being confirmed
     pub setting: bool,
     pub first: Option<String>,
+    /// The PIN just sent (hash, length): the Lock Screen's follows on "ok" (`pin_sync`)
+    pub sent: Option<(String, u8)>,
 }
 
 pub(crate) fn status_task() {
@@ -49,6 +51,20 @@ impl PhoneShell {
         match msg {
             AlMsg::Answer(answer) => {
                 let (kind, arg) = answer.split_once(' ').unwrap_or((answer.as_str(), ""));
+                // Security → PIN waiting for Android (`pin_sync`)
+                if self.pin_pad_answer(false, kind) {
+                    return Task::none();
+                }
+                // this section's own set / remove: the Lock Screen's PIN follows
+                if kind == "ok" {
+                    if let Some((hash, len)) = self.android_lock.sent.take() {
+                        if self.android_lock.setting {
+                            self.keep_pin(hash, len);
+                        } else {
+                            self.forget_pin();
+                        }
+                    }
+                }
                 // a PIN Fingerprints set for enrolling: enrolling goes on (or stops) with the answer
                 if self.fp.pin_for_enroll.is_some() && kind != "status" {
                     let ok = kind == "ok";
@@ -158,6 +174,7 @@ impl PhoneShell {
                         Some(_) => {
                             al.pending = true;
                             al.error = None;
+                            al.sent = Some((desktop_apps::hash_pin(&pin), pin.len() as u8));
                             bridge::send_command(&BridgeCommand::SetAndroidPin { pin });
                             return Task::none();
                         }
@@ -165,6 +182,7 @@ impl PhoneShell {
                 }
                 al.pending = true;
                 al.error = None;
+                al.sent = Some((desktop_apps::hash_pin(&pin), pin.len() as u8));
                 bridge::send_command(&BridgeCommand::ClearAndroidPin { pin });
                 Task::none()
             }

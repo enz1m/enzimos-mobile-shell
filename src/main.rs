@@ -45,6 +45,7 @@ use shell_fonts as lock_fonts;
 mod fingerprints_view;
 mod android_lock_view;
 mod numbers;
+mod pin_sync;
 mod phone_view;
 mod sound_view;
 mod osk_layouts;
@@ -832,6 +833,12 @@ struct PhoneShell {
     failed_pin_attempts: u8,
     lockout_until: Option<Instant>,
     pin_setup_mode: bool,
+    /// What the PIN pad is for (set / confirm / current / adopt Android's) and what Android's
+    /// answer is awaited for (`pin_sync.rs`)
+    pin_stage: pin_sync::PinStage,
+    pin_wait: Option<pin_sync::PinWait>,
+    /// The PIN just sent to unlock Android after a reboot: adopted if the shell has none
+    android_unlock_adopt: Option<(String, u8)>,
     pin_setup_first: Option<String>,
     pin_setup_draft: String,
     pin_setup_error: Option<String>,

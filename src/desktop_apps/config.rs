@@ -42,6 +42,10 @@ pub struct ShellConfig {
     pub lock_glance: bool,
     #[serde(default)]
     pub lock_pin_hash: Option<String>,
+    /// The PIN's length (4–16; 0: 4, from before PINs could be longer): the lock screen checks
+    /// once that many digits are in. The PIN is Android's too (`pin_sync.rs`)
+    #[serde(default)]
+    pub lock_pin_len: u8,
     /// The Linux side backs itself up weekly while charging (linux_backup.rs)
     #[serde(default = "default_true")]
     pub backup_auto: bool,
@@ -431,6 +435,7 @@ impl Default for ShellConfig {
             ui_font: default_font_key(),
             lock_glance: true,
             lock_pin_hash: None,
+            lock_pin_len: 0,
             medical_id: Default::default(),
             backup_auto: true,
             suspend_after_secs: default_suspend_after(),

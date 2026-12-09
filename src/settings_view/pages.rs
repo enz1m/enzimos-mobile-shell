@@ -813,7 +813,7 @@ impl PhoneShell {
 
         let pin_section: Element<'_, Message> = if self.pin_setup_mode {
             let mut dots = row![].spacing(12).align_y(Alignment::Center);
-            for i in 0..4 {
+            for i in 0..self.pin_setup_draft.len().max(4) {
                 let filled = i < self.pin_setup_draft.len();
                 let dot_bg = if filled { p.accent } else { p.surface_alt };
                 dots = dots.push(
@@ -850,15 +850,20 @@ impl PhoneShell {
             };
             let ink = p.text;
             let d_btn = |d: &'static str| key(text(d).size(26.0).color(ink).into(), Message::PinSetupDigit(d));
-            let prompt_title = if self.pin_setup_first.is_some() {
-                "Confirm 4-digit PIN"
-            } else {
-                "Enter new 4-digit PIN"
+            use crate::pin_sync::PinStage;
+            let prompt_title = match &self.pin_stage {
+                _ if self.pin_wait.is_some() => "Checking with Android…",
+                PinStage::New => "Choose a PIN (4–16 digits)",
+                PinStage::Confirm(_) => "Enter it again",
+                PinStage::Current { change: true } => "Enter your current PIN",
+                PinStage::Current { change: false } => "Enter your PIN to remove it",
+                PinStage::Adopt => "Enter Android's PIN",
             };
-            let action_lbl = if self.pin_setup_first.is_some() {
-                "Save PIN"
-            } else {
-                "Next"
+            let action_lbl = match &self.pin_stage {
+                PinStage::New => "Next",
+                PinStage::Confirm(_) => "Save PIN",
+                PinStage::Current { change: false } => "Remove PIN",
+                _ => "Continue",
             };
             let mut setup_col = column![
                 container(enz_text(prompt_title).size(TextSize::Body).into_element()).center_x(Length::Fill),
@@ -905,8 +910,12 @@ impl PhoneShell {
         } else {
             let mut rows = column![self.st_action_row(
                 "key-round",
-                if has_pin { "Change screen PIN" } else { "Set a 4-digit screen PIN" },
-                Some(if has_pin { "4-digit PIN active".to_owned() } else { "Protect the Lock Screen with a PIN".to_owned() }),
+                if has_pin { "Change PIN" } else { "Set a PIN" },
+                Some(if has_pin {
+                    "The Lock Screen's and Android's (one PIN)".to_owned()
+                } else {
+                    "Protects the Lock Screen and Android (one PIN)".to_owned()
+                }),
                 StTone::Normal,
                 Message::BeginPinSetup,
             )]
@@ -914,8 +923,8 @@ impl PhoneShell {
             if has_pin {
                 rows = rows.push(self.st_divider()).push(self.st_action_row(
                     "trash-2",
-                    "Remove screen PIN",
-                    Some("Back to swipe / fingerprint unlock".to_owned()),
+                    "Remove PIN",
+                    Some("From the Lock Screen and Android; fingerprints go with it".to_owned()),
                     StTone::Destructive,
                     Message::RemovePin,
                 ));

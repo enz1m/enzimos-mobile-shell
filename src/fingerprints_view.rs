@@ -908,6 +908,8 @@ impl PhoneShell {
             return Task::none();
         }
         if ok {
+            // one PIN: the Lock Screen's too (`pin_sync`)
+            self.keep_pin(desktop_apps::hash_pin(&pin), pin.len() as u8);
             self.fp.enroll = Some(Enroll::Scanning { total: 0, remaining: 0, hint: None });
             self.fp.anim = FpAnim { since: Some(Instant::now()), ..Default::default() };
             bridge::send_command(&BridgeCommand::FingerprintEnroll { pin });
