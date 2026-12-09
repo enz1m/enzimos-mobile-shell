@@ -5,7 +5,6 @@ use iced::widget::column;
 
 impl PhoneShell {
     pub(crate) fn view_call_screen(&self) -> Element<'_, Message> {
-        let p = self.palette();
         let top_inset = self.status_bar_h();
         let is_ringing = self.hw.call_state == "ringing";
         let caller_title = if !self.hw.call_name.trim().is_empty() {
@@ -40,12 +39,13 @@ impl PhoneShell {
         }
 
         let screening = self.screening_view_state();
-        let status_badge_txt = if self.call_recording() {
+        let recording = self.call_recording();
+        let status_txt = if recording {
             format!("Recording · {}", fmt_call_secs(self.call_elapsed_secs()))
         } else if let Some((_, _, _, machine)) = &screening {
             if *machine { "Taking a message".to_owned() } else { "Screening".to_owned() }
         } else if is_ringing {
-            "Incoming Call".to_owned()
+            "Incoming call".to_owned()
         } else if self.hw.call_state == "dialing" {
             "Calling…".to_owned()
         } else if self.hw.call_held {
@@ -53,6 +53,7 @@ impl PhoneShell {
         } else {
             fmt_call_secs(self.call_elapsed_secs())
         };
+        let status_ink = if recording { CALL_RED_SOFT } else { Color { a: 0.78, ..Color::WHITE } };
         // The other call: held, or waiting (a call coming in during this one)
         let other_line: Option<String> = (!self.hw.call_other.is_empty()).then(|| {
             match self.hw.call_other_state.as_str() {
@@ -64,312 +65,280 @@ impl PhoneShell {
                 _ => format!("Also on the line: {}", self.hw.call_other),
             }
         });
+        let keypad = !is_ringing && self.call_keypad_open && screening.is_none();
+        let semibold = crate::lock_fonts::font(iced::font::Weight::Semibold);
 
-        let accent_soft = p.accent_soft;
-        let accent = p.accent;
-        let avatar = container(enz_icon("user").size(38.0).tint(accent).into_element())
-            .width(Length::Fixed(86.0))
-            .height(Length::Fixed(86.0))
-            .center_x(Length::Fixed(86.0))
-            .center_y(Length::Fixed(86.0))
-            .style(move |_| container::Style {
-                background: Some(Background::Color(accent_soft)),
-                border: Border {
-                    color: Color { a: 0.35, ..accent },
-                    width: 1.5,
-                    radius: 43.0.into(),
-                },
-                ..Default::default()
-            });
-
-        let header = column![
-            enz_badge(&status_badge_txt)
-                .tone(if is_ringing {
-                    BadgeTone::Success
-                } else {
-                    BadgeTone::Accent
-                })
-                .size(BadgeSize::Md)
-                .into_element(),
-            Space::new().height(Length::Fixed(14.0)),
-            avatar,
-            Space::new().height(Length::Fixed(10.0)),
-            text(caller_title).size(26.0).color(p.text),
-            text(caller_sub).size(14.0).color(p.text_muted),
-        ]
-        .push(match other_line {
-            Some(l) => Element::from(
-                container(text(l).size(13.5).color(p.text))
+        // ── who: a large name over the number and the call's time (as today's phones show it);
+        // with the keypad open only the name and time, so the keys have the room
+        let mut header = column![].spacing(6).align_x(Alignment::Center).width(Length::Fill);
+        if keypad {
+            header = header
+                .push(text(caller_title).size(24.0).color(Color::WHITE).align_x(iced::alignment::Horizontal::Center))
+                .push(text(status_txt).size(15.0).color(status_ink));
+        } else {
+            header = header
+                .push(call_avatar(&self.hw.call_name, semibold))
+                .push(Space::new().height(Length::Fixed(10.0)))
+                .push(text(caller_title).size(34.0).color(Color::WHITE).align_x(iced::alignment::Horizontal::Center));
+            if !caller_sub.is_empty() {
+                header = header.push(text(caller_sub).size(15.0).color(Color { a: 0.7, ..Color::WHITE }));
+            }
+            header = header.push(text(status_txt).size(15.0).color(status_ink));
+        }
+        if let Some(l) = other_line {
+            header = header.push(
+                container(text(l).size(13.5).color(Color::WHITE))
                     .padding([6, 14])
                     .style(move |_| container::Style {
-                        background: Some(Background::Color(Color::from_rgba(1.0, 1.0, 1.0, 0.12))),
+                        background: Some(Background::Color(Color::from_rgba(1.0, 1.0, 1.0, 0.14))),
                         border: Border { radius: 14.0.into(), ..Default::default() },
                         ..Default::default()
                     }),
-            ),
-            None => Space::new().into(),
-        })
-        .push(match &self.call_note {
-            Some(n) => Element::from(text(n.as_str()).size(13.0).color(p.text_muted)),
-            None => Space::new().into(),
-        })
-        .spacing(4)
-        .align_x(Alignment::Center)
-        .width(Length::Fill);
+            );
+        }
+        if let Some(n) = &self.call_note {
+            header = header.push(text(n.as_str()).size(13.0).color(Color { a: 0.7, ..Color::WHITE }));
+        }
 
-        let middle: Element<'_, Message> = if let Some((status, lines, partial, _)) = screening.clone() {
-            self.view_screening_transcript(status, lines, partial)
-        } else if !is_ringing && self.call_keypad_open {
-            let key_bg = Color { a: 0.72, ..p.surface };
-            let key_fg = p.text;
-            let k = |d: &'static str| -> Element<'_, Message> {
-                button(
-                    container(text(d).size(20.0).color(key_fg))
-                        .width(Length::Fixed(58.0))
-                        .height(Length::Fixed(48.0))
-                        .center_x(Length::Fixed(58.0))
-                        .center_y(Length::Fixed(48.0)),
-                )
-                .on_press(Message::CallDtmf(d))
-                .padding(0)
-                .style(move |_, _| button::Style {
-                    background: Some(Background::Color(key_bg)),
-                    border: Border {
-                        color: Color::from_rgba(1.0, 1.0, 1.0, 0.10),
-                        width: 1.0,
-                        radius: 24.0.into(),
-                    },
-                    ..Default::default()
-                })
-                .into()
-            };
-            column![
-                text(&self.call_dtmf_log).size(16.0).color(p.accent),
-                row![k("1"), k("2"), k("3")].spacing(14),
-                row![k("4"), k("5"), k("6")].spacing(14),
-                row![k("7"), k("8"), k("9")].spacing(14),
-                row![k("*"), k("0"), k("#")].spacing(14),
-            ]
-            .spacing(8)
-            .align_x(Alignment::Center)
-            .into()
-        } else {
-            Space::new().height(Length::Fill).into()
-        };
-
-        let controls: Element<'_, Message> = if is_ringing {
-            let decline_btn = column![
-                button(
-                    container(enz_icon("phone-off").size(26.0).tint(Color::WHITE).into_element())
-                        .width(Length::Fixed(68.0))
-                        .height(Length::Fixed(68.0))
-                        .center_x(Length::Fixed(68.0))
-                        .center_y(Length::Fixed(68.0)),
-                )
-                .on_press(Message::CallHangup)
-                .padding(0)
-                .style(|_, _| button::Style {
-                    background: Some(Background::Color(Color::from_rgb8(0xE5, 0x39, 0x35))),
-                    border: Border {
-                        radius: 34.0.into(),
-                        ..Default::default()
-                    },
-                    ..Default::default()
-                }),
-                text("Decline").size(12.5).color(p.text_muted),
-            ]
-            .spacing(8)
-            .align_x(Alignment::Center);
-
-            let answer_btn = column![
-                button(
-                    container(enz_icon("phone").size(26.0).tint(Color::WHITE).into_element())
-                        .width(Length::Fixed(68.0))
-                        .height(Length::Fixed(68.0))
-                        .center_x(Length::Fixed(68.0))
-                        .center_y(Length::Fixed(68.0)),
-                )
-                .on_press(Message::CallAnswer)
-                .padding(0)
-                .style(|_, _| button::Style {
-                    background: Some(Background::Color(Color::from_rgb8(0x2E, 0xCC, 0x71))),
-                    border: Border {
-                        radius: 34.0.into(),
-                        ..Default::default()
-                    },
-                    ..Default::default()
-                }),
-                text("Answer").size(12.5).color(p.text_muted),
-            ]
-            .spacing(8)
-            .align_x(Alignment::Center);
-
-            // screening: the phone's own calls, where the phone can recognise speech
-            if self.hw.call_app.is_empty() && self.dictation_ok {
-                let screen_btn = column![
-                    button(
-                        container(enz_icon("message-square-text").size(24.0).tint(p.text).into_element())
-                            .width(Length::Fixed(58.0))
-                            .height(Length::Fixed(58.0))
-                            .center_x(Length::Fixed(58.0))
-                            .center_y(Length::Fixed(58.0)),
-                    )
-                    .on_press(Message::Screen(crate::call_screen::ScreenMsg::Start(false)))
-                    .padding(0)
-                    .style(|_, _| button::Style {
-                        background: Some(Background::Color(Color::from_rgba(1.0, 1.0, 1.0, 0.16))),
-                        border: Border { radius: 29.0.into(), color: Color::from_rgba(1.0, 1.0, 1.0, 0.18), width: 1.0 },
-                        ..Default::default()
-                    }),
-                    text("Screen").size(12.5).color(p.text_muted),
-                ]
-                .spacing(8)
-                .align_x(Alignment::Center);
-                row![decline_btn, Space::new().width(Length::Fixed(30.0)), screen_btn, Space::new().width(Length::Fixed(30.0)), answer_btn]
-                    .align_y(Alignment::Center)
+        // ── what fills the middle and the bottom
+        let (middle, bottom): (Element<'_, Message>, Element<'_, Message>) = if let Some((status, lines, partial, _)) = screening.clone() {
+            let controls = if recording {
+                column![self.call_controls_grid(), Space::new().height(Length::Fixed(24.0)), self.call_end_row(false)]
+                    .align_x(Alignment::Center)
                     .into()
             } else {
-                row![decline_btn, Space::new().width(Length::Fixed(64.0)), answer_btn]
-                    .align_y(Alignment::Center)
-                    .into()
-            }
-        } else if screening.is_some() && !self.call_recording() {
-            self.view_screening_controls()
-        } else {
-            let toggle_circle = |icon: &'static str, lbl: &'static str, active: bool, msg: Message| -> Element<'_, Message> {
-                let bg = if active {
-                    p.accent_soft
-                } else {
-                    Color::from_rgba(1.0, 1.0, 1.0, 0.12)
-                };
-                let ink = if active { p.accent } else { p.text };
-                column![
-                    button(
-                        container(enz_icon(icon).size(22.0).tint(ink).into_element())
-                            .width(Length::Fixed(58.0))
-                            .height(Length::Fixed(58.0))
-                            .center_x(Length::Fixed(58.0))
-                            .center_y(Length::Fixed(58.0)),
-                    )
-                    .on_press(msg)
-                    .padding(0)
-                    .style(move |_, _| button::Style {
-                        background: Some(Background::Color(bg)),
-                        border: Border {
-                            color: if active {
-                                Color { a: 0.38, ..ink }
-                            } else {
-                                Color::from_rgba(1.0, 1.0, 1.0, 0.14)
-                            },
-                            width: 1.0,
-                            radius: 29.0.into(),
-                        },
-                        ..Default::default()
-                    }),
-                    text(lbl).size(11.5).color(p.text_muted),
-                ]
-                .spacing(6)
-                .align_x(Alignment::Center)
-                .into()
+                self.view_screening_controls()
             };
-
-            let hangup = button(
-                container(enz_icon("phone-off").size(26.0).tint(Color::WHITE).into_element())
-                    .width(Length::Fixed(68.0))
-                    .height(Length::Fixed(68.0))
-                    .center_x(Length::Fixed(68.0))
-                    .center_y(Length::Fixed(68.0)),
+            (self.view_screening_transcript(status, lines, partial), controls)
+        } else if is_ringing {
+            (Space::new().height(Length::Fill).into(), self.call_ringing_actions())
+        } else if keypad {
+            (self.call_keypad(semibold), self.call_end_row(true))
+        } else {
+            (
+                Space::new().height(Length::Fill).into(),
+                column![self.call_controls_grid(), Space::new().height(Length::Fixed(30.0)), self.call_end_row(false)]
+                    .align_x(Alignment::Center)
+                    .into(),
             )
-            .on_press(Message::CallHangup)
-            .padding(0)
-            .style(|_, _| button::Style {
-                background: Some(Background::Color(Color::from_rgb8(0xE5, 0x39, 0x35))),
-                border: Border {
-                    radius: 34.0.into(),
-                    ..Default::default()
-                },
-                ..Default::default()
-            });
-
-            // Hold / swap / merge, when the network offers them
-            let mut extra = row![].spacing(28).align_y(Alignment::Center);
-            let mut any_extra = false;
-            if self.hw.call_other_state == "held" {
-                extra = extra.push(toggle_circle("repeat", "Swap", false, Message::CallOp("swap")));
-                any_extra = true;
-                if self.hw.call_can_merge {
-                    extra = extra.push(toggle_circle("git-merge", "Merge", false, Message::CallOp("merge")));
-                }
-            } else if self.hw.call_can_hold || self.hw.call_held {
-                extra = extra.push(toggle_circle("pause", if self.hw.call_held { "Resume" } else { "Hold" }, self.hw.call_held, Message::CallOp("hold")));
-                any_extra = true;
-            }
-            // recording (with a transcript), the phone's own calls where speech is recognised
-            if self.hw.call_app.is_empty() && self.dictation_ok && self.hw.call_state == "active" {
-                let on = self.call_recording();
-                extra = extra.push(toggle_circle("circle-dot", if on { "Stop" } else { "Record" }, on, Message::Screen(crate::call_screen::ScreenMsg::Record)));
-                any_extra = true;
-            }
-            let speaker_lbl = if self.hw.call_bluetooth { "Speaker (BT)" } else { "Speaker" };
-            let can_open_app = !self.hw.call_app_component.is_empty();
-            // (an app's notification-only call too: mute and speaker go through Android's audio)
-            let main_row = {
-                let mut r = row![toggle_circle(
-                    if self.hw.call_muted { "mic-off" } else { "mic" },
-                    "Mute",
-                    self.hw.call_muted,
-                    Message::CallToggleMute,
-                )]
-                .spacing(28)
-                .align_y(Alignment::Center);
-                // an app's call has no keypad (no tones to send): its own screen instead
-                r = if self.hw.call_app.is_empty() {
-                    r.push(toggle_circle("grid-3x3", "Keypad", self.call_keypad_open, Message::CallToggleKeypad))
-                } else if can_open_app {
-                    r.push(toggle_circle("external-link", "Open app", false, Message::CallOpenApp))
-                } else {
-                    r
-                };
-                r.push(toggle_circle("volume-2", speaker_lbl, self.hw.call_speaker, Message::CallToggleSpeaker))
-            };
-            column![main_row]
-            .push(if any_extra {
-                Element::from(column![Space::new().height(Length::Fixed(14.0)), extra])
-            } else {
-                Space::new().into()
-            })
-            .push(Space::new().height(Length::Fixed(18.0)))
-            .push(hangup)
-            .align_x(Alignment::Center)
-            .into()
         };
 
         let call_fg = container(
             column![
-                Space::new().height(Length::Fixed(top_inset + 26.0)),
+                Space::new().height(Length::Fixed(top_inset + if keypad { 18.0 } else { 40.0 })),
                 header,
-                Space::new().height(Length::Fixed(14.0)),
                 middle,
-                controls,
-                Space::new().height(Length::Fixed(NAV_BAR_H + 26.0)),
+                Space::new().height(Length::Fixed(if keypad { 18.0 } else { 12.0 })),
+                bottom,
+                Space::new().height(Length::Fixed(NAV_BAR_H + 30.0)),
             ]
             .align_x(Alignment::Center)
             .width(Length::Fill)
             .height(Length::Fill),
         )
-        .padding([0, 22])
+        .padding([0, 20])
         .width(Length::Fill)
         .height(Length::Fill)
         .style(|_| container::Style {
-            background: Some(Background::Color(Color::from_rgba(0.0, 0.0, 0.0, 0.56))),
+            // the wallpaper, dimmed more towards the controls (white on it stays readable)
+            background: Some(Background::Gradient(Gradient::Linear(
+                Linear::new(Radians(std::f32::consts::PI))
+                    .add_stop(0.0, Color::from_rgba(0.0, 0.0, 0.0, 0.50))
+                    .add_stop(0.5, Color::from_rgba(0.0, 0.0, 0.0, 0.62))
+                    .add_stop(1.0, Color::from_rgba(0.0, 0.0, 0.0, 0.80)),
+            ))),
             ..Default::default()
         });
+        stack![wallpapers::wallpaper_view(self.config.wallpaper_id), call_fg].into()
+    }
 
-        let layers = stack![
-            wallpapers::wallpaper_view(self.config.wallpaper_id),
-            call_fg,
-        ];
-        layers.into()
+    /// The call's controls in a grid of three: Mute, Keypad (an app's call: Open app), Speaker,
+    /// then Hold / Swap / Merge when the network offers them and Record
+    fn call_controls_grid(&self) -> Element<'_, Message> {
+        let mut items: Vec<Element<'_, Message>> = vec![call_toggle(
+            if self.hw.call_muted { "mic-off" } else { "mic" },
+            "Mute",
+            self.hw.call_muted,
+            Message::CallToggleMute,
+        )];
+        // an app's call has no keypad (no tones to send): its own screen instead
+        if self.hw.call_app.is_empty() {
+            items.push(call_toggle("grid-3x3", "Keypad", self.call_keypad_open, Message::CallToggleKeypad));
+        } else if !self.hw.call_app_component.is_empty() {
+            items.push(call_toggle("external-link", "Open app", false, Message::CallOpenApp));
+        }
+        // (an app's notification-only call too: mute and speaker go through Android's audio)
+        let speaker_lbl = if self.hw.call_bluetooth { "Speaker (BT)" } else { "Speaker" };
+        items.push(call_toggle("volume-2", speaker_lbl, self.hw.call_speaker, Message::CallToggleSpeaker));
+        if self.hw.call_other_state == "held" {
+            items.push(call_toggle("repeat", "Swap", false, Message::CallOp("swap")));
+            if self.hw.call_can_merge {
+                items.push(call_toggle("git-merge", "Merge", false, Message::CallOp("merge")));
+            }
+        } else if self.hw.call_can_hold || self.hw.call_held {
+            items.push(call_toggle("pause", if self.hw.call_held { "Resume" } else { "Hold" }, self.hw.call_held, Message::CallOp("hold")));
+        }
+        // recording (with a transcript), the phone's own calls where speech is recognised
+        if self.hw.call_app.is_empty() && self.dictation_ok && self.hw.call_state == "active" {
+            let on = self.call_recording();
+            items.push(call_toggle("circle-dot", if on { "Stop" } else { "Record" }, on, Message::Screen(crate::call_screen::ScreenMsg::Record)));
+        }
+        let mut grid = column![].spacing(22).align_x(Alignment::Center);
+        let mut it = items.into_iter().peekable();
+        while it.peek().is_some() {
+            let mut r = row![].spacing(0).align_y(Alignment::Start);
+            for _ in 0..3 {
+                if let Some(e) = it.next() {
+                    r = r.push(e);
+                }
+            }
+            grid = grid.push(r);
+        }
+        grid.into()
+    }
+
+    /// End call as a wide pill; with the keypad, Hide beside it
+    fn call_end_row(&self, with_hide: bool) -> Element<'_, Message> {
+        let end = button(
+            container(enz_icon("phone-off").size(28.0).tint(Color::WHITE).into_element())
+                .width(Length::Fixed(112.0))
+                .height(Length::Fixed(68.0))
+                .center_x(Length::Fixed(112.0))
+                .center_y(Length::Fixed(68.0)),
+        )
+        .on_press(Message::CallHangup)
+        .padding(0)
+        .style(|_, st| button::Style {
+            background: Some(Background::Color(if matches!(st, button::Status::Pressed) { CALL_RED_DOWN } else { CALL_RED })),
+            border: Border { radius: 34.0.into(), ..Default::default() },
+            ..Default::default()
+        });
+        if !with_hide {
+            return end.into();
+        }
+        let hide = button(
+            container(text("Hide").size(16.0).color(Color::WHITE))
+                .width(Length::Fixed(CALL_CELL_W))
+                .height(Length::Fixed(68.0))
+                .center_x(Length::Fixed(CALL_CELL_W))
+                .center_y(Length::Fixed(68.0)),
+        )
+        .on_press(Message::CallToggleKeypad)
+        .padding(0)
+        .style(|_, _| button::Style::default());
+        row![Space::new().width(Length::Fixed(CALL_CELL_W)), end, hide].align_y(Alignment::Center).into()
+    }
+
+    /// The keypad during a call: full-size keys with their letters, the tones sent above them
+    fn call_keypad(&self, semibold: iced::Font) -> Element<'_, Message> {
+        let key = |d: &'static str| -> Element<'_, Message> {
+            let letters = match d {
+                "2" => "ABC",
+                "3" => "DEF",
+                "4" => "GHI",
+                "5" => "JKL",
+                "6" => "MNO",
+                "7" => "PQRS",
+                "8" => "TUV",
+                "9" => "WXYZ",
+                "0" => "+",
+                _ => "",
+            };
+            let mut face = column![text(d).size(32.0).color(Color::WHITE)].align_x(Alignment::Center);
+            if !letters.is_empty() {
+                face = face.push(text(letters).size(10.0).font(semibold).color(Color { a: 0.72, ..Color::WHITE }));
+            }
+            button(
+                container(face)
+                    .width(Length::Fixed(CALL_KEY))
+                    .height(Length::Fixed(CALL_KEY))
+                    .center_x(Length::Fixed(CALL_KEY))
+                    .center_y(Length::Fixed(CALL_KEY)),
+            )
+            .on_press(Message::CallDtmf(d))
+            .padding(0)
+            .style(|_, st| button::Style {
+                background: Some(Background::Color(Color::from_rgba(
+                    1.0,
+                    1.0,
+                    1.0,
+                    if matches!(st, button::Status::Pressed) { 0.34 } else { 0.15 },
+                ))),
+                border: Border { radius: (CALL_KEY / 2.0).into(), ..Default::default() },
+                ..Default::default()
+            })
+            .into()
+        };
+        let typed = if self.call_dtmf_log.is_empty() { " ".to_owned() } else { self.call_dtmf_log.clone() };
+        // (the last tones when they outgrow the line)
+        let typed: String = {
+            let n = typed.chars().count();
+            typed.chars().skip(n.saturating_sub(16)).collect()
+        };
+        let keys = column![
+            row![key("1"), key("2"), key("3")].spacing(26),
+            row![key("4"), key("5"), key("6")].spacing(26),
+            row![key("7"), key("8"), key("9")].spacing(26),
+            row![key("*"), key("0"), key("#")].spacing(26),
+        ]
+        .spacing(16)
+        .align_x(Alignment::Center);
+        column![
+            Space::new().height(Length::Fill),
+            container(text(typed).size(30.0).color(Color::WHITE)).height(Length::Fixed(44.0)).center_y(Length::Fixed(44.0)),
+            Space::new().height(Length::Fixed(14.0)),
+            keys,
+            Space::new().height(Length::Fill),
+        ]
+        .align_x(Alignment::Center)
+        .height(Length::Fill)
+        .into()
+    }
+
+    /// A ringing call: Decline and Answer, Screen between them where the phone can screen
+    fn call_ringing_actions(&self) -> Element<'_, Message> {
+        let round = |icon: &'static str, label: &'static str, size: f32, bg: Color, down: Color, msg: Message| -> Element<'_, Message> {
+            column![
+                button(
+                    container(enz_icon(icon).size(size * 0.38).tint(Color::WHITE).into_element())
+                        .width(Length::Fixed(size))
+                        .height(Length::Fixed(size))
+                        .center_x(Length::Fixed(size))
+                        .center_y(Length::Fixed(size)),
+                )
+                .on_press(msg)
+                .padding(0)
+                .style(move |_, st| button::Style {
+                    background: Some(Background::Color(if matches!(st, button::Status::Pressed) { down } else { bg })),
+                    border: Border { radius: (size / 2.0).into(), ..Default::default() },
+                    ..Default::default()
+                }),
+                text(label).size(13.0).color(Color { a: 0.85, ..Color::WHITE }),
+            ]
+            .spacing(10)
+            .align_x(Alignment::Center)
+            .width(Length::Fixed(CALL_CELL_W))
+            .into()
+        };
+        let decline = round("phone-off", "Decline", 78.0, CALL_RED, CALL_RED_DOWN, Message::CallHangup);
+        let answer = round("phone", "Answer", 78.0, CALL_GREEN, CALL_GREEN_DOWN, Message::CallAnswer);
+        // screening: the phone's own calls, where the phone can recognise speech
+        let middle: Element<'_, Message> = if self.hw.call_app.is_empty() && self.dictation_ok {
+            round(
+                "message-square-text",
+                "Screen",
+                62.0,
+                Color::from_rgba(1.0, 1.0, 1.0, 0.18),
+                Color::from_rgba(1.0, 1.0, 1.0, 0.32),
+                Message::Screen(crate::call_screen::ScreenMsg::Start(false)),
+            )
+        } else {
+            Space::new().width(Length::Fixed(CALL_CELL_W)).into()
+        };
+        row![decline, Space::new().width(Length::Fill), middle, Space::new().width(Length::Fill), answer]
+            .align_y(Alignment::End)
+            .width(Length::Fixed(CALL_CELL_W * 3.0 + 40.0))
+            .into()
     }
 
     /// Screening: what the caller said (latest at the bottom), what they're saying now
@@ -477,36 +446,25 @@ impl PhoneShell {
 
     /// "Call ended" for a moment after a call: who and how long, over the wallpaper
     pub(crate) fn view_call_ended(&self) -> Element<'_, Message> {
-        let p = self.palette();
         let Some((_, title, dur, _)) = &self.call_ended else { return Space::new().into() };
-        let mut col = column![
-            Space::new().height(Length::Fixed(self.status_bar_h() + 26.0)),
-            enz_badge("Call ended").tone(BadgeTone::Default).size(BadgeSize::Md).into_element(),
-            Space::new().height(Length::Fixed(14.0)),
-            container(enz_icon("phone-off").size(34.0).tint(p.text_muted).into_element())
-                .width(Length::Fixed(86.0))
-                .height(Length::Fixed(86.0))
-                .center_x(Length::Fixed(86.0))
-                .center_y(Length::Fixed(86.0))
-                .style(move |_| container::Style {
-                    background: Some(Background::Color(Color::from_rgba(1.0, 1.0, 1.0, 0.10))),
-                    border: Border { radius: 43.0.into(), ..Default::default() },
-                    ..Default::default()
-                }),
+        let semibold = crate::lock_fonts::font(iced::font::Weight::Semibold);
+        let status = if dur.is_empty() { "Call ended".to_owned() } else { format!("Call ended · {dur}") };
+        let col = column![
+            Space::new().height(Length::Fixed(self.status_bar_h() + 40.0)),
+            call_avatar(title, semibold),
             Space::new().height(Length::Fixed(10.0)),
-            text(title.as_str()).size(26.0).color(p.text),
+            text(title.as_str()).size(34.0).color(Color::WHITE).align_x(iced::alignment::Horizontal::Center),
+            text(status).size(15.0).color(Color { a: 0.7, ..Color::WHITE }),
         ]
-        .spacing(4)
+        .spacing(6)
         .align_x(Alignment::Center)
         .width(Length::Fill);
-        if !dur.is_empty() {
-            col = col.push(text(dur.as_str()).size(14.0).color(p.text_muted));
-        }
         let fg = container(col)
+            .padding([0, 20])
             .width(Length::Fill)
             .height(Length::Fill)
             .style(|_| container::Style {
-                background: Some(Background::Color(Color::from_rgba(0.0, 0.0, 0.0, 0.56))),
+                background: Some(Background::Color(Color::from_rgba(0.0, 0.0, 0.0, 0.62))),
                 ..Default::default()
             });
         stack![wallpapers::wallpaper_view(self.config.wallpaper_id), fg].into()
@@ -642,4 +600,78 @@ impl PhoneShell {
         }
         open
     }
+}
+
+/// A cell of the call's control grid (the circle and its label), and its circle
+const CALL_CELL_W: f32 = 104.0;
+const CALL_BTN: f32 = 74.0;
+/// A key of the in-call keypad
+const CALL_KEY: f32 = 76.0;
+const CALL_RED: Color = Color::from_rgb(0.898, 0.224, 0.208);
+const CALL_RED_DOWN: Color = Color::from_rgb(0.75, 0.17, 0.16);
+const CALL_RED_SOFT: Color = Color::from_rgb(1.0, 0.45, 0.43);
+const CALL_GREEN: Color = Color::from_rgb(0.118, 0.725, 0.420);
+const CALL_GREEN_DOWN: Color = Color::from_rgb(0.09, 0.58, 0.33);
+
+/// A call control: a round translucent button over the wallpaper, solid white with a dark icon
+/// while on (muted, speaker on, keypad shown), its label under it
+fn call_toggle<'a>(icon: &'static str, label: &'static str, active: bool, msg: Message) -> Element<'a, Message> {
+    let ink = if active { Color::from_rgb(0.11, 0.11, 0.12) } else { Color::WHITE };
+    column![
+        button(
+            container(enz_icon(icon).size(28.0).tint(ink).into_element())
+                .width(Length::Fixed(CALL_BTN))
+                .height(Length::Fixed(CALL_BTN))
+                .center_x(Length::Fixed(CALL_BTN))
+                .center_y(Length::Fixed(CALL_BTN)),
+        )
+        .on_press(msg)
+        .padding(0)
+        .style(move |_, st| {
+            let pressed = matches!(st, button::Status::Pressed);
+            let bg = match (active, pressed) {
+                (true, false) => Color::WHITE,
+                (true, true) => Color::from_rgb(0.82, 0.82, 0.84),
+                (false, false) => Color::from_rgba(1.0, 1.0, 1.0, 0.16),
+                (false, true) => Color::from_rgba(1.0, 1.0, 1.0, 0.32),
+            };
+            button::Style {
+                background: Some(Background::Color(bg)),
+                border: Border { radius: (CALL_BTN / 2.0).into(), ..Default::default() },
+                ..Default::default()
+            }
+        }),
+        text(label).size(13.0).color(Color { a: 0.85, ..Color::WHITE }),
+    ]
+    .spacing(8)
+    .align_x(Alignment::Center)
+    .width(Length::Fixed(CALL_CELL_W))
+    .into()
+}
+
+/// The caller's picture: their initials (a contact), else a person
+fn call_avatar<'a>(name: &str, font: iced::Font) -> Element<'a, Message> {
+    let initials: String = name
+        .split_whitespace()
+        .filter_map(|w| w.chars().next())
+        .filter(|c| c.is_alphabetic())
+        .take(2)
+        .flat_map(char::to_uppercase)
+        .collect();
+    let face: Element<'a, Message> = if initials.is_empty() {
+        enz_icon("user").size(46.0).tint(Color::WHITE).into_element()
+    } else {
+        text(initials).size(40.0).font(font).color(Color::WHITE).into()
+    };
+    container(face)
+        .width(Length::Fixed(112.0))
+        .height(Length::Fixed(112.0))
+        .center_x(Length::Fixed(112.0))
+        .center_y(Length::Fixed(112.0))
+        .style(|_| container::Style {
+            background: Some(Background::Color(Color::from_rgba(1.0, 1.0, 1.0, 0.18))),
+            border: Border { radius: 56.0.into(), ..Default::default() },
+            ..Default::default()
+        })
+        .into()
 }
