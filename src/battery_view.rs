@@ -395,15 +395,15 @@ impl PhoneShell {
                     let seg = self.st_segmented(vec![
                         (None, "Normal".to_owned(), !on, Message::BatteryCareSet(false, mode, limit)),
                         (None, "Adaptive".to_owned(), on && mode == 1, Message::BatteryCareSet(true, 1, limit)),
-                        (None, "Up to 80%".to_owned(), on && mode == 3 && limit == 80, Message::BatteryCareSet(true, 3, 80)),
-                        (None, "Up to 90%".to_owned(), on && mode == 3 && limit == 90, Message::BatteryCareSet(true, 3, 90)),
+                        (None, "80%".to_owned(), on && mode == 3 && limit == 80, Message::BatteryCareSet(true, 3, 80)),
+                        (None, "90%".to_owned(), on && mode == 3 && limit == 90, Message::BatteryCareSet(true, 3, 90)),
                     ]);
                     let note = if !on {
                         "Charges to full as soon as it can."
                     } else if mode == 1 {
                         "Stops at 80% overnight and finishes by the morning (6:00), so the battery spends less time full."
                     } else {
-                        "Stops charging at the limit: the battery ages more slowly."
+                        "Stops charging at that level: the battery ages more slowly."
                     };
                     if c["health_pct"].is_u64() {
                         col = col.push(self.st_divider());

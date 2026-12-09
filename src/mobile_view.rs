@@ -148,7 +148,7 @@ impl PhoneShell {
         button(
             column![
                 enz_icon("smartphone").size(16.0).tint(fg).into_element(),
-                text(short(&sim.name)).size(10.5).color(fg),
+                text(self.sim_label(sim)).size(10.5).color(fg),
             ]
             .spacing(3)
             .align_x(Alignment::Center),
@@ -162,6 +162,13 @@ impl PhoneShell {
             ..Default::default()
         })
         .into()
+    }
+
+    /// A SIM's short name for chips and choices: its name, or "SIM 2" when another SIM in use has
+    /// the same name (two SIMs of one carrier) or it has none
+    pub(crate) fn sim_label(&self, sim: &bridge::SimInfo) -> String {
+        let twin = self.enabled_sims().iter().any(|o| o.sub_id != sim.sub_id && o.name.trim() == sim.name.trim());
+        if twin || sim.name.trim().is_empty() { format!("SIM {}", sim.slot + 1) } else { short(&sim.name) }
     }
 
     pub(crate) fn sim(&self, sub: i32) -> Option<&bridge::SimInfo> {
@@ -183,8 +190,15 @@ impl PhoneShell {
     pub(crate) fn mobile_hub_subtitle(&self) -> String {
         match &self.mobile {
             Some(info) => {
-                let names: Vec<&str> = info.sims.iter().filter(|s| s.enabled).map(|s| s.name.as_str()).collect();
-                if names.is_empty() { "No SIM".to_owned() } else { names.join(" · ") }
+                let mut names: Vec<&str> = info.sims.iter().filter(|s| s.enabled).map(|s| s.name.as_str()).collect();
+                let n = names.len();
+                names.dedup();
+                match (n, names.len()) {
+                    (0, _) => "No SIM".to_owned(),
+                    // two SIMs of one carrier
+                    (n, 1) if n > 1 => format!("{n} SIMs · {}", names[0]),
+                    _ => names.join(" · "),
+                }
             }
             None => "SIMs, calls, texts, mobile data".to_owned(),
         }
@@ -245,7 +259,7 @@ impl PhoneShell {
                     v.push(("Ask".to_owned(), current < 0, Message::Mobile(MobileMsg::Set(-1, key, String::new()))));
                 }
                 for s in &on {
-                    v.push((short(&s.name), current == s.sub_id, Message::Mobile(MobileMsg::Set(s.sub_id, key, String::new()))));
+                    v.push((self.sim_label(s), current == s.sub_id, Message::Mobile(MobileMsg::Set(s.sub_id, key, String::new()))));
                 }
                 v
             };
@@ -271,7 +285,7 @@ impl PhoneShell {
             column![
                 enz_preferences_row("Mobile data")
                     .subtitle(match (data_sim, self.hw.mobile_data_enabled) {
-                        (Some(s), true) => format!("On · {}", s.name),
+                        (Some(s), true) => format!("On · {}", self.sim_label(s)),
                         (_, true) => "On".to_owned(),
                         _ => "Off".to_owned(),
                     })

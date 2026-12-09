@@ -177,9 +177,10 @@ impl PhoneShell {
                 text_input("New reminder", &st.draft)
                     .on_input(|s| Message::Reminders(RemMsg::Draft(s)))
                     .on_submit(Message::Reminders(RemMsg::Add))
-                    .padding(12)
+                    .padding([12, 14])
                     .size(16.0)
-                    .width(Length::Fill),
+                    .width(Length::Fill)
+                    .style(self.st_input_style()),
                 enz_button("Add", Message::Reminders(RemMsg::Add)).kind(ButtonKind::Accent).into_element(),
             ]
             .spacing(8)
@@ -231,7 +232,7 @@ impl PhoneShell {
         }
         let done_count = st.list.iter().filter(|r| r.done).count();
         let mut body = column![
-            text("Reminders").size(30.0).color(p.text),
+            enz_text("Reminders").size(TextSize::Title1).into_element(),
             add,
         ]
         .spacing(14);

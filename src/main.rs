@@ -1486,16 +1486,12 @@ impl PhoneShell {
     /// the nav bar; as its own app the window starts below the status bar already
     pub(crate) fn builtin_page_padding(&self) -> Padding {
         if settings_app::settings_mode() {
-            // bars pinned to the bottom (Phone tabs, Messages compose) keep a small gap
+            // bars pinned to the bottom (Phone's tabs) keep a small gap
             Padding { top: 10.0, right: 16.0, bottom: 12.0, left: 16.0 }
         } else {
             Padding { top: self.status_bar_h() + 10.0, right: 16.0, bottom: NAV_BAR_H + 8.0, left: 16.0 }
         }
     }
-
-    // -------------------------------------------------------------------------
-    // 8. enzUI Messages App (Non-Destructive)
-    // -------------------------------------------------------------------------
 
     // -------------------------------------------------------------------------
     // 9. Borderless enzUI On-Screen Keyboard

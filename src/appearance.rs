@@ -647,7 +647,7 @@ impl PhoneShell {
                 self.st_field("Grid", None, grid_tiles(&[4, 5], self.config.home_columns, Message::SetHomeColumns)),
                 self.st_divider(),
                 enz_preferences_row("Show app names")
-                    .subtitle("Hide labels for a cleaner, larger-icon look")
+                    .subtitle("Names under the icons; off, the icons are a little larger")
                     .icon("type")
                     .tokens(toks)
                     .switch(self.config.show_labels, |_| Message::ToggleHomeLabels)

@@ -370,8 +370,15 @@ impl PhoneShell {
         };
         // the apps seen (by package) first: the other sources name Android apps by label
         for a in &c.notif_seen_apps {
-            let (_, icon) = notifications::humanize_app(if a.package.is_empty() { &a.name } else { &a.package });
-            add(a.key.clone(), a.name.clone(), icon);
+            // (the enzimOS Android app's entry from before apps were kept by package: its current
+            // entry stands for it)
+            if a.package.is_empty() && a.key == "android:compositorapp" {
+                continue;
+            }
+            let (nice, icon) = notifications::humanize_app(if a.package.is_empty() { &a.name } else { &a.package });
+            // (the enzimOS Android app: its own name, not its package's)
+            let name = if a.package == "com.example.compositorapp" { nice } else { a.name.clone() };
+            add(a.key.clone(), name, icon);
         }
         for n in &self.linux_notifications {
             let (mut name, icon) = notifications::humanize_app_with_icon(&n.app_name, &n.app_icon);
@@ -382,7 +389,7 @@ impl PhoneShell {
         }
         for n in &self.hw.notifications {
             let (nice, icon) = notifications::humanize_app(&n.app);
-            let name = if n.app_label.is_empty() { nice } else { n.app_label.clone() };
+            let name = if n.app_label.is_empty() || n.package() == "com.example.compositorapp" { nice } else { n.app_label.clone() };
             add(self.notif_app_key_android(n), name, icon);
         }
         for e in self.notif_history_cache.entries() {

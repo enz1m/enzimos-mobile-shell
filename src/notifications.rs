@@ -470,6 +470,8 @@ pub fn humanize_app(raw: &str) -> (String, &'static str) {
     match lower.as_str() {
         "setupwizard" | "provision" => ("Setup".to_owned(), "settings"),
         "dynsystem" => ("System Updates".to_owned(), "download"),
+        // the enzimOS Android app itself (its own notices: Phone services, calendar reminders …)
+        "compositorapp" | "compositor app" => ("enzimOS".to_owned(), "smartphone"),
         "documentsui" => ("Files".to_owned(), "folder"),
         "bluetooth" => ("Bluetooth".to_owned(), "bluetooth"),
         "camera" | "camera2" | "aperture" => ("Camera".to_owned(), "camera"),

@@ -382,12 +382,13 @@ impl PhoneShell {
         col = col.push(self.st_section("Pair by address"));
         col = col.push(
             row![
-                text_input("192.168.1.20, or the computer's pairing code", &self.link_addr)
+                text_input("Address or pairing code", &self.link_addr)
                     .on_input(|s| Message::Link(LinkMsg::AddrDraft(s)))
                     .on_submit(Message::Link(LinkMsg::PairAddr))
-                    .padding(10)
+                    .padding([13, 14])
                     .size(14.0)
-                    .width(Length::FillPortion(3)),
+                    .width(Length::FillPortion(3))
+                    .style(self.st_input_style()),
                 container(self.st_button(None, "Pair", StTone::Accent, Message::Link(LinkMsg::PairAddr))).width(Length::FillPortion(1)),
             ]
             .spacing(8)

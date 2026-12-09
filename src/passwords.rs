@@ -221,7 +221,7 @@ impl PhoneShell {
         let st = &self.passwords;
         let mut body = column![
             row![
-                text("Passwords").size(30.0).color(p.text).width(Length::Fill),
+                container(enz_text("Passwords").size(TextSize::Title1).into_element()).width(Length::Fill),
                 enz_button("Add", Message::Passwords(PwMsg::New(true))).kind(ButtonKind::Accent).icon("plus").into_element(),
             ]
             .align_y(Alignment::Center),
@@ -231,10 +231,10 @@ impl PhoneShell {
             body = body.push(
                 container(
                     column![
-                        text_input("Site or app (example.com)", &d.site).on_input(|s| Message::Passwords(PwMsg::Site(s))).padding(10).size(15.0),
-                        text_input("Username or email", &d.user).on_input(|s| Message::Passwords(PwMsg::User(s))).padding(10).size(15.0),
+                        text_input("Site or app (example.com)", &d.site).on_input(|s| Message::Passwords(PwMsg::Site(s))).padding([12, 14]).size(15.0).style(self.st_input_style()),
+                        text_input("Username or email", &d.user).on_input(|s| Message::Passwords(PwMsg::User(s))).padding([12, 14]).size(15.0).style(self.st_input_style()),
                         row![
-                            text_input("Password", &d.secret).on_input(|s| Message::Passwords(PwMsg::Secret(s))).padding(10).size(15.0).width(Length::Fill),
+                            text_input("Password", &d.secret).on_input(|s| Message::Passwords(PwMsg::Secret(s))).padding([12, 14]).size(15.0).style(self.st_input_style()).width(Length::Fill),
                             enz_button("Strong", Message::Passwords(PwMsg::Generate)).kind(ButtonKind::Secondary).icon("dices").into_element(),
                         ]
                         .spacing(8)
@@ -254,7 +254,7 @@ impl PhoneShell {
         if let Some(n) = &st.note {
             body = body.push(text(n.clone()).size(13.0).color(p.danger));
         }
-        body = body.push(text_input("Search", &st.query).on_input(|s| Message::Passwords(PwMsg::Query(s))).padding(10).size(15.0));
+        body = body.push(text_input("Search", &st.query).on_input(|s| Message::Passwords(PwMsg::Query(s))).padding([12, 14]).size(15.0).style(self.st_input_style()));
         let mut list = column![].spacing(2);
         for (i, l) in self.pw_matches() {
             let open = st.open == Some(i);
@@ -288,7 +288,7 @@ impl PhoneShell {
             list = list.push(cell);
         }
         if st.loaded && st.list.is_empty() {
-            list = list.push(container(text("No passwords yet. They're kept encrypted in the phone's keyring, and the keyboard's key button types them.").size(14.0).color(p.text_muted)).padding(16));
+            list = list.push(container(text("No passwords yet. They're kept encrypted in the phone's keyring, and the keyboard's key button types them.").size(14.0).color(p.text_muted).width(Length::Fill).align_x(iced::alignment::Horizontal::Center)).padding(20).width(Length::Fill));
         }
         body = body.push(mobile_scroll(list).height(Length::Fill));
         container(body)

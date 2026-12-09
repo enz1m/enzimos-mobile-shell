@@ -129,8 +129,8 @@ impl PhoneShell {
             Some((n, pw)) => {
                 col = col.push(
                     column![
-                        text_input("Name", n).on_input(|s| Message::Hotspot(HotMsg::Name(s))).padding(10).size(14.0),
-                        text_input("Password (8–63 characters)", pw).on_input(|s| Message::Hotspot(HotMsg::Pass(s))).padding(10).size(14.0),
+                        text_input("Name", n).on_input(|s| Message::Hotspot(HotMsg::Name(s))).padding([12, 14]).size(14.0).style(self.st_input_style()),
+                        text_input("Password (8–63 characters)", pw).on_input(|s| Message::Hotspot(HotMsg::Pass(s))).padding([12, 14]).size(14.0).style(self.st_input_style()),
                         row![
                             enz_button("Save", Message::Hotspot(HotMsg::Save)).kind(ButtonKind::Accent).into_element(),
                             enz_button("Cancel", Message::Hotspot(HotMsg::Edit(false))).kind(ButtonKind::Secondary).into_element(),

@@ -155,7 +155,7 @@ impl PhoneShell {
         let d = &self.dav;
         let mut col = column![].spacing(8).width(Length::Fill);
         col = col.push(
-            text("Contacts and calendars from a CalDAV / CardDAV server (Nextcloud, Fastmail, mailbox.org, Radicale, Baïkal and others), kept in step both ways. They show in Phone, Messages and Calendar, and in Android apps.")
+            text("Contacts and calendars from a CalDAV / CardDAV server (Nextcloud, Fastmail, mailbox.org, Radicale, Baïkal and others), kept in step both ways. They show in Phone, Chats and Calendar, and in Android apps.")
                 .size(12.5)
                 .color(p.text_muted),
         );
@@ -234,14 +234,14 @@ impl PhoneShell {
         // adding one
         col = col.push(self.st_section("Add an account"));
         let field = |hint: &'static str, value: &str, on: fn(String) -> DavMsg| {
-            text_input(hint, value).on_input(move |s| Message::Dav(on(s))).padding(10).size(14.0).width(Length::Fill)
+            text_input(hint, value).on_input(move |s| Message::Dav(on(s))).padding([12, 14]).size(14.0).width(Length::Fill).style(self.st_input_style())
         };
         let add = column![
             field("Server address (https://cloud.example.com)", &d.url, DavMsg::Url),
             field("User name", &d.user, DavMsg::User),
-            field("Password (an app password where the service has them)", &d.password, DavMsg::Password).secure(true).on_submit(Message::Dav(DavMsg::Add)),
+            field("Password", &d.password, DavMsg::Password).secure(true).on_submit(Message::Dav(DavMsg::Add)),
             self.st_button(Some("plus"), if d.busy { "Looking for calendars and contacts…" } else { "Add" }, StTone::Accent, Message::Dav(DavMsg::Add)),
-            text("The password stays in this phone's keyring. Syncing runs every 15 minutes and when you tap Sync now.").size(12.0).color(p.text_subtle),
+            text("Use an app password where the service has them. It stays in this phone's keyring. Syncing runs every 15 minutes and when you tap Sync now.").size(12.0).color(p.text_subtle),
         ]
         .spacing(8);
         col = col.push(add);

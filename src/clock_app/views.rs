@@ -17,11 +17,7 @@ impl PhoneShell {
             ClockTab::Stopwatch => "Stopwatch",
         };
         let mut head = row![
-            text(title)
-                .size(32.0)
-                .font(iced::Font { weight: iced::font::Weight::Bold, ..iced::Font::DEFAULT })
-                .color(p.text)
-                .width(Length::Fill)
+            container(enz_text(title).size(TextSize::Title1).into_element()).width(Length::Fill)
         ]
         .align_y(Alignment::Center);
         match c.tab {
@@ -36,7 +32,7 @@ impl PhoneShell {
             ClockTab::Timer => self.view_timer(),
             ClockTab::Stopwatch => self.view_stopwatch(),
         };
-        let mut col = column![container(head).padding(Padding { top: 6.0, right: 8.0, bottom: 8.0, left: 16.0 })];
+        let mut col = column![container(head).padding(Padding { top: 0.0, right: 8.0, bottom: 8.0, left: 16.0 })];
         if let Some(e) = &c.error {
             col = col.push(container(text(format!("Couldn't reach the alarm service: {e}")).size(13.0).color(p.danger)).padding([0, 20]));
         }
@@ -49,48 +45,22 @@ impl PhoneShell {
             .into()
     }
 
-    /// Bottom navigation (phone apps keep their sections in thumb reach)
+    /// Bottom navigation (phone apps keep their sections in thumb reach): Phone's floating capsule
     fn clock_tabs(&self) -> Element<'_, Message> {
-        let p = self.palette();
         let cur = self.clock.tab;
-        let item = |icon: &'static str, label: &'static str, tab: ClockTab| -> Element<'_, Message> {
-            let on = cur == tab;
-            let ink = if on { p.accent } else { p.text_muted };
-            let pill = Color { a: if on { 0.16 } else { 0.0 }, ..p.accent };
-            button(
-                column![
-                    container(enz_icon(icon).size(20.0).tint(ink).into_element())
-                        .center_x(Length::Fixed(58.0))
-                        .padding([5, 0])
-                        .style(move |_| container::Style {
-                            background: Some(Background::Color(pill)),
-                            border: Border { radius: 16.0.into(), ..Default::default() },
-                            ..Default::default()
-                        }),
-                    text(label).size(12.0).color(ink),
-                ]
-                .spacing(3)
-                .align_x(Alignment::Center),
-            )
-            .on_press(Message::Clock(ClockMsg::Tab(tab)))
-            .padding([6, 0])
-            .width(Length::Fill)
-            .style(|_, _| button::Style { background: None, ..Default::default() })
-            .into()
-        };
-        let bar = p.surface_elevated;
-        container(
-            row![
-                item("alarm-clock", "Alarms", ClockTab::Alarms),
-                item("globe", "World", ClockTab::World),
-                item("hourglass", "Timer", ClockTab::Timer),
-                item("timer", "Stopwatch", ClockTab::Stopwatch),
-            ]
-            .width(Length::Fill),
-        )
-        .padding(Padding { top: 4.0, right: 8.0, bottom: NAV_BAR_H + 2.0, left: 8.0 })
+        let tab = |icon: &'static str, label: &'static str, t: ClockTab| (icon, label, cur == t, Message::Clock(ClockMsg::Tab(t)));
+        container(self.floating_tabs(
+            vec![
+                tab("alarm-clock", "Alarms", ClockTab::Alarms),
+                tab("globe", "World", ClockTab::World),
+                tab("hourglass", "Timer", ClockTab::Timer),
+                tab("timer", "Stopwatch", ClockTab::Stopwatch),
+            ],
+            340.0,
+        ))
+        .padding(Padding { top: 6.0, right: 0.0, bottom: NAV_BAR_H + 4.0, left: 0.0 })
         .width(Length::Fill)
-        .style(move |_| container::Style { background: Some(Background::Color(bar)), ..Default::default() })
+        .center_x(Length::Fill)
         .into()
     }
 

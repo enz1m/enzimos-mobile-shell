@@ -44,6 +44,24 @@ impl PhoneShell {
         .into()
     }
 
+    /// The shell's text field look (Settings and the built-in apps): a rounded field on the
+    /// surface, its rim in the accent while focused
+    pub(crate) fn st_input_style(&self) -> impl Fn(&iced::Theme, iced::widget::text_input::Status) -> iced::widget::text_input::Style + 'static {
+        let p = self.palette();
+        move |_, st| iced::widget::text_input::Style {
+            background: Background::Color(p.surface_alt),
+            border: Border {
+                color: if matches!(st, iced::widget::text_input::Status::Focused { .. }) { p.accent } else { p.border },
+                width: 1.0,
+                radius: 12.0.into(),
+            },
+            icon: p.text_muted,
+            placeholder: p.text_subtle,
+            value: p.text,
+            selection: p.accent_soft,
+        }
+    }
+
     /// A labelled block inside a card: small title (optional value on the right), then content
     pub(crate) fn st_field<'a>(
         &self,

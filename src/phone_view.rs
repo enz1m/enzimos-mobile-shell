@@ -642,46 +642,14 @@ impl PhoneShell {
         };
 
         // Floating tab capsule (iOS 26 / Pixel bottom navigation), over the list's end
-        let tab_btn = |icon: &'static str, lbl: &'static str, t: PhoneTab| -> Element<'_, Message> {
-            let active = tab == t;
-            let fg = if active { p.accent } else { p.text_muted };
-            let lozenge = p.accent_soft;
-            button(
-                column![enz_icon(icon).size(20.0).tint(fg).into_element(), text(lbl).size(11.0).color(fg)]
-                    .spacing(2)
-                    .align_x(Alignment::Center)
-                    .width(Length::Fill),
-            )
-            .on_press(Message::OpenBuiltin(BuiltinView::Phone(t)))
-            .padding([7, 6])
-            .width(Length::Fill)
-            .style(move |_, _| button::Style {
-                background: active.then_some(Background::Color(lozenge)),
-                border: Border { radius: 22.0.into(), ..Default::default() },
-                ..Default::default()
-            })
-            .into()
-        };
-        let bar_bg = p.surface_elevated;
-        let bar_rim = Color { a: 0.10, ..p.text };
-        let tabs = container(
-            container(
-                row![
-                    tab_btn("clock", "Recents", PhoneTab::Recents),
-                    tab_btn("users", "Contacts", PhoneTab::Contacts),
-                    tab_btn("grid-3x3", "Keypad", PhoneTab::Keypad),
-                ]
-                .spacing(4),
-            )
-            .padding(5)
-            .width(Length::Fixed(300.0))
-            .style(move |_| container::Style {
-                background: Some(Background::Color(bar_bg)),
-                border: Border { color: bar_rim, width: 1.0, radius: 28.0.into() },
-                shadow: Shadow { color: Color::from_rgba(0.0, 0.0, 0.0, 0.28), offset: Vector::new(0.0, 6.0), blur_radius: 22.0 },
-                ..Default::default()
-            }),
-        )
+        let tabs = container(self.floating_tabs(
+            vec![
+                ("clock", "Recents", tab == PhoneTab::Recents, Message::OpenBuiltin(BuiltinView::Phone(PhoneTab::Recents))),
+                ("users", "Contacts", tab == PhoneTab::Contacts, Message::OpenBuiltin(BuiltinView::Phone(PhoneTab::Contacts))),
+                ("grid-3x3", "Keypad", tab == PhoneTab::Keypad, Message::OpenBuiltin(BuiltinView::Phone(PhoneTab::Keypad))),
+            ],
+            300.0,
+        ))
         .width(Length::Fill)
         .height(Length::Fill)
         .center_x(Length::Fill)
@@ -697,6 +665,46 @@ impl PhoneShell {
             .width(Length::Fill)
             .height(Length::Fill)
             .style(move |_| container::Style { background: Some(Background::Color(p.background)), ..Default::default() })
+            .into()
+    }
+}
+
+impl PhoneShell {
+    /// The built-in apps' bottom navigation: a floating capsule of (icon, label, active, message)
+    pub(crate) fn floating_tabs<'a>(&self, items: Vec<(&'static str, &'static str, bool, Message)>, width: f32) -> Element<'a, Message> {
+        let p = self.palette();
+        let mut r = row![].spacing(4);
+        for (icon, lbl, active, msg) in items {
+            let fg = if active { p.accent } else { p.text_muted };
+            let lozenge = p.accent_soft;
+            r = r.push(
+                button(
+                    column![enz_icon(icon).size(20.0).tint(fg).into_element(), text(lbl).size(11.0).color(fg).wrapping(iced::widget::text::Wrapping::None)]
+                        .spacing(2)
+                        .align_x(Alignment::Center)
+                        .width(Length::Fill),
+                )
+                .on_press(msg)
+                .padding([7, 6])
+                .width(Length::Fill)
+                .style(move |_, _| button::Style {
+                    background: active.then_some(Background::Color(lozenge)),
+                    border: Border { radius: 22.0.into(), ..Default::default() },
+                    ..Default::default()
+                }),
+            );
+        }
+        let bar_bg = p.surface_elevated;
+        let bar_rim = Color { a: 0.10, ..p.text };
+        container(r)
+            .padding(5)
+            .width(Length::Fixed(width))
+            .style(move |_| container::Style {
+                background: Some(Background::Color(bar_bg)),
+                border: Border { color: bar_rim, width: 1.0, radius: 28.0.into() },
+                shadow: Shadow { color: Color::from_rgba(0.0, 0.0, 0.0, 0.28), offset: Vector::new(0.0, 6.0), blur_radius: 22.0 },
+                ..Default::default()
+            })
             .into()
     }
 }

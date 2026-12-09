@@ -261,7 +261,7 @@ impl PhoneShell {
         .spacing(10)
         .width(Length::Fill);
         let input = |placeholder: &'static str, value: &str, msg: fn(String) -> AiMsg, secure: bool| {
-            text_input(placeholder, value).on_input(move |s| Message::Ai(msg(s))).secure(secure).padding(10).size(14.0).width(Length::Fill)
+            text_input(placeholder, value).on_input(move |s| Message::Ai(msg(s))).secure(secure).padding([12, 14]).size(14.0).width(Length::Fill).style(self.st_input_style())
         };
         match mode {
             1 => {
