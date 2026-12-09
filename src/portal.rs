@@ -69,6 +69,26 @@ pub fn set_appearance(dark: bool, accent: (f64, f64, f64)) {
     });
 }
 
+/// GNOME's window buttons (`org.gnome.desktop.wm.preferences button-layout`), as the shell sets
+/// them for the host's apps (desktop_apps.rs): Flatpak's GTK apps read them only here, and without
+/// them libadwaita drew its own close button on the phone
+static BUTTON_LAYOUT: Mutex<&'static str> = Mutex::new(crate::desktop_apps::BUTTONS_PHONE);
+const WM_PREFERENCES: &str = "org.gnome.desktop.wm.preferences";
+
+/// The apps' window buttons changed (phone / desktop mode): apps following the portal are told
+pub fn set_button_layout(layout: &'static str) {
+    let changed = BUTTON_LAYOUT.lock().is_ok_and(|mut l| std::mem::replace(&mut *l, layout) != layout);
+    let Some(conn) = CONNECTION.get().cloned() else { return };
+    let Ok(rt) = tokio::runtime::Handle::try_current() else { return };
+    if !changed {
+        return;
+    }
+    rt.spawn(async move {
+        let Ok(emitter) = SignalEmitter::new(&conn, PATH) else { return };
+        let _ = Settings::setting_changed(&emitter, WM_PREFERENCES, "button-layout", Value::from(layout)).await;
+    });
+}
+
 fn owned(v: Value<'_>) -> OwnedValue {
     v.try_to_owned().unwrap_or_else(|_| OwnedValue::from(0u32))
 }
@@ -382,6 +402,11 @@ impl Settings {
         m
     }
 
+    fn wm_preferences() -> HashMap<String, OwnedValue> {
+        let layout = BUTTON_LAYOUT.lock().map_or(crate::desktop_apps::BUTTONS_PHONE, |l| *l);
+        HashMap::from([("button-layout".to_owned(), owned(Value::from(layout)))])
+    }
+
     fn wanted(namespaces: &[String], ns: &str) -> bool {
         namespaces.is_empty()
             || namespaces.iter().any(|n| n == ns || n.strip_suffix('*').is_some_and(|p| ns.starts_with(p)))
@@ -403,6 +428,9 @@ impl Settings {
         if Self::wanted(&namespaces, "org.gnome.desktop.interface") {
             out.insert("org.gnome.desktop.interface".to_owned(), Self::gnome_interface());
         }
+        if Self::wanted(&namespaces, WM_PREFERENCES) {
+            out.insert(WM_PREFERENCES.to_owned(), Self::wm_preferences());
+        }
         out
     }
 
@@ -414,6 +442,11 @@ impl Settings {
         }
         if namespace == "org.gnome.desktop.interface"
             && let Some(v) = Self::gnome_interface().remove(key)
+        {
+            return Ok(v);
+        }
+        if namespace == WM_PREFERENCES
+            && let Some(v) = Self::wm_preferences().remove(key)
         {
             return Ok(v);
         }

@@ -677,6 +677,7 @@ pub fn hide_app_window_buttons() {
 }
 
 pub fn set_app_window_buttons(layout: &'static str) {
+    crate::portal::set_button_layout(layout);
     std::thread::Builder::new()
         .name("app-window-buttons".into())
         .spawn(move || {
