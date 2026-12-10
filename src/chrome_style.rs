@@ -100,7 +100,9 @@ impl PhoneShell {
     pub(crate) fn panel_tint(&self) -> Color {
         let p = self.palette();
         let alpha = self.panel_fx().tint;
-        let alpha = if self.is_dark() { alpha * 0.85 } else { alpha };
-        Color { a: alpha.max(0.12), ..p.background }
+        // the panels' text is the theme's: a clear material over a wallpaper of the other brightness
+        // (dark text on a dark lake) needs enough tint under it to stay readable
+        let alpha = if self.is_dark() { (alpha * 0.85).max(0.30) } else { alpha.max(0.50) };
+        Color { a: alpha, ..p.background }
     }
 }
