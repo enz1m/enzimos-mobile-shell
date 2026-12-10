@@ -72,8 +72,15 @@ impl PhoneShell {
                 self.windows.insert(id, kind);
                 // its first configure may have come before this: ask for the size it has
                 if kind == ShellWindowKind::Home {
-                    return iced::window::size(id).map(move |size| Message::WindowResized(id, size));
+                    return Task::batch([
+                        iced::window::size(id).map(move |size| Message::WindowResized(id, size)),
+                        iced::system::graphics().map(Message::GraphicsInfo),
+                    ]);
                 }
+                Task::none()
+            }
+            Message::GraphicsInfo(g) => {
+                crate::screen::set_running_gpu(&g);
                 Task::none()
             }
             Message::Sys(m) => self.update_sys(m),

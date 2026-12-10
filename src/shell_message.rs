@@ -7,6 +7,8 @@ pub(crate) enum Message {
     WindowOpened(window::Id, ShellWindowKind),
     /// A shell window's size (the Home window's is the screen's: `screen`)
     WindowResized(window::Id, Size),
+    /// What the renderer really runs on (Settings → About's Graphics: screen::gpu_fact)
+    GraphicsInfo(iced::system::Graphics),
     Bridge(BridgeEvent),
     LinuxNotif(notifications::LinuxNotifEvent),
     Tick,

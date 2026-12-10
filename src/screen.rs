@@ -62,16 +62,61 @@ pub fn display_fact() -> String {
     format!("{} × {} · {}×", (w() * k).round(), (h() * k).round(), k)
 }
 
-/// "Adreno 650 · Mesa Turnip": the GPU (KGSL's model) and the Vulkan driver the installer picked
-/// (`/opt/enzui/gpu.env`, installer/gpu/select-driver.sh); read once
-pub fn gpu_fact() -> &'static str {
-    static FACT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    FACT.get_or_init(|| {
-        let model = std::fs::read_to_string("/sys/class/kgsl/kgsl-3d0/gpu_model").ok();
-        let env = std::fs::read_to_string("/opt/enzui/gpu.env").unwrap_or_default();
-        let driver = env.lines().find_map(|l| l.strip_prefix("ENZ_GPU_DRIVER=")).map(str::trim);
-        gpu_fact_from(model.as_deref(), driver)
-    })
+/// What the shell's renderer really runs on, as it reports it (set once the Home window is open)
+static RUNNING_GPU: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+pub fn set_running_gpu(g: &iced::system::Graphics) {
+    let fact = running_gpu_fact(&g.adapter, &g.backend, &g.driver);
+    eprintln!("graphics: {fact} ({}, {})", g.adapter, g.backend);
+    let _ = RUNNING_GPU.set(fact);
+}
+
+/// "Mali-G78 · MaliSX2 0.7.0": the GPU and the driver the shell draws with: what its renderer
+/// reports, so a driver that was configured but didn't load shows as what took over (software).
+/// Before that is known: the GPU (KGSL's model) and the driver the installer picked
+/// (`/opt/enzui/gpu.env`, installer/gpu/select-driver.sh)
+pub fn gpu_fact() -> String {
+    if let Some(f) = RUNNING_GPU.get() {
+        return f.clone();
+    }
+    let model = std::fs::read_to_string("/sys/class/kgsl/kgsl-3d0/gpu_model").ok();
+    let env = std::fs::read_to_string("/opt/enzui/gpu.env").unwrap_or_default();
+    let driver = env.lines().find_map(|l| l.strip_prefix("ENZ_GPU_DRIVER=")).map(str::trim);
+    gpu_fact_from(model.as_deref(), driver)
+}
+
+/// From the renderer's report: adapter ("Mali-G78", "Virtio-GPU Venus (Mali-G78)", "Turnip Adreno
+/// (TM) 650", "llvmpipe (LLVM …)", "CPU"), backend ("Vulkan", "tiny-skia") and driver details
+/// ("vendor=…;device=…;type=…;driver=…;driver_info=…")
+fn running_gpu_fact(adapter: &str, backend: &str, driver: &str) -> String {
+    let field = |k: &str| {
+        driver.split(';').find_map(|p| p.strip_prefix(&format!("{k}="))).unwrap_or("").trim().to_owned()
+    };
+    let info = field("driver_info");
+    if backend == "tiny-skia" || adapter == "CPU" {
+        return "Software (CPU)".to_owned();
+    }
+    if adapter.starts_with("llvmpipe") {
+        return "Software (Lavapipe)".to_owned();
+    }
+    if let Some(inner) = adapter.strip_prefix("Virtio-GPU Venus (").and_then(|a| a.strip_suffix(')')) {
+        return format!("{inner} · Android driver (Venus)");
+    }
+    if let Some(pos) = info.find("malisx2.") {
+        let ver: String = info[pos + "malisx2.".len()..]
+            .chars()
+            .take_while(|c| c.is_ascii_digit() || *c == '.')
+            .collect();
+        let ver = ver.trim_end_matches('.');
+        return if ver.is_empty() { format!("{adapter} · MaliSX2") } else { format!("{adapter} · MaliSX2 {ver}") };
+    }
+    if adapter.contains("Turnip") {
+        let digits: String = adapter.chars().filter(char::is_ascii_digit).collect();
+        let gpu = if digits.is_empty() { "Adreno".to_owned() } else { format!("Adreno {digits}") };
+        return format!("{gpu} · Mesa Turnip");
+    }
+    let name = field("driver");
+    if name.is_empty() { format!("{adapter} · {backend}") } else { format!("{adapter} · {name}") }
 }
 
 fn gpu_fact_from(model: Option<&str>, driver: Option<&str>) -> String {
@@ -88,7 +133,8 @@ fn gpu_fact_from(model: Option<&str>, driver: Option<&str>) -> String {
         "" => return gpu,
         d if d.starts_with("turnip") => "Mesa Turnip".to_owned(),
         "venus" => "Android driver (Venus)".to_owned(),
-        d if d.starts_with("lavapipe") || d == "llvmpipe" => "software (Lavapipe)".to_owned(),
+        "malisx2" => "MaliSX2".to_owned(),
+        d if d.starts_with("lavapipe") || d == "llvmpipe" => "Software (Lavapipe)".to_owned(),
         d => d.to_owned(),
     };
     format!("{gpu} · {driver}")
@@ -96,6 +142,16 @@ fn gpu_fact_from(model: Option<&str>, driver: Option<&str>) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn running_gpu() {
+        use super::running_gpu_fact as f;
+        assert_eq!(f("Mali-G78", "Vulkan", "vendor=0x13b5;device=0x0;type=IntegratedGpu;driver=malisx2;driver_info=v1.r44p1-malisx2.0.7.0.s564adafc16b0"), "Mali-G78 · MaliSX2 0.7.0");
+        assert_eq!(f("Virtio-GPU Venus (Mali-G78)", "Vulkan", "driver=venus;driver_info=Mesa 26.3.1"), "Mali-G78 · Android driver (Venus)");
+        assert_eq!(f("Turnip Adreno (TM) 650", "Vulkan", "driver=turnip Mesa driver;driver_info=Mesa 26"), "Adreno 650 · Mesa Turnip");
+        assert_eq!(f("llvmpipe (LLVM 23.1.5, 128 bits)", "Vulkan", ""), "Software (Lavapipe)");
+        assert_eq!(f("CPU", "tiny-skia", "software rasterizer"), "Software (CPU)");
+    }
+
     #[test]
     fn scale_file() {
         let s = super::parse_scale("choice=0\nauto=3\nscale=3\ndensity=440\n").unwrap();
