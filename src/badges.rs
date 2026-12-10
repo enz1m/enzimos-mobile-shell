@@ -16,6 +16,19 @@ impl PhoneShell {
         self.linux_notifications.len() + android_visible
     }
 
+    /// What the lock screen shows (notif_prefs.rs: not silent ones, muted apps or apps kept off
+    /// it), for its bell: hidden ones there aren't counted
+    pub(crate) fn lock_notification_count(&self) -> usize {
+        let linux = self.linux_notifications.iter().filter(|n| self.notif_on_lock_linux(n)).count();
+        let android = self
+            .hw
+            .notifications
+            .iter()
+            .filter(|n| self.notif_on_lock_android(n) && !self.dismissed_android_notifs.contains(&n.shell_key()))
+            .count();
+        linux + android
+    }
+
     /// The app (id) whose icon a Linux notification's badge goes on
     pub(crate) fn badge_app_linux(&self, n: &notifications::LinuxNotification) -> Option<String> {
         if n.id >= screenshot::SHELL_NOTIF_BASE {

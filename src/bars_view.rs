@@ -120,7 +120,7 @@ impl PhoneShell {
                 }),
             );
         }
-        let notif_cnt = self.total_notification_count();
+        let notif_cnt = if self.locked { self.lock_notification_count() } else { self.total_notification_count() };
         if notif_cnt > 0 {
             left_cluster = left_cluster.push(
                 container(
