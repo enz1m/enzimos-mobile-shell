@@ -797,14 +797,47 @@ pub fn launch_desktop_app(app: &DesktopApp) {
 
     // Flatpak apps run as the ordinary user, from its installation (Store installs there), through
     // the apps' launcher (its environment, and the right to use the setuid bubblewrap)
-    let mut cmd = if Path::new(prog).file_name().is_some_and(|n| n == "flatpak") {
+    let flatpak = Path::new(prog).file_name().is_some_and(|n| n == "flatpak");
+    let demo = crate::notifications::demo_mode();
+    // Store manages the user's Flatpak installation: demo mode leaves it as the user too
+    let store = args.first().is_some_and(|a| Path::new(a).file_name().is_some_and(|n| n == "store-app"));
+    let mut cmd = if flatpak {
         let mut c = Command::new("/usr/local/bin/enzui-app-launch");
         c.arg(prog);
         c
     } else {
         Command::new(prog)
     };
-    cmd.args(args)
+    // Demo mode: a Flatpak app (and Store) still runs as the user (the scratch home below would run
+    // it as root, which has no Flatpak apps); its data, state and cache are a scratch folder in its
+    // own (`demo`, removed with demo mode), and Mail's demo inbox is passed into the sandbox
+    match args.split_first() {
+        Some((run, rest)) if flatpak && demo && run == "run" => {
+            cmd.arg(run).arg("--env=MAIL_APP_DEMO=1");
+            let command = rest.iter().find_map(|a| a.strip_prefix("--command="));
+            match (command, rest.iter().position(|a| !a.starts_with('-'))) {
+                // Flatpak sets XDG_*_HOME itself, over --env: the app starts through env
+                (Some(command), Some(at)) => {
+                    let id = &rest[at];
+                    let demo = format!("{}/.var/app/{id}/demo", crate::paths::APPS_HOME);
+                    cmd.args(rest[..at].iter().filter(|a| !a.starts_with("--command=")))
+                        .arg("--command=env")
+                        .arg(id);
+                    for (var, dir) in [("XDG_DATA_HOME", "data"), ("XDG_STATE_HOME", "state"), ("XDG_CACHE_HOME", "cache")] {
+                        cmd.arg(format!("{var}={demo}/{dir}"));
+                    }
+                    cmd.arg(command).args(&rest[at + 1..]);
+                }
+                _ => {
+                    cmd.args(rest);
+                }
+            }
+        }
+        _ => {
+            cmd.args(args);
+        }
+    }
+    cmd
         .env("MOZ_ENABLE_WAYLAND", "1")
         .env("GSK_RENDERER", "vulkan")
         .env("QT_QPA_PLATFORM", "wayland")
@@ -822,7 +855,7 @@ pub fn launch_desktop_app(app: &DesktopApp) {
     // Demo mode (screen recordings): apps keep their config (the theme) but start from a scratch
     // data / state / cache (~/.cache/enzui-demo), so nothing cached from the real phone shows (and nothing real is
     // overwritten); calls, texts and contacts come made up from the compositor
-    if crate::notifications::demo_mode() {
+    if demo && !flatpak && !store {
         let demo = crate::paths::in_home(".cache/enzui-demo").to_string_lossy().into_owned();
         for (var, dir) in [("XDG_DATA_HOME", "data"), ("XDG_STATE_HOME", "state"), ("XDG_CACHE_HOME", "cache")] {
             // (under HOME, private: a browser refuses a profile in world-writable /tmp)
