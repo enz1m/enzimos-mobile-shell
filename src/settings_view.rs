@@ -387,7 +387,8 @@ impl PhoneShell {
                     let now = Instant::now();
                     self.local_brightness = Some((level, now));
                     self.hw.brightness = level;
-                    self.hw.auto_brightness = false;
+                    // auto brightness stays on: Android takes the drag as an adjustment of its curve
+                    // (as its own slider does), and reports auto on again with every change
                     if now.duration_since(self.last_brightness_send) >= Duration::from_millis(65) {
                         self.last_brightness_send = now;
                         self.pending_brightness_flush = None;
