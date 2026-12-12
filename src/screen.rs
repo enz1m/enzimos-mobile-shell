@@ -178,7 +178,7 @@ mod tests {
     fn device_facts_read_like_settings() {
         assert_eq!(gpu_fact_from(Some("Adreno650v3\n"), Some("turnip-git")), "Adreno 650 · Mesa Turnip");
         assert_eq!(gpu_fact_from(Some("Adreno740v2"), None), "Adreno 740");
-        assert_eq!(gpu_fact_from(None, Some("lavapipe")), "GPU · software (Lavapipe)");
+        assert_eq!(gpu_fact_from(None, Some("lavapipe")), "GPU · Software (Lavapipe)");
         assert_eq!(gpu_fact_from(Some("Adreno650v3\n"), Some("venus")), "Adreno 650 · Android driver (Venus)");
     }
 }
