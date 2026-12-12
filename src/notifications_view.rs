@@ -3,6 +3,9 @@
 use super::*;
 use iced::widget::column;
 
+const NOTIF_RADIUS: f32 = 18.0;
+const BANNER_RADIUS: f32 = 22.0;
+
 impl PhoneShell {
     /// The notifications header ("Notifications", Clear All) and list, unscrolled
     /// The app whose icon a notification shows: the sender as an app, the shell's built-ins too
@@ -49,7 +52,6 @@ impl PhoneShell {
 
     pub(crate) fn view_notifications_parts(&self) -> (Element<'_, Message>, Element<'_, Message>) {
         let p = self.palette();
-        let hairline = Color { a: 0.08, ..p.border };
 
         // Unified notification list: Linux org.freedesktop.Notifications first, then visible Android
         struct DisplayNotif {
@@ -165,11 +167,7 @@ impl PhoneShell {
                 .center_x(Length::Fill)
                 .style(move |_| container::Style {
                     background: Some(Background::Color(self.cc_fill())),
-                    border: Border {
-                        color: hairline,
-                        width: 1.0,
-                        radius: 16.0.into(),
-                    },
+                    border: Border { color: self.notif_edge(1.0), width: 1.0, radius: NOTIF_RADIUS.into() },
                     ..Default::default()
                 }),
             );
@@ -283,19 +281,11 @@ impl PhoneShell {
                     .align_y(Alignment::Center)
                     .width(Length::Fill),
                 )
-                .padding([10, 12])
+                .padding([12, 14])
                 .width(Length::Fill)
                 .style(move |_| container::Style {
                     background: Some(Background::Color(self.cc_fill())),
-                    border: Border {
-                        color: if item.is_linux {
-                            Color { a: 0.24, ..p.accent }
-                        } else {
-                            hairline
-                        },
-                        width: 1.0,
-                        radius: 14.0.into(),
-                    },
+                    border: Border { color: self.notif_edge(1.0), width: 1.0, radius: NOTIF_RADIUS.into() },
                     ..Default::default()
                 });
 
@@ -306,7 +296,7 @@ impl PhoneShell {
                 } else {
                     let card = card.style(move |_| container::Style {
                         background: Some(Background::Color(Color { a: self.cc_fill().a * fade, ..self.cc_fill() })),
-                        border: Border { color: Color { a: 0.08 * fade, ..p.border }, width: 1.0, radius: 14.0.into() },
+                        border: Border { color: self.notif_edge(fade), width: 1.0, radius: NOTIF_RADIUS.into() },
                         ..Default::default()
                     });
                     iced::widget::float(card).translate(move |_, _| Vector::new(swipe_dx, 0.0)).into()
@@ -351,7 +341,7 @@ impl PhoneShell {
                     container(
                         container(Space::new()).width(Length::Fill).height(Length::Fixed(h)).style(move |_| container::Style {
                             background: Some(Background::Color(Color { a: fill.a * 0.8, ..fill })),
-                            border: Border { radius: iced::border::Radius::default().bottom(10.0), ..Default::default() },
+                            border: Border { radius: iced::border::Radius::default().bottom(14.0), ..Default::default() },
                             ..Default::default()
                         }),
                     )
@@ -422,6 +412,33 @@ impl PhoneShell {
         (header.into(), list.into())
     }
 
+    /// A notification card's edge: a faint neutral line that keeps the card apart from what is
+    /// behind it, the same for every app (no accent outline)
+    pub(crate) fn notif_edge(&self, fade: f32) -> Color {
+        let a = if self.is_dark() { 0.07 } else { 0.06 } * fade;
+        if self.is_dark() { Color { a, ..Color::WHITE } } else { Color { a, ..Color::BLACK } }
+    }
+
+    /// The banner's ✕: a light round button that reads on the banner's own surface
+    fn banner_close_btn(&self) -> Element<'_, Message> {
+        let p = self.palette();
+        let dark = self.is_dark();
+        let fill = move |a: f32| if dark { Color { a, ..Color::WHITE } } else { Color { a, ..Color::BLACK } };
+        button(
+            container(enz_icon("x").size(15.0).tint(p.text_muted).into_element())
+                .center_x(Length::Fixed(32.0))
+                .center_y(Length::Fixed(32.0)),
+        )
+        .on_press(Message::DismissHeadsUp)
+        .padding(0)
+        .style(move |_, status| button::Style {
+            background: Some(Background::Color(fill(if matches!(status, button::Status::Pressed) { 0.16 } else { 0.08 }))),
+            border: Border { radius: 16.0.into(), ..Default::default() },
+            ..Default::default()
+        })
+        .into()
+    }
+
     /// Floating heads-up notification banner (Home Screen overlay)
     /// The heads-up card; `top_inset` is the space above it (Home draws it under its status bar,
     /// the banner window sits there already)
@@ -432,10 +449,6 @@ impl PhoneShell {
         };
         {
             let banner_bg = p.surface_elevated;
-            let banner_border = Color {
-                a: 0.24,
-                ..p.accent
-            };
             let accent_col = p.accent;
             let mut text_col = column![
                 row![
@@ -487,14 +500,14 @@ impl PhoneShell {
                             .kind(ButtonKind::Accent)
                             .size(ButtonSize::Sm)
                             .into_element(),
-                        (None, None) => enz_circle_icon_btn("x", Message::DismissHeadsUp, &p),
+                        (None, None) => self.banner_close_btn(),
                     },
                 ]
                 .spacing(10)
                 .align_y(Alignment::Center)
                 .width(Length::Fill),
             )
-            .padding([10, 12])
+            .padding([12, 14])
             .width(Length::Fill)
             .style({
                 // Glass banner (selected material) floating with a soft shadow, like iOS
@@ -502,19 +515,20 @@ impl PhoneShell {
                 let mut st = if self.config.panel_glass == 0 || top_inset == 0.0 {
                     container::Style {
                         background: Some(Background::Color(banner_bg)),
-                        border: Border { color: banner_border, width: 1.0, radius: 18.0.into() },
+                        border: Border { color: self.notif_edge(1.0), width: 1.0, radius: BANNER_RADIUS.into() },
                         ..Default::default()
                     }
                 } else {
-                    let mut g = self.material_style(18.0);
+                    let mut g = self.material_style(BANNER_RADIUS);
                     // banners float over anything: keep them a little denser than Home glass
                     g.background = Some(Background::Color(Color { a: 0.86, ..banner_bg }));
                     g
                 };
+                // tight enough to fit the banner window's margin under the card
                 st.shadow = Shadow {
-                    color: Color::from_rgba(0.0, 0.0, 0.0, 0.40),
-                    offset: Vector::new(0.0, 8.0),
-                    blur_radius: 24.0,
+                    color: Color::from_rgba(0.0, 0.0, 0.0, if self.is_dark() { 0.45 } else { 0.18 }),
+                    offset: Vector::new(0.0, 4.0),
+                    blur_radius: 14.0,
                 };
                 move |_| st
             });
