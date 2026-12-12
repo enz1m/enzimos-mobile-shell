@@ -926,7 +926,7 @@ impl PhoneShell {
                 rows = rows.push(self.st_divider()).push(self.st_action_row(
                     "trash-2",
                     "Remove PIN",
-                    Some("From the Lock Screen and Android; fingerprints go with it".to_owned()),
+                    Some("No PIN to unlock the phone; fingerprints go with it".to_owned()),
                     StTone::Destructive,
                     Message::RemovePin,
                 ));
@@ -941,8 +941,6 @@ impl PhoneShell {
             pin_section,
             self.st_section("Locked apps"),
             self.view_locked_apps(),
-            self.st_section("Android screen lock"),
-            self.view_android_lock(),
             self.view_location().unwrap_or_else(|| Space::new().height(Length::Fixed(0.0)).into()),
             self.view_app_permissions(),
             self.st_section("Try it"),
