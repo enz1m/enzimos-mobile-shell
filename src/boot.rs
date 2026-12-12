@@ -368,6 +368,9 @@ impl PhoneShell {
                 // the shell (not an app): the phone service runs from the start
                 (!settings_app::settings_mode()).then(|| Task::perform(phone_api::wake_service(), |_| Message::Noop)),
             ).chain(
+                // where the fingerprint sensor is (the lock screen marks one under the screen)
+                (!settings_app::settings_mode()).then(fingerprints_view::sensor_task),
+            ).chain(
                 // an app applies its start request (also loads its data: calls, texts, …)
                 settings_app::app_kind().map(|k| {
                     let r = settings_app::start_request();

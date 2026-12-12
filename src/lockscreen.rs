@@ -818,9 +818,16 @@ impl PhoneShell {
         let cards = mobile_scroll(column![media, Space::new().height(Length::Fixed(8.0)), cards].width(Length::Fill))
             .id(iced::widget::Id::new(LOCK_CARDS_SCROLL))
             .height(Length::Shrink);
+        // a sensor under the screen keeps the cards above its mark (it sits between them and the
+        // unlock row, as on Android)
+        let row_top = crate::screen::h() - (NAV_BAR_H + 6.0) - 52.0;
+        let gap = self
+            .udfps()
+            .filter(|_| bio_ready)
+            .map_or(16.0, |u| (row_top - (u.cy - u.r - 18.0)).clamp(16.0, crate::screen::h() * 0.4));
         let body = column![
             container(cards).width(Length::Fill).height(Length::Fill).align_bottom(Length::Fill),
-            Space::new().height(Length::Fixed(16.0)),
+            Space::new().height(Length::Fixed(gap)),
             bottom,
             Space::new().height(Length::Fixed(NAV_BAR_H + 6.0)),
         ]

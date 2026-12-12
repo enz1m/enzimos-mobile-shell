@@ -570,6 +570,10 @@ pub enum BridgeCommand {
     OpenBiometricEnroll,
     /// Settings → Fingerprints (the compositor's root helper; see its fingerprint.rs)
     GetFingerprints,
+    /// The fingerprint sensor's type and place (data reply: none or one `FingerprintSensor`)
+    GetFingerprintSensor,
+    /// A finger on (`down`) or off an under-display sensor, in the panel's pixels
+    FingerprintTouch { down: bool, x: f32, y: f32, size: f32 },
     FingerprintRename { id: i32, name: String },
     FingerprintRemove { id: i32 },
     /// `pin`: Android's own lock PIN (it guards enrollment); progress as `fp_enroll:*` gestures
@@ -766,6 +770,23 @@ pub fn command_ack(cmd: &BridgeCommand, timeout: Duration) -> Result<(), String>
 pub struct FingerprintEntry {
     pub id: i32,
     pub name: String,
+}
+
+/// The fingerprint sensor as Android describes it: `kind` 1 rear, 2 / 3 under the screen
+/// (ultrasonic / optical), 4 power key, 5 home key; under the screen, its centre and radius in the
+/// panel's pixels, and whether its HAL lights it (else an optical one needs a bright spot drawn)
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+pub struct FingerprintSensor {
+    pub kind: i32,
+    pub x: f32,
+    pub y: f32,
+    pub r: f32,
+    #[serde(default = "yes")]
+    pub hal_light: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 /// A phone services request (EnzServices `op`, e.g. `apps.install`) answered within `timeout`:

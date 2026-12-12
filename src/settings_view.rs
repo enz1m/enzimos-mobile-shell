@@ -181,7 +181,15 @@ impl PhoneShell {
             ),
             None => self.settings_sticky_header(bar, head_h),
         };
-        container(stack![page_scroll, header].width(Length::Fill).height(Length::Fill))
+        let mut layers = stack![page_scroll, header].width(Length::Fill).height(Length::Fill);
+        // enrolling on a sensor under the screen: its mark on the sensor (the page starts under
+        // the status bar, as an app window or as the shell's page)
+        if page == SettingsPage::Fingerprints
+            && let Some(mark) = self.fp_enroll_mark(self.status_bar_h())
+        {
+            layers = layers.push(mark);
+        }
+        container(layers)
         .padding(if settings_app::settings_mode() {
             // its own app window: below the status bar already, runs to the bottom edge
             Padding::ZERO

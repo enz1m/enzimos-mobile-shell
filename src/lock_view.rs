@@ -263,8 +263,34 @@ impl PhoneShell {
                     ..Default::default()
                 }),
             content,
+            self.lock_sensor_mark(t),
         ]
         .into()
+    }
+
+    /// A sensor under the screen: its mark on it while a finger can unlock (Android's lock
+    /// screen shows the same), fading as the keypad comes up. A touch on it goes to Android, which
+    /// reads the sensor only while it knows a finger is there
+    fn lock_sensor_mark(&self, pad: f32) -> Element<'_, Message> {
+        let bio_ready = self.config.fingerprint_unlock && self.hw.biometric_available && !self.hw.android_user_locked;
+        let Some(u) = self.udfps().filter(|_| bio_ready && pad < 0.5) else {
+            return Space::new().into();
+        };
+        let a = 1.0 - pad * 2.0;
+        self.udfps_mark(
+            u,
+            0.0,
+            crate::fingerprints_view::UdfpsMark {
+                r: u.r,
+                value: 0.0,
+                pulse: None,
+                breathe: None,
+                ring: None,
+                disc: Color::from_rgba(0.0, 0.0, 0.0, 0.28 * a),
+                print: (Color::from_rgba(1.0, 1.0, 1.0, 0.92 * a), Color::from_rgba(1.0, 1.0, 1.0, 0.92 * a)),
+                lit: u.light && self.fp.touching,
+            },
+        )
     }
 
     /// The keypad page's own parts: the charging capsule under the clock (if charging) and the

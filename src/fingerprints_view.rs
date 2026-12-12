@@ -4,7 +4,7 @@
 //! lock PIN, which Android checks before it lets a print be added (its Settings asks the same).
 
 use super::*;
-use crate::bridge::FingerprintEntry;
+use crate::bridge::{FingerprintEntry, FingerprintSensor};
 use iced::widget::{Space, button, canvas, column, container, row, stack, text, text_input};
 
 #[derive(Debug, Clone)]
@@ -29,6 +29,10 @@ pub enum FpMsg {
     EnrollEvent(String),
     EnrollCancel,
     EnrollClose,
+    /// What Android says about the sensor (none or one)
+    Sensor(Vec<FingerprintSensor>),
+    /// A finger on (true) or off an under-display sensor's mark
+    Touch(bool),
 }
 
 #[derive(Debug, Clone)]
@@ -73,10 +77,29 @@ pub struct FpState {
     /// A PIN just chosen here, being set as Android's: enrolling goes on with it once Android
     /// has it (`android_pin_set`)
     pub pin_for_enroll: Option<String>,
+    /// The sensor (asked once; None until Android answered)
+    pub sensor: Option<FingerprintSensor>,
+    /// A finger is on the under-display sensor's mark
+    pub touching: bool,
+}
+
+/// An under-display sensor in dp: its centre and radius, and whether the shell has to light it
+/// (an optical one its HAL doesn't light)
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Udfps {
+    pub cx: f32,
+    pub cy: f32,
+    pub r: f32,
+    pub light: bool,
 }
 
 pub(crate) fn load_task() -> Task<Message> {
-    fetch_items(BridgeCommand::GetFingerprints, |l| Message::Fp(FpMsg::Loaded(l)))
+    Task::batch([fetch_items(BridgeCommand::GetFingerprints, |l| Message::Fp(FpMsg::Loaded(l))), sensor_task()])
+}
+
+/// Ask where the sensor is (the lock screen marks one under the screen)
+pub(crate) fn sensor_task() -> Task<Message> {
+    fetch_items(BridgeCommand::GetFingerprintSensor, |s| Message::Fp(FpMsg::Sensor(s)))
 }
 
 fn ack_task(cmd: BridgeCommand) -> Task<Message> {
@@ -103,6 +126,27 @@ fn acquired_hint(code: i32) -> Option<&'static str> {
 }
 
 impl PhoneShell {
+    /// The sensor under the screen, in dp (the compositor's scale: dp × scale = the panel's
+    /// pixels, which Android gives the place in); None for any other kind of sensor
+    pub(crate) fn udfps(&self) -> Option<Udfps> {
+        let s = self.fp.sensor?;
+        if !matches!(s.kind, 2 | 3) || s.r <= 0.0 {
+            return None;
+        }
+        let k = crate::screen::scale_state().map_or(3.0, |st| st.scale.max(1) as f32);
+        Some(Udfps { cx: s.x / k, cy: s.y / k, r: s.r / k, light: s.kind == 3 && !s.hal_light })
+    }
+
+    /// Where the sensor is, for the first touch's words
+    fn sensor_place(&self) -> &'static str {
+        match self.fp.sensor.map(|s| s.kind) {
+            Some(2 | 3) => "It's under the screen, where the fingerprint shows below. Rest your finger on it until the phone buzzes.",
+            Some(1) => "It's on the back of the phone. Rest your finger on it; there's no need to press.",
+            Some(5) => "It's in the home key under the screen. Rest your finger on it; there's no need to press.",
+            _ => "It's the power key on the side. Rest your finger on it; there's no need to press.",
+        }
+    }
+
     pub(crate) fn update_fingerprints(&mut self, msg: FpMsg) -> Task<Message> {
         let fp = &mut self.fp;
         match msg {
@@ -292,6 +336,24 @@ impl PhoneShell {
             FpMsg::EnrollClose => {
                 fp.enroll = None;
                 load_task()
+            }
+            FpMsg::Sensor(found) => {
+                // (no answer: keep what was known)
+                if let Some(s) = found.into_iter().next() {
+                    fp.sensor = Some(s);
+                }
+                Task::none()
+            }
+            FpMsg::Touch(down) => {
+                // a lift is sent once, and only after a touch
+                if down == fp.touching {
+                    return Task::none();
+                }
+                fp.touching = down;
+                if let Some(s) = fp.sensor.filter(|s| matches!(s.kind, 2 | 3)) {
+                    bridge::send_command(&BridgeCommand::FingerprintTouch { down, x: s.x, y: s.y, size: s.r });
+                }
+                Task::none()
             }
         }
     }
@@ -541,13 +603,19 @@ impl PhoneShell {
             }
             Enroll::Scanning { total, hint, .. } if *total == 0 => {
                 let t = a.since.map_or(0.0, |s| s.elapsed().as_secs_f32());
-                page(
-                    "Touch the sensor".to_owned(),
-                    "It's the power key on the side. Rest your finger on it; there's no need to press.".to_owned(),
+                // under the screen: the mark sits on the sensor itself (`fp_enroll_mark`)
+                let picture: Element<'static, Message> = if self.udfps().is_some() {
+                    Space::new().into()
+                } else {
                     canvas(SensorHint { t, body: mix(p.background, p.text, 0.16), edge: mix(p.background, p.text, 0.42), accent: p.accent })
                         .width(Length::Fixed(240.0))
                         .height(Length::Fixed(250.0))
-                        .into(),
+                        .into()
+                };
+                page(
+                    "Touch the sensor".to_owned(),
+                    self.sensor_place().to_owned(),
+                    picture,
                     fp_hint(*hint, &p),
                     fp_buttons(self.st_button(None, "Cancel", StTone::Normal, Message::Fp(FpMsg::EnrollCancel)), None),
                 )
@@ -563,7 +631,7 @@ impl PhoneShell {
                 page(
                     title.to_owned(),
                     sub.to_owned(),
-                    fp_picture(v, a.pulse_t(), &p, false),
+                    if self.udfps().is_some() { Space::new().into() } else { fp_picture(v, a.pulse_t(), &p, false) },
                     fp_hint(*hint, &p),
                     fp_buttons(self.st_button(None, "Cancel", StTone::Normal, Message::Fp(FpMsg::EnrollCancel)), None),
                 )
@@ -595,6 +663,45 @@ impl PhoneShell {
                 ),
             ),
         }
+    }
+
+    /// Enrolling on a sensor under the screen: its mark on the sensor itself (Pixel), the
+    /// progress ring around it, the print filling as parts are added. `top`: where the layer it
+    /// goes in starts on the screen (dp)
+    pub(crate) fn fp_enroll_mark(&self, top: f32) -> Option<Element<'static, Message>> {
+        let u = self.udfps()?;
+        let Some(Enroll::Scanning { total, .. }) = &self.fp.enroll else { return None };
+        let p = self.palette();
+        let a = &self.fp.anim;
+        let breathe = (*total == 0).then(|| a.since.map_or(0.0, |s| s.elapsed().as_secs_f32()));
+        Some(self.udfps_mark(
+            u,
+            top,
+            UdfpsMark {
+                r: u.r,
+                value: if *total == 0 { 0.0 } else { a.current() },
+                pulse: a.pulse_t(),
+                breathe,
+                ring: Some((mix(p.background, p.text, 0.12), p.accent)),
+                disc: mix(p.background, p.text, 0.12),
+                print: (mix(p.background, p.text, 0.62), p.accent),
+                lit: u.light && self.fp.touching,
+            },
+        ))
+    }
+
+    /// A sensor's mark placed on it, taking the finger (down / up go to Android)
+    pub(crate) fn udfps_mark(&self, u: Udfps, top: f32, mark: UdfpsMark) -> Element<'static, Message> {
+        let side = 2.0 * (u.r + MARK_MARGIN);
+        let spot = iced::widget::mouse_area(canvas(mark).width(Length::Fixed(side)).height(Length::Fixed(side)))
+            .on_press(Message::Fp(FpMsg::Touch(true)))
+            .on_release(Message::Fp(FpMsg::Touch(false)))
+            .on_exit(Message::Fp(FpMsg::Touch(false)));
+        container(spot)
+            .padding(Padding { left: (u.cx - side / 2.0).max(0.0), top: (u.cy - top - side / 2.0).max(0.0), ..Padding::ZERO })
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .into()
     }
 
     /// Whether the enrollment picture is moving (frames wanted)
@@ -830,6 +937,78 @@ impl<M> iced::widget::canvas::Program<M> for EnrollRing {
             let side = PRINT;
             let rect = iced::Rectangle { x: c.x - side / 2.0, y: c.y - side / 2.0, width: side, height: side };
             frame.draw_svg(rect, iced::advanced::svg::Svg::new(print_svg(v, muted, lit)));
+        }
+        vec![frame.into_geometry()]
+    }
+}
+
+/// Room around an under-display sensor's mark for its ring and pulse
+const MARK_MARGIN: f32 = 26.0;
+
+/// An under-display sensor's mark, drawn on the sensor: a soft disc the size of the sensor with
+/// the print in it (filled from the bottom up as parts are added), and while enrolling the
+/// progress ring around it. `lit`: the bright spot an optical sensor reads by, while a finger
+/// is on it (only where its HAL doesn't light it)
+pub(crate) struct UdfpsMark {
+    pub r: f32,
+    pub value: f32,
+    pub pulse: Option<f32>,
+    /// Seconds since the first-touch screen opened: the mark breathes until a part is added
+    pub breathe: Option<f32>,
+    /// (track, fill), or no ring (the lock screen)
+    pub ring: Option<(Color, Color)>,
+    pub disc: Color,
+    /// (not yet added, added)
+    pub print: (Color, Color),
+    pub lit: bool,
+}
+
+impl<M> iced::widget::canvas::Program<M> for UdfpsMark {
+    type State = ();
+
+    fn draw(
+        &self,
+        _state: &(),
+        renderer: &iced::Renderer,
+        _theme: &iced::Theme,
+        bounds: iced::Rectangle,
+        _cursor: iced::mouse::Cursor,
+    ) -> Vec<iced::widget::canvas::Geometry> {
+        use iced::widget::canvas::{self, Path, Stroke};
+        let mut frame = canvas::Frame::new(renderer, bounds.size());
+        let c = frame.center();
+        let rr = self.r + 12.0;
+        if let Some(t) = self.breathe {
+            let k = 0.5 + 0.5 * (t * 2.4).sin();
+            frame.fill(&Path::circle(c, self.r + 4.0 + 6.0 * k), Color { a: 0.10 + 0.10 * k, ..self.print.1 });
+        }
+        if let (Some(t), Some((_, fill))) = (self.pulse, self.ring) {
+            frame.stroke(
+                &Path::circle(c, rr + 12.0 * t),
+                Stroke::default().with_width(3.0).with_color(Color { a: (1.0 - t) * 0.4, ..fill }),
+            );
+        }
+        frame.fill(&Path::circle(c, self.r), if self.lit { Color::WHITE } else { self.disc });
+        if let Some((track, fill)) = self.ring {
+            frame.stroke(&Path::circle(c, rr), Stroke::default().with_width(5.0).with_color(track));
+            let v = self.value.clamp(0.0, 1.0);
+            if v > 0.002 {
+                let start = -std::f32::consts::FRAC_PI_2;
+                let arc = Path::new(|b| {
+                    b.arc(canvas::path::Arc {
+                        center: c,
+                        radius: rr,
+                        start_angle: iced::Radians(start),
+                        end_angle: iced::Radians(start + v * std::f32::consts::TAU),
+                    });
+                });
+                frame.stroke(&arc, Stroke::default().with_width(5.0).with_color(fill).with_line_cap(canvas::LineCap::Round));
+            }
+        }
+        if !self.lit {
+            let side = self.r * 1.35;
+            let rect = iced::Rectangle { x: c.x - side / 2.0, y: c.y - side / 2.0, width: side, height: side };
+            frame.draw_svg(rect, iced::advanced::svg::Svg::new(print_svg(self.value, self.print.0, self.print.1)));
         }
         vec![frame.into_geometry()]
     }
