@@ -57,13 +57,7 @@ pub enum NotifSettingMsg {
 }
 
 fn store_path() -> PathBuf {
-    let home = crate::paths::home().to_string_lossy().into_owned();
-    let base = std::env::var("XDG_STATE_HOME")
-        .ok()
-        .filter(|v| v.starts_with('/'))
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(&home).join(".local/state"));
-    base.join("enzui-mobile/notification_history.json")
+    crate::paths::state_dir().join("notification_history.json")
 }
 
 pub fn now_secs() -> u64 {
@@ -380,7 +374,7 @@ impl PhoneShell {
             let name = if notifications::is_own_android_package(&a.package) { nice } else { a.name.clone() };
             add(a.key.clone(), name, icon);
         }
-        for n in &self.linux_notifications {
+        for n in self.linux_notifications.iter() {
             let (mut name, icon) = notifications::humanize_app_with_icon(&n.app_name, &n.app_icon);
             if let Some(a) = self.app_for_notification(&n.app_name) {
                 name = a.name.clone();

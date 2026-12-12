@@ -156,6 +156,7 @@ impl PhoneShell {
                                             crate::desktop_notify::Open::Android { key: n.key.clone(), app: n.app.clone() }
                                         });
                                         crate::desktop_notify::forward(&app, &n.title, &n.text, open);
+                                        self.heads_up_linux = None;
                                         self.heads_up = Some((n.app.clone(), app, n.title.clone(), n.text.clone(), icon, Instant::now()));
                                         self.heads_up_action = None;
                                         // a tap opens the app at the notification, as the shade's card does

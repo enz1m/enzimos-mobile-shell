@@ -66,6 +66,7 @@ mod shell_style;
 mod settings_apps;
 mod settings_ui;
 use settings_ui::StTone;
+mod active_notifications;
 mod notifications;
 mod notif_history;
 mod notif_prefs;
@@ -728,7 +729,7 @@ struct PhoneShell {
     wifi_details: Option<Vec<bridge::DetailEntry>>,
     status_toast: Option<String>,
     // Unified Notifications (Linux org.freedesktop.Notifications D-Bus + Android) & swipe gestures
-    linux_notifications: Vec<notifications::LinuxNotification>,
+    linux_notifications: active_notifications::Active,
     /// "Download complete" notifications (id → the file in ~/Downloads they open)
     web_download_notifs: HashMap<u32, std::path::PathBuf>,
     web_download_count: u32,
@@ -869,6 +870,8 @@ struct PhoneShell {
     banner_drag: Option<(f32, f32)>,
     /// The banner's action button: (notification id, action key, label)
     heads_up_action: Option<(u32, String, String)>,
+    /// The banner expires with its Linux notification.
+    heads_up_linux: Option<u32>,
     /// An Android notification's banner: its Android key and app (a tap opens it there)
     heads_up_android: Option<(String, String)>,
     // Full-screen enzUI Call Screen state

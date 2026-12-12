@@ -65,6 +65,7 @@ impl PhoneShell {
             is_linux: bool,
             /// D-Bus id + actions of a Linux notification
             linux_id: u32,
+            quiet: bool,
             actions: Vec<(String, String)>,
             /// Top card of a collapsed stack: ✕ / swipe clears the whole stack (iOS / Pixel)
             group_keys: Vec<String>,
@@ -75,7 +76,7 @@ impl PhoneShell {
         }
 
         let mut items: Vec<DisplayNotif> = Vec::new();
-        for n in &self.linux_notifications {
+        for n in self.linux_notifications.iter() {
             let (mut nice_app, icon) = notifications::humanize_app_with_icon(&n.app_name, &n.app_icon);
             // Known installed app: use its real name (e.g. "Firefox", not "Browser")
             if let Some(app) = self.app_for_notification(&n.app_name) {
@@ -91,7 +92,8 @@ impl PhoneShell {
                 time_label: notifications::format_relative_time(n.timestamp_secs),
                 is_linux: true,
                 linux_id: n.id,
-                actions: n.actions.clone(),
+                quiet: n.is_quiet(),
+                actions: if n.actions_available() { n.actions.clone() } else { Vec::new() },
                 group_keys: Vec::new(),
                 android_pkg: None,
                 android_actions: Vec::new(),
@@ -117,6 +119,7 @@ impl PhoneShell {
                 },
                 is_linux: false,
                 linux_id: 0,
+                quiet: false,
                 actions: Vec::new(),
                 group_keys: Vec::new(),
                 android_pkg: n.key.split('|').nth(1).map(str::to_owned),
@@ -311,7 +314,7 @@ impl PhoneShell {
             let mut groups: Vec<(String, Vec<DisplayNotif>)> = Vec::new();
             // Silent (low-urgency) ones from every app go into one bundle at the bottom when there
             // are a few (Android 17: lower-priority notifications bundled out of the way)
-            let quiet = |i: &DisplayNotif| i.is_linux && notifications::is_quiet(i.linux_id);
+            let quiet = |i: &DisplayNotif| i.quiet;
             let bundle_silent = items.iter().filter(|i| quiet(i)).count() >= 2;
             let mut silent: Vec<DisplayNotif> = Vec::new();
             for item in items {
@@ -572,7 +575,8 @@ impl PhoneShell {
                                     .map(|d| d.as_secs())
                                     .unwrap_or(0),
                                 actions: vec![("add".into(), "Add to Home screen".into())],
-                                desktop_entry: None,
+                                transient: true,
+                                ..Default::default()
                             };
                             return self.update(Message::LinuxNotif(notifications::LinuxNotifEvent::Posted(n)));
                         }
@@ -602,7 +606,7 @@ impl PhoneShell {
                             // notification stream: silent / vibrate mode and Do Not Disturb hold);
                             // the shell's own notices (screenshots, shortcuts) are silent
                             if !self.hw.dnd_enabled
-                                && !notifications::is_quiet(n.id)
+                                && !n.is_quiet()
                                 && n.id < screenshot::SHELL_NOTIF_BASE
                                 && self.notif_banner_ok(&app_key)
                             {
@@ -610,7 +614,7 @@ impl PhoneShell {
                                     let _ = bridge::service(serde_json::json!({ "op": "sound.notify" }), Duration::from_secs(4));
                                 });
                             }
-                            if !self.hw.dnd_enabled && self.config.notif_banners && !notifications::is_quiet(n.id) && self.notif_banner_ok(&app_key) {
+                            if !self.hw.dnd_enabled && self.config.notif_banners && !n.is_quiet() && self.notif_banner_ok(&app_key) {
                             crate::desktop_notify::forward(
                                 &nice_app,
                                 &n.summary,
@@ -626,6 +630,7 @@ impl PhoneShell {
                                 Instant::now(),
                             ));
                             self.heads_up_android = None;
+                            self.heads_up_linux = Some(n.id);
                             // its first own action, as a button on the banner (Android)
                             self.heads_up_action = n
                                 .actions
@@ -633,15 +638,20 @@ impl PhoneShell {
                                 .find(|(k, _)| k != "default")
                                 .map(|(k, l)| (n.id, k.clone(), l.clone()));
                             }
-                            self.linux_notifications.retain(|x| x.id != n.id);
-                            self.linux_notifications.insert(0, n);
-                            if self.linux_notifications.len() > 24 {
-                                self.linux_notifications.truncate(24);
-                            }
+                            self.linux_notifications.post(n);
                         }
+                        notifications::LinuxNotifEvent::Connected(bus, names) => {
+                            self.linux_notifications.reconnect(&bus, &names);
+                        }
+                        notifications::LinuxNotifEvent::Expire => self.linux_notifications.expire(),
                         notifications::LinuxNotifEvent::Closed(id) => {
                             self.linux_notifications.retain(|x| x.id != id);
                         }
+                    }
+                    if self.heads_up_linux.is_some_and(|id| !self.linux_notifications.iter().any(|n| n.id == id)) {
+                        self.heads_up = None;
+                        self.heads_up_linux = None;
+                        self.heads_up_action = None;
                     }
                     // the banner shows over apps in its own window
                     self.sync_banner_window()
@@ -778,6 +788,9 @@ impl PhoneShell {
             .and_then(|id| id.parse::<u32>().ok())
             .and_then(|id| self.linux_notifications.iter().find(|n| n.id == id))
         {
+            if !n.actions_available() {
+                return self.badge_app_linux(n).map(Message::LaunchAppById);
+            }
             return Some(if n.actions.iter().any(|(k, _)| k == "default") {
                 Message::NotifAction(n.id, "default".to_owned())
             } else {
@@ -986,7 +999,7 @@ impl PhoneShell {
                     Task::none()
                 }
                 Message::ClearAllNotifications => {
-                    self.linux_notifications.clear();
+                    self.linux_notifications.retain(|_| false);
                     if self.hw.notifications.iter().any(|n| n.clearable) {
                         bridge::send_command(&BridgeCommand::ClearAndroidNotifications);
                     }

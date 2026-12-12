@@ -9,6 +9,7 @@ impl PhoneShell {
         if !settings_app::settings_mode() {
             self.sync_app_color_scheme();
             self.sync_android();
+            self.linux_notifications.sync(&self.update_announced, self.web_download_count);
             self.sync_badges();
             // the launch screen went before the compositor's card was handed over (any reason)
             if self.splash_card && !self.splash_card_shown && self.launch_splash.is_none() {

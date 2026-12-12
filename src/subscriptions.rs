@@ -22,6 +22,14 @@ impl PhoneShell {
             crate::desktop_launch::subscription().map(Message::DesktopLaunch),
             crate::desktop_notify::clicks().map(Message::DesktopNotifClick),
         ];
+        if let Some(deadline) = self.linux_notifications.iter().filter_map(|n| n.expires_ms).min() {
+            subs.push(Subscription::run_with(deadline, |&deadline| {
+                futures::stream::once(async move {
+                    tokio::time::sleep(Duration::from_millis(deadline.saturating_sub(notifications::now_ms()))).await;
+                    Message::LinuxNotif(notifications::LinuxNotifEvent::Expire)
+                })
+            }));
+        }
         if self.lock_frame_pending.is_some() {
             subs.push(iced::window::frames().map(|_| Message::LockFrameTick));
         }

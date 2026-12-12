@@ -1,6 +1,5 @@
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -12,7 +11,7 @@ use zbus::zvariant::OwnedValue;
 pub const DBUS_SOCKET_PATH: &str = "/tmp/phone-shell-dbus.sock";
 pub const DBUS_ADDRESS: &str = "unix:path=/tmp/phone-shell-dbus.sock";
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
 pub struct LinuxNotification {
     pub id: u32,
     pub app_name: String,
@@ -25,22 +24,52 @@ pub struct LinuxNotification {
     /// The sender's `desktop-entry` hint (its .desktop id without the suffix): finds its icon
     /// for the app badge
     pub desktop_entry: Option<String>,
+    pub category: Option<String>,
+    pub urgency: Option<u8>,
+    pub transient: bool,
+    pub expires_ms: Option<u64>,
+    /// Unique connection names can repeat on a new bus, so check both before enabling actions.
+    #[serde(default)]
+    pub sender: Option<(String, String)>,
+    #[serde(skip)]
+    pub restored: bool,
 }
 
-/// Notifications sent with low urgency (shown in the list, without a banner)
-static QUIET: std::sync::Mutex<Option<std::collections::HashSet<u32>>> = std::sync::Mutex::new(None);
+impl LinuxNotification {
+    pub fn actions_available(&self) -> bool {
+        !self.restored || self.id == crate::system_view::UPDATE_NOTIF
+    }
 
-fn forget_quiet(id: u32) {
-    if let Ok(mut quiet) = QUIET.lock()
-        && let Some(set) = quiet.as_mut()
-    {
-        set.remove(&id);
+    pub fn is_quiet(&self) -> bool {
+        self.urgency == Some(0)
+    }
+
+    pub fn expired(&self, now: u64) -> bool {
+        self.expires_ms.is_some_and(|deadline| deadline <= now)
     }
 }
 
-/// Whether notification `id` asked to arrive quietly (urgency low)
-pub fn is_quiet(id: u32) -> bool {
-    QUIET.lock().ok().is_some_and(|q| q.as_ref().is_some_and(|s| s.contains(&id)))
+pub fn now_ms() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64
+}
+
+static NEXT: AtomicU32 = AtomicU32::new(1);
+static BROWSER_NEXT: AtomicU32 = AtomicU32::new(BROWSER_NOTIF_BASE);
+
+pub fn next_ids() -> (u32, u32) {
+    (NEXT.load(Ordering::Relaxed), BROWSER_NEXT.load(Ordering::Relaxed))
+}
+
+pub fn resume_ids(next: u32, browser: u32, cards: &[LinuxNotification]) {
+    NEXT.fetch_max(next, Ordering::Relaxed);
+    BROWSER_NEXT.fetch_max(browser, Ordering::Relaxed);
+    for n in cards {
+        if n.id < BROWSER_NOTIF_BASE {
+            NEXT.fetch_max(n.id + 1, Ordering::Relaxed);
+        } else if n.id < crate::screenshot::SHELL_NOTIF_BASE {
+            BROWSER_NEXT.fetch_max(n.id + 1, Ordering::Relaxed);
+        }
+    }
 }
 
 /// Requests from the UI to the D-Bus server task
@@ -64,10 +93,6 @@ pub fn reply(r: NotifReply) {
     let id = match &r {
         NotifReply::Action(id, _) | NotifReply::Closed(id, _) => *id,
     };
-    // a closed notification's quiet mark goes with it (the set never grows without bound)
-    if matches!(r, NotifReply::Closed(..)) {
-        forget_quiet(id);
-    }
     if (BROWSER_NOTIF_BASE..crate::screenshot::SHELL_NOTIF_BASE).contains(&id) {
         if let Some(tx) = BROWSER_REPLY_TX.lock().ok().and_then(|g| g.clone()) {
             let _ = tx.send(r);
@@ -107,6 +132,15 @@ pub(crate) fn web_host(url: &str) -> Option<String> {
     (!host.is_empty()).then(|| host.to_owned())
 }
 
+async fn connected(conn: &zbus::Connection, tx: &mpsc::UnboundedSender<LinuxNotifEvent>) {
+    if let Ok(proxy) = zbus::fdo::DBusProxy::new(conn).await
+        && let Ok(names) = proxy.list_names().await
+    {
+        let names = names.into_iter().map(|name| name.to_string()).collect();
+        let _ = tx.send(LinuxNotifEvent::Connected(conn.server_guid().to_string(), names));
+    }
+}
+
 /// Serve org.freedesktop.Notifications on the browser's bus while it runs (a restarted browser has
 /// a new bus: looked for again every 10 s)
 async fn serve_browser_bus(tx: mpsc::UnboundedSender<LinuxNotifEvent>) {
@@ -114,7 +148,7 @@ async fn serve_browser_bus(tx: mpsc::UnboundedSender<LinuxNotifEvent>) {
     loop {
         tokio::time::sleep(std::time::Duration::from_secs(10)).await;
         let Some(address) = crate::music::browser_bus() else { continue };
-        let server = NotificationServer { next_id: Arc::new(AtomicU32::new(BROWSER_NOTIF_BASE)), tx: tx.clone() };
+        let server = NotificationServer { first: BROWSER_NOTIF_BASE, next_id: &BROWSER_NEXT, tx: tx.clone() };
         let shortcuts = WebShortcuts { tx: tx.clone() };
         let built = async {
             zbus::connection::Builder::address(address.as_str())?
@@ -132,6 +166,7 @@ async fn serve_browser_bus(tx: mpsc::UnboundedSender<LinuxNotifEvent>) {
                 continue;
             }
         };
+        connected(&conn, &tx).await;
         log::info!("org.freedesktop.Notifications served on the browser's bus");
         let (reply_tx, mut reply_rx) = mpsc::unbounded_channel::<NotifReply>();
         if let Ok(mut g) = BROWSER_REPLY_TX.lock() {
@@ -164,6 +199,8 @@ pub enum LinuxNotifEvent {
     /// asks the person first
     WebShortcut { title: String, url: String, icon: Option<String> },
     Posted(LinuxNotification),
+    Expire,
+    Connected(String, Vec<String>),
     Closed(u32),
 }
 
@@ -247,7 +284,8 @@ fn ensure_session_dbus_inner() {
 }
 
 struct NotificationServer {
-    next_id: Arc<AtomicU32>,
+    first: u32,
+    next_id: &'static AtomicU32,
     tx: mpsc::UnboundedSender<LinuxNotifEvent>,
 }
 
@@ -281,36 +319,27 @@ impl NotificationServer {
         body: String,
         actions: Vec<String>,
         hints: HashMap<String, OwnedValue>,
-        _expire_timeout: i32,
+        expire_timeout: i32,
+        #[zbus(header)] header: zbus::message::Header<'_>,
+        #[zbus(connection)] conn: &zbus::Connection,
     ) -> u32 {
-        let id = if replaces_id != 0 {
+        let next = self.next_id.load(Ordering::Relaxed);
+        let id = if (self.first..next).contains(&replaces_id) {
             replaces_id
         } else {
             self.next_id.fetch_add(1, Ordering::Relaxed)
         };
-        // urgency low (0): listed, but no banner over what the person is doing (Android shows
-        // heads-up only for important notifications; players mark their track changes low)
-        let low = hints
-            .get("urgency")
-            .and_then(|v| u8::try_from(v.try_clone().ok()?).ok())
-            .is_some_and(|u| u == 0);
-        if let Ok(mut quiet) = QUIET.lock() {
-            let set = quiet.get_or_insert_with(Default::default);
-            if low {
-                set.insert(id);
-            } else {
-                set.remove(&id);
-            }
-        }
+        let urgency = hints.get("urgency").and_then(|v| u8::try_from(v.try_clone().ok()?).ok());
+        let category = hints.get("category").and_then(|v| String::try_from(v.try_clone().ok()?).ok());
+        let transient = hints.get("transient").is_some_and(|v| {
+            bool::try_from(v).unwrap_or_else(|_| i32::try_from(v).is_ok_and(|value| value != 0))
+        });
         let desktop_entry = hints
             .get("desktop-entry")
             .and_then(|v| String::try_from(v.try_clone().ok()?).ok())
             .map(|s| s.trim().trim_end_matches(".desktop").to_owned())
             .filter(|s| !s.is_empty());
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_secs())
-            .unwrap_or(0);
+        let now = now_ms();
         let notif = LinuxNotification {
             id,
             app_name: if app_name.trim().is_empty() {
@@ -321,7 +350,13 @@ impl NotificationServer {
             app_icon,
             summary,
             body,
-            timestamp_secs: now,
+            timestamp_secs: now / 1000,
+            category,
+            urgency,
+            transient,
+            sender: header.sender().map(|name| (conn.server_guid().to_string(), name.to_string())),
+            restored: false,
+            expires_ms: (expire_timeout > 0).then(|| now + expire_timeout as u64),
             actions: actions
                 .chunks(2)
                 .filter_map(|c| match c {
@@ -336,8 +371,9 @@ impl NotificationServer {
     }
 
     fn close_notification(&self, id: u32) {
-        forget_quiet(id);
-        let _ = self.tx.send(LinuxNotifEvent::Closed(id));
+        if (self.first..self.next_id.load(Ordering::Relaxed)).contains(&id) {
+            let _ = self.tx.send(LinuxNotifEvent::Closed(id));
+        }
     }
 
     #[zbus(signal)]
@@ -360,7 +396,8 @@ fn dbus_notification_stream() -> impl Stream<Item = LinuxNotifEvent> {
             match zbus::connection::Builder::session() {
                 Ok(builder) => {
                     let server = NotificationServer {
-                        next_id: Arc::new(AtomicU32::new(1)),
+                        first: 1,
+                        next_id: &NEXT,
                         tx: tx.clone(),
                     };
                     match builder
@@ -385,6 +422,7 @@ fn dbus_notification_stream() -> impl Stream<Item = LinuxNotifEvent> {
             tokio::time::sleep(std::time::Duration::from_secs(3)).await;
         };
 
+        connected(&_conn, &tx).await;
         log::info!("org.freedesktop.Notifications D-Bus daemon active");
         let (reply_tx, mut reply_rx) = mpsc::unbounded_channel::<NotifReply>();
         let _ = REPLY_TX.set(reply_tx);

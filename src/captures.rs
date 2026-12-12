@@ -33,9 +33,10 @@ impl PhoneShell {
                 .map(|d| d.as_secs())
                 .unwrap_or(0),
             actions: actions.iter().map(|(k, l)| ((*k).to_owned(), (*l).to_owned())).collect(),
-            desktop_entry: None,
+            transient: id == screen_record::RECORDING_NOTIF
+                || (matches!(id, crate::quickshare::QS_NOTIF | crate::link::NEARBY_NOTIF) && !actions.is_empty()),
+            ..Default::default()
         };
-        self.linux_notifications.retain(|x| x.id != id);
         self.update(Message::LinuxNotif(notifications::LinuxNotifEvent::Posted(n)))
     }
 
@@ -250,7 +251,7 @@ impl PhoneShell {
                         } else {
                             Vec::new()
                         },
-                        desktop_entry: None,
+                        ..Default::default()
                     };
                     let posted = self.update(Message::LinuxNotif(notifications::LinuxNotifEvent::Posted(n)));
                     Task::batch([preview, posted])
@@ -267,16 +268,16 @@ impl PhoneShell {
                         app_name: "Browser".into(),
                         app_icon: "download".into(),
                         summary: "Downloading".to_owned(),
+                        transient: true,
                         body: format!("{name} · {}", human_size(bytes)),
                         timestamp_secs: std::time::SystemTime::now()
                             .duration_since(std::time::UNIX_EPOCH)
                             .map(|d| d.as_secs())
                             .unwrap_or(0),
                         actions: Vec::new(),
-                        desktop_entry: None,
+                        ..Default::default()
                     };
-                    self.linux_notifications.retain(|x| x.id != id);
-                    self.linux_notifications.insert(0, n);
+                    self.linux_notifications.post(n);
                     Task::none()
                 }
                 Message::WebDownloaded(web_downloads::Event::Stopped(name)) => {
@@ -313,7 +314,7 @@ impl PhoneShell {
                             .map(|d| d.as_secs())
                             .unwrap_or(0),
                         actions: vec![("default".into(), "Open".into())],
-                        desktop_entry: None,
+                        ..Default::default()
                     };
                     self.update(Message::LinuxNotif(notifications::LinuxNotifEvent::Posted(n)))
                 }

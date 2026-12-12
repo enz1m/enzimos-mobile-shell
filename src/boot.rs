@@ -81,6 +81,7 @@ impl PhoneShell {
         };
 
         let (time_str, date_str) = current_time_and_date(0, true);
+        let (linux_notifications, update_announced, web_download_count) = active_notifications::Active::load();
         let past = Instant::now() - Duration::from_secs(10);
 
         (
@@ -227,9 +228,9 @@ impl PhoneShell {
                 app_bars: None,
                 wifi_details: None,
                 status_toast: None,
-                linux_notifications: Vec::new(),
+                linux_notifications,
                 web_download_notifs: HashMap::new(),
-                web_download_count: 0,
+                web_download_count,
                 web_download_progress: HashMap::new(),
                 web_shortcut_asks: HashMap::new(),
                 dismissed_android_notifs: HashSet::new(),
@@ -277,7 +278,7 @@ impl PhoneShell {
                 lock_medical: false,
                 backup_checked: None,
                 update_checked: None,
-                update_announced: String::new(),
+                update_announced,
                 android_unlock_pending: false,
                 lock_error: None,
                 failed_pin_attempts: 0,
@@ -306,6 +307,7 @@ impl PhoneShell {
                 banner_window: None,
                 banner_drag: None,
                 heads_up_action: None,
+                heads_up_linux: None,
                 heads_up_android: None,
                 call_started_at: None,
                 call_keypad_open: false,

@@ -12,6 +12,15 @@ pub fn home() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("/root"))
 }
 
+/// Active notifications and optional notification history share the shell state directory.
+pub fn state_dir() -> PathBuf {
+    std::env::var_os("XDG_STATE_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .unwrap_or_else(|| home().join(".local/state"))
+        .join("enzui-mobile")
+}
+
 /// A path under the home folder (`in_home("Downloads")`)
 pub fn in_home(rel: &str) -> PathBuf {
     home().join(rel)

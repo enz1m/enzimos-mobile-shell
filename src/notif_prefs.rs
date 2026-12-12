@@ -110,7 +110,7 @@ impl PhoneShell {
 
     /// A Linux notification goes on the lock screen (low-urgency ones are the silent ones)
     pub(crate) fn notif_on_lock_linux(&self, n: &notifications::LinuxNotification) -> bool {
-        self.notif_lock_ok(&self.notif_mute_key(&n.app_name, false), notifications::is_quiet(n.id))
+        self.notif_lock_ok(&self.notif_mute_key(&n.app_name, false), n.is_quiet())
     }
 
     /// The app's notifications may show a banner (not muted, banners on for it)
@@ -280,8 +280,9 @@ impl PhoneShell {
         }
         self.drop_blocked_android_notifs();
         if !allowed {
-            let list = std::mem::take(&mut self.linux_notifications);
-            self.linux_notifications = list.into_iter().filter(|n| self.notif_mute_key(&n.app_name, false) != key).collect();
+            let blocked: Vec<_> = self.linux_notifications.iter()
+                .filter(|n| self.notif_mute_key(&n.app_name, false) == key).map(|n| n.id).collect();
+            self.linux_notifications.retain(|n| !blocked.contains(&n.id));
         }
         desktop_apps::save_config(&self.config);
     }

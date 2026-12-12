@@ -429,8 +429,8 @@ impl PhoneShell {
                     *counts.entry(id).or_default() += 1;
                 }
             };
-            for n in &self.linux_notifications {
-                if notifications::is_quiet(n.id) {
+            for n in self.linux_notifications.iter() {
+                if n.is_quiet() {
                     continue; // low urgency (a player's track change): listed, not counted
                 }
                 if let Some(id) = self.badge_app_linux(n) {
