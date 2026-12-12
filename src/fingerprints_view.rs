@@ -42,8 +42,9 @@ pub enum Enroll {
     Pin { pin: String, error: Option<String>, create: bool, first: Option<String> },
     /// The new PIN went to Android; enrolling starts once it's set
     SettingPin,
-    /// Touching the sensor: steps left (and the most seen, for the progress), the latest hint
-    Scanning { total: i32, remaining: i32, hint: Option<&'static str> },
+    /// Touching the sensor: steps left (and the most seen, for the progress). A touch that
+    /// doesn't count says nothing: the next touch simply tries again
+    Scanning { total: i32, remaining: i32 },
     Done,
     /// What went wrong, and the technical detail (shown small) if any
     Failed(String, Option<String>),
@@ -111,18 +112,6 @@ fn ack_task(cmd: BridgeCommand) -> Task<Message> {
         },
         |r| Message::Fp(FpMsg::Answered(r)),
     )
-}
-
-/// What the sensor said about a touch (Android's acquired codes), as a hint
-fn acquired_hint(code: i32) -> Option<&'static str> {
-    match code {
-        1 => Some("Move your finger a little"),
-        2 => Some("Press the whole fingertip on the sensor"),
-        3 => Some("Clean the sensor and try again"),
-        4 => Some("Lift a little sooner"),
-        5 => Some("Hold it a little longer"),
-        _ => None,
-    }
 }
 
 impl PhoneShell {
@@ -259,14 +248,12 @@ impl PhoneShell {
                         Some(_) => {
                             fp.enroll = Some(Enroll::SettingPin);
                             fp.pin_for_enroll = Some(pin.clone());
-                            self.android_lock.setting = true;
-                            self.android_lock.pending = true;
                             bridge::send_command(&BridgeCommand::SetAndroidPin { pin });
                         }
                     }
                     return Task::none();
                 }
-                fp.enroll = Some(Enroll::Scanning { total: 0, remaining: 0, hint: None });
+                fp.enroll = Some(Enroll::Scanning { total: 0, remaining: 0 });
                 fp.anim = FpAnim { since: Some(Instant::now()), ..Default::default() };
                 bridge::send_command(&BridgeCommand::FingerprintEnroll { pin });
                 Task::none()
@@ -283,21 +270,15 @@ impl PhoneShell {
                         };
                         fp.enroll = Some(Enroll::Pin { pin: String::new(), error: Some(error), create: false, first: None });
                     }
-                    ("progress", Some(Enroll::Scanning { total, remaining, hint })) => {
+                    ("progress", Some(Enroll::Scanning { total, remaining })) => {
                         *total = (*total).max(n + 1);
                         *remaining = n;
-                        *hint = None;
                         let to = (*total - n) as f32 / *total as f32;
                         let now = Instant::now();
                         fp.anim.tween = Some((fp.anim.current(), to, now));
                         fp.anim.pulse = Some(now);
                         // a light tick per accepted touch (Touch ID / Pixel)
                         bridge::send_command(&BridgeCommand::Haptic { ms: 14 });
-                    }
-                    ("acquired", Some(Enroll::Scanning { hint, .. })) => {
-                        if let Some(h) = acquired_hint(n) {
-                            *hint = Some(h);
-                        }
                     }
                     ("done", Some(_)) => {
                         fp.enroll = Some(Enroll::Done);
@@ -601,7 +582,7 @@ impl PhoneShell {
                 ]
                 .into()
             }
-            Enroll::Scanning { total, hint, .. } if *total == 0 => {
+            Enroll::Scanning { total, .. } if *total == 0 => {
                 let t = a.since.map_or(0.0, |s| s.elapsed().as_secs_f32());
                 // under the screen: the mark sits on the sensor itself (`fp_enroll_mark`)
                 let picture: Element<'static, Message> = if self.udfps().is_some() {
@@ -616,7 +597,7 @@ impl PhoneShell {
                     "Touch the sensor".to_owned(),
                     self.sensor_place().to_owned(),
                     picture,
-                    fp_hint(*hint, &p),
+                    Space::new().into(),
                     if self.udfps().is_some() {
                         Space::new().into()
                     } else {
@@ -624,7 +605,7 @@ impl PhoneShell {
                     },
                 )
             }
-            Enroll::Scanning { hint, .. } => {
+            Enroll::Scanning { .. } => {
                 let v = a.current();
                 let edges = v >= 0.55;
                 let (title, sub) = if edges {
@@ -636,7 +617,7 @@ impl PhoneShell {
                     title.to_owned(),
                     sub.to_owned(),
                     if self.udfps().is_some() { Space::new().into() } else { fp_picture(v, a.pulse_t(), &p, false) },
-                    fp_hint(*hint, &p),
+                    Space::new().into(),
                     if self.udfps().is_some() {
                         Space::new().into()
                     } else {
@@ -773,22 +754,6 @@ fn fp_buttons(a: Element<'static, Message>, b: Option<Element<'static, Message>>
             .width(Length::Fill)
             .into(),
         None => container(a).width(Length::Fill).center_x(Length::Fill).into(),
-    }
-}
-
-/// The sensor's last complaint, as a soft pill (or nothing)
-fn fp_hint(hint: Option<&'static str>, p: &Palette) -> Element<'static, Message> {
-    let (ink, warn) = (p.text, p.warning);
-    match hint {
-        Some(h) => container(text(h).size(13.5).color(ink))
-            .padding([7, 14])
-            .style(move |_| container::Style {
-                background: Some(Background::Color(Color { a: 0.18, ..warn })),
-                border: Border { radius: 16.0.into(), ..Default::default() },
-                ..Default::default()
-            })
-            .into(),
-        None => Space::new().into(),
     }
 }
 
@@ -1105,7 +1070,7 @@ impl PhoneShell {
         if ok {
             // one PIN: the Lock Screen's too (`pin_sync`)
             self.keep_pin(desktop_apps::hash_pin(&pin), pin.len() as u8);
-            self.fp.enroll = Some(Enroll::Scanning { total: 0, remaining: 0, hint: None });
+            self.fp.enroll = Some(Enroll::Scanning { total: 0, remaining: 0 });
             self.fp.anim = FpAnim { since: Some(Instant::now()), ..Default::default() };
             bridge::send_command(&BridgeCommand::FingerprintEnroll { pin });
         } else {
