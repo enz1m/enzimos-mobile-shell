@@ -471,7 +471,7 @@ impl PhoneShell {
             rows = rows.push(self.st_divider()).push(self.st_action_row(
                 "plus",
                 "Add a fingerprint",
-                Some("Android's PIN first, then a few touches on the sensor".to_owned()),
+                Some("Your PIN first, then a few touches on the sensor".to_owned()),
                 StTone::Accent,
                 Message::Fp(FpMsg::AddStart),
             ));
@@ -516,7 +516,7 @@ impl PhoneShell {
         let a = &self.fp.anim;
         match e {
             Enroll::SettingPin => page(
-                "Setting Android's PIN".to_owned(),
+                "Setting your PIN".to_owned(),
                 "A moment: then the sensor.".to_owned(),
                 fp_badge_small("lock", p.accent),
                 Space::new().into(),
@@ -581,14 +581,14 @@ impl PhoneShell {
                 column![
                     page(
                         match (create, first.is_some()) {
-                            (false, _) => "Enter Android's PIN".to_owned(),
-                            (true, false) => "Choose a PIN for Android".to_owned(),
+                            (false, _) => "Enter your PIN".to_owned(),
+                            (true, false) => "Choose a PIN".to_owned(),
                             (true, true) => "Enter it again".to_owned(),
                         },
                         if *create {
-                            "Android keeps fingerprints behind a PIN of its own and has none yet: this one becomes it. Android asks for it after a restart.".to_owned()
+                            "Fingerprints need a PIN, and the phone has none yet. It unlocks the phone and is asked for after a restart.".to_owned()
                         } else {
-                            "Android keeps fingerprints behind its own PIN: the one set in Android, which may differ from this Lock Screen's.".to_owned()
+                            "Fingerprints are kept behind your PIN: the one that unlocks the phone.".to_owned()
                         },
                         fp_badge_small("lock", p.accent),
                         below,
@@ -617,7 +617,11 @@ impl PhoneShell {
                     self.sensor_place().to_owned(),
                     picture,
                     fp_hint(*hint, &p),
-                    fp_buttons(self.st_button(None, "Cancel", StTone::Normal, Message::Fp(FpMsg::EnrollCancel)), None),
+                    if self.udfps().is_some() {
+                        Space::new().into()
+                    } else {
+                        fp_buttons(self.st_button(None, "Cancel", StTone::Normal, Message::Fp(FpMsg::EnrollCancel)), None)
+                    },
                 )
             }
             Enroll::Scanning { hint, .. } => {
@@ -633,7 +637,11 @@ impl PhoneShell {
                     sub.to_owned(),
                     if self.udfps().is_some() { Space::new().into() } else { fp_picture(v, a.pulse_t(), &p, false) },
                     fp_hint(*hint, &p),
-                    fp_buttons(self.st_button(None, "Cancel", StTone::Normal, Message::Fp(FpMsg::EnrollCancel)), None),
+                    if self.udfps().is_some() {
+                        Space::new().into()
+                    } else {
+                        fp_buttons(self.st_button(None, "Cancel", StTone::Normal, Message::Fp(FpMsg::EnrollCancel)), None)
+                    },
                 )
             }
             Enroll::Done => page(
@@ -674,7 +682,7 @@ impl PhoneShell {
         let p = self.palette();
         let a = &self.fp.anim;
         let breathe = (*total == 0).then(|| a.since.map_or(0.0, |s| s.elapsed().as_secs_f32()));
-        Some(self.udfps_mark(
+        let mark = self.udfps_mark(
             u,
             top,
             UdfpsMark {
@@ -687,7 +695,14 @@ impl PhoneShell {
                 print: (mix(p.background, p.text, 0.62), p.accent),
                 lit: u.light && self.fp.touching,
             },
-        ))
+        );
+        // Cancel at the window's foot, below the sensor (the page's words stay on top)
+        let cancel = container(fp_buttons(self.st_button(None, "Cancel", StTone::Normal, Message::Fp(FpMsg::EnrollCancel)), None))
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .align_bottom(Length::Fill)
+            .padding(Padding { left: 16.0, right: 16.0, bottom: 20.0, top: 0.0 });
+        Some(stack![mark, cancel].width(Length::Fill).height(Length::Fill).into())
     }
 
     /// A sensor's mark placed on it, taking the finger (down / up go to Android)
@@ -1094,7 +1109,7 @@ impl PhoneShell {
             self.fp.anim = FpAnim { since: Some(Instant::now()), ..Default::default() };
             bridge::send_command(&BridgeCommand::FingerprintEnroll { pin });
         } else {
-            self.fp.enroll = Some(Enroll::Failed("Android didn't take the PIN".to_owned(), None));
+            self.fp.enroll = Some(Enroll::Failed("The PIN wasn't set".to_owned(), None));
         }
         Task::none()
     }
