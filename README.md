@@ -6,6 +6,15 @@ notifications, the app switcher, and the Settings, Phone and Clock apps. It is a
 that runs in the phone's Arch Linux ARM chroot and talks to the Android side
 ([enzimos-mobile-host](https://github.com/enz1m/enzimos-mobile-host)) over its hardware bridge.
 
+<table>
+  <tr>
+    <td align="center"><a href="docs/screenshots/lock.webp"><img src="docs/screenshots/lock.webp" width="200" alt="The lock screen with the time, weather and notifications"></a><br><sub>Lock screen</sub></td>
+    <td align="center"><a href="docs/screenshots/home.webp"><img src="docs/screenshots/home.webp" width="200" alt="Home with the weather widget, apps and the dock"></a><br><sub>Home</sub></td>
+    <td align="center"><a href="docs/screenshots/control-center.webp"><img src="docs/screenshots/control-center.webp" width="200" alt="Control Center with Wi-Fi, Bluetooth, quick toggles and notifications"></a><br><sub>Control Center</sub></td>
+    <td align="center"><a href="docs/screenshots/in-call.webp"><img src="docs/screenshots/in-call.webp" width="200" alt="The call screen with Mute, Keypad, Speaker and Record"></a><br><sub>Phone</sub></td>
+  </tr>
+</table>
+
 `services/enzim-phone` holds `enzim-phoned`, the phone services D-Bus daemon (`org.enzim.Phone`:
 calls, messages, contacts, SIMs), its client API, and `enzui-sudo`, the on-screen `sudo`.
 
