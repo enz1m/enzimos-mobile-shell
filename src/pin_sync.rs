@@ -136,7 +136,7 @@ impl PhoneShell {
                 if self.android_has_pin() {
                     // (Android has one after all: it would refuse a second)
                     self.pin_stage = PinStage::Adopt;
-                    self.pin_pad_error("Android already has a PIN: enter that one");
+                    self.pin_pad_error("The phone already has a PIN: enter that one");
                     return;
                 }
                 self.pin_wait = Some(PinWait::Set(hash, len));
@@ -192,7 +192,7 @@ impl PhoneShell {
                     self.pin_pad_done();
                     bridge::send_command(&BridgeCommand::Haptic { ms: 20 });
                 } else {
-                    self.pin_pad_error(if kind == "wrongpin" { "That isn't Android's PIN" } else { "Android didn't answer. Try again." });
+                    self.pin_pad_error(if kind == "wrongpin" { "Wrong PIN" } else { "Android didn't answer. Try again." });
                 }
                 true
             }
@@ -207,13 +207,13 @@ impl PhoneShell {
                     "wrongpin" => {
                         // the current PIN the Lock Screen took isn't Android's: from the start
                         self.pin_stage = PinStage::Current { change: true };
-                        self.pin_pad_error("That current PIN isn't Android's. Enter Android's.");
+                        self.pin_pad_error("Wrong PIN");
                     }
                     "notpin" => {
                         // Android had none after all: it gets the new one
                         self.android_lock.kind = Some("none".to_owned());
                         self.pin_stage = PinStage::New { old: None };
-                        self.pin_pad_error("Android had no PIN: choose the new one again");
+                        self.pin_pad_error("The phone had no PIN: choose the new one again");
                     }
                     _ => self.pin_pad_error("Android didn't change it. Try again."),
                 }
@@ -230,10 +230,10 @@ impl PhoneShell {
                     // Android had a PIN after all: that one becomes the Lock Screen's
                     self.android_lock.kind = Some("pin".to_owned());
                     self.pin_stage = PinStage::Adopt;
-                    self.pin_pad_error("Android already has a PIN: enter that one");
+                    self.pin_pad_error("The phone already has a PIN: enter that one");
                 } else {
                     self.pin_stage = PinStage::New { old: None };
-                    self.pin_pad_error("Android didn't take the PIN. Try again.");
+                    self.pin_pad_error("The PIN wasn't set. Try again.");
                 }
                 true
             }

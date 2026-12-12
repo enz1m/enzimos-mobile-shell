@@ -853,13 +853,13 @@ impl PhoneShell {
             let d_btn = |d: &'static str| key(text(d).size(26.0).color(ink).into(), Message::PinSetupDigit(d));
             use crate::pin_sync::PinStage;
             let prompt_title = match &self.pin_stage {
-                _ if self.pin_wait.is_some() => "Checking with Android…",
+                _ if self.pin_wait.is_some() => "Checking…",
                 PinStage::New { old: None } => "Choose a PIN (4–16 digits)",
                 PinStage::New { .. } => "Choose the new PIN (4–16 digits)",
                 PinStage::Confirm { .. } => "Enter it again",
                 PinStage::Current { change: true } => "Enter your current PIN",
                 PinStage::Current { change: false } => "Enter your PIN to remove it",
-                PinStage::Adopt => "Enter Android's PIN",
+                PinStage::Adopt => "Enter your PIN",
             };
             let action_lbl = match &self.pin_stage {
                 PinStage::New { .. } => "Next",
@@ -914,9 +914,9 @@ impl PhoneShell {
                 "key-round",
                 if has_pin { "Change PIN" } else { "Set a PIN" },
                 Some(if has_pin {
-                    "The Lock Screen's and Android's (one PIN)".to_owned()
+                    "The PIN that unlocks the phone".to_owned()
                 } else {
-                    "Protects the Lock Screen and Android (one PIN)".to_owned()
+                    "Unlocks the phone, also after a restart".to_owned()
                 }),
                 StTone::Normal,
                 Message::BeginPinSetup,
