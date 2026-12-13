@@ -44,6 +44,12 @@ struct BrowserMiss {
 }
 
 impl BrowserMiss {
+    // Only a directory touched just before the scan could still be waiting
+    // for exec. An old directory does not warrant a second scan on sleep.
+    fn launch_settled(stamp: i64, now: i64) -> bool {
+        stamp == 0 || now.saturating_sub(stamp) >= 60_000_000_000
+    }
+
     fn valid(&self, stamp: i64, asleep: bool) -> bool {
         self.stamp == stamp
             && (self.at.elapsed() < std::time::Duration::from_secs(60) || (self.confirmed && asleep))
@@ -79,7 +85,12 @@ pub(crate) fn browser_bus() -> Option<String> {
         if miss.as_ref().is_some_and(|last| last.valid(stamp, asleep)) {
             return None;
         }
-        let confirmed = miss.take().is_some_and(|last| last.stamp == stamp);
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos() as i64;
+        let confirmed = miss.take().is_some_and(|last| last.stamp == stamp)
+            || BrowserMiss::launch_settled(stamp, now);
         let found = find_browser_bus();
         if found.is_none() {
             *miss = Some(BrowserMiss { at: std::time::Instant::now(), stamp, confirmed });
@@ -233,6 +244,10 @@ mod tests {
 
     #[test]
     fn sleeping_browser_discovery_retries_launch_races_and_observes_restarts() {
+        assert!(BrowserMiss::launch_settled(0, 0));
+        assert!(BrowserMiss::launch_settled(1, 60_000_000_001));
+        assert!(!BrowserMiss::launch_settled(10, 11));
+        assert!(!BrowserMiss::launch_settled(10, 9));
         let mut miss = BrowserMiss { at: Instant::now() - Duration::from_secs(61), stamp: 10, confirmed: false };
         assert!(!miss.valid(10, true));
         miss.confirmed = true;
