@@ -401,7 +401,10 @@ impl PhoneShell {
                             desktop_apps::freeze_linux_apps();
                             self.lock_frame_pending = Some(0);
                             crate::desktop_lock::lock_desktop();
-                            self.activate_lockscreen(false)
+                            Task::batch([
+                                self.activate_lockscreen(false),
+                                boot::trim_heap_after(Duration::from_secs(1)),
+                            ])
                         }
                         "screen_woke" => {
                             self.screen_off = false;

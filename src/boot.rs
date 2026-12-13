@@ -2,6 +2,19 @@
 
 use super::*;
 
+/// Return free arena pages after initial decoding and the transition to the
+/// lock screen. Run off the UI thread after uploads settle, without a redraw.
+pub(crate) fn trim_heap_after(delay: Duration) -> Task<Message> {
+    Task::future(async move {
+        tokio::time::sleep(delay).await;
+        #[cfg(all(target_os = "linux", target_env = "gnu"))]
+        let _ = tokio::task::spawn_blocking(|| {
+            // SAFETY: glibc's thread-safe allocator releases only free pages.
+            unsafe { libc::malloc_trim(0) };
+        }).await;
+    }).discard()
+}
+
 impl PhoneShell {
     pub(crate) fn new() -> (Self, Task<Message>) {
         let config = desktop_apps::load_config();
@@ -375,6 +388,8 @@ impl PhoneShell {
             Task::batch(open_tasks.into_iter().chain([theme_task.map(Message::Theme)]).chain(
                 // the shell (not an app): the phone service runs from the start
                 (!settings_app::settings_mode()).then(|| Task::perform(phone_api::wake_service(), |_| Message::Noop)),
+            ).chain(
+                (!settings_app::settings_mode()).then(|| trim_heap_after(Duration::from_secs(5))),
             ).chain(
                 // where the fingerprint sensor is (the lock screen marks one under the screen)
                 (!settings_app::settings_mode()).then(fingerprints_view::sensor_task),
