@@ -328,9 +328,9 @@ impl PhoneShell {
             );
         }
 
-        let unlock_section: Element<'_, Message> = if has_pin && self.lock_medical {
+        let unlock_section: Element<'_, Message> = if self.lock_medical {
             self.view_lock_medical()
-        } else if has_pin && self.lock_emergency.is_some() {
+        } else if self.lock_emergency.is_some() {
             self.view_lock_emergency()
         } else if has_pin {
             // one dot per digit of the PIN (4–16; after a restart Android's, its length unknown);
@@ -693,6 +693,17 @@ impl PhoneShell {
                     self.update(Message::ShowLockPad)
                 }
                 Message::LockEmergency(open) => {
+                    // Power → Emergency starts at the clock. ShowLockPad would unlock
+                    // a swipe-only phone, so present the emergency pad directly.
+                    if !self.locked {
+                        return Task::none();
+                    }
+                    if open && !self.lock_pad {
+                        self.animate_lock_pad(true);
+                        self.lock_pad = true;
+                    } else if !open && self.config.lock_pin_hash.is_none() && !self.hw.android_user_locked {
+                        return self.update(Message::HideLockPad);
+                    }
                     self.lock_medical = false;
                     self.lock_emergency = open.then(String::new);
                     self.lock_emergency_ok = false;

@@ -1121,6 +1121,9 @@ impl PhoneShell {
         self.clock.stopwatch = clock_app::Stopwatch::load();
         self.lock_pad = false;
         self.lock_pad_anim = None;
+        self.lock_emergency = None;
+        self.lock_emergency_ok = false;
+        self.lock_medical = false;
         self.lock_pending_open = None;
         // locked apps ask again
         self.apps_unlocked.clear();
