@@ -342,14 +342,6 @@ impl PhoneShell {
         (header.into(), list.into())
     }
 
-    fn banner_close_btn(&self) -> Element<'_, Message> {
-        button(enz_icon("x").size(14.).tint(self.palette().text_muted).into_element())
-            .on_press(Message::DismissHeadsUp)
-            .padding([1, 4])
-            .style(|_, _| button::Style::default())
-            .into()
-    }
-
     /// Floating heads-up notification banner (Home Screen overlay)
     /// The heads-up card; `top_inset` is the space above it (Home draws it under its status bar,
     /// the banner window sits there already)

@@ -28,7 +28,7 @@ fn copy<'a>(value: String, size: f32, ink: Color, lines: u8, bold: bool) -> iced
     let line = (size + 3.).ceil();
     text(value.split_whitespace().collect::<Vec<_>>().join(" "))
         .size(size)
-        .font(crate::lock_fonts::font(if bold { iced::font::Weight::Semibold } else { iced::font::Weight::Normal }))
+        .font(if bold { iced::Font { weight: iced::font::Weight::Semibold, ..iced::Font::DEFAULT } } else { iced::Font::DEFAULT })
         .color(ink)
         .width(Length::Fill)
         .line_height(iced::widget::text::LineHeight::Absolute(iced::Pixels(line)))
@@ -53,9 +53,6 @@ impl PhoneShell {
         footer = footer
             .push(copy(data.app, 11.5, p.text_muted, 1, true))
             .push(text(data.time).size(11.).color(p.text_muted));
-        if banner {
-            footer = footer.push(self.banner_close_btn());
-        }
         let mut content = column![].spacing(if short { 0 } else { 2 }).width(Length::Fill);
         if !data.title.trim().is_empty() {
             content = content.push(copy(data.title, if short { 13. } else { 16. }, p.text, 1, true));
