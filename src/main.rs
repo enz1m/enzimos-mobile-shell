@@ -864,6 +864,7 @@ struct PhoneShell {
     toast_window: Option<window::Id>,
     toast_until: Option<Instant>,
     /// An Android app's BiometricPrompt on screen, and its window
+    power_menu: Option<android_prompt::PowerMenu>,
     android_prompt: Option<android_prompt::AndroidPrompt>,
     prompt_window: Option<window::Id>,
     /// The last screenshot saved (its notification's Share / Delete)

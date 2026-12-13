@@ -10,6 +10,7 @@ use iced::border::Radius;
 
 #[derive(Debug, Clone)]
 pub(crate) enum PromptMsg {
+    Power(PowerMenu),
     /// The app's own button (Cancel, "Use password"…)
     Negative,
     /// Outside the sheet / Back: the prompt is cancelled
@@ -21,6 +22,11 @@ pub(crate) enum PromptMsg {
     Digit(&'static str),
     Delete,
     Enter,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum PowerMenu {
+    Main, Lock, Emergency, Restart, Off, ShuttingDown, Restarting,
 }
 
 /// The prompt on screen
@@ -96,6 +102,18 @@ impl PhoneShell {
         let s = |k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_owned();
         let b = |k: &str| v.get(k).and_then(|x| x.as_bool()).unwrap_or(false);
         match v.get("event").and_then(|e| e.as_str()).unwrap_or("") {
+            "powerhide" if self.power_menu.is_some() => self.update_android_prompt(PromptMsg::Cancel),
+            "power" | "shutdown" | "restarting" if !settings_app::settings_mode() => {
+                self.power_menu = Some(match s("event").as_str() {
+                    "shutdown" => PowerMenu::ShuttingDown,
+                    "restarting" => PowerMenu::Restarting,
+                    _ => {
+                        bridge::send_command(&BridgeCommand::AndroidPromptAnswer { answer: "power shown".into() });
+                        PowerMenu::Main
+                    }
+                });
+                self.open_prompt()
+            }
             "simend" | "simerror" if self.android_prompt.as_ref().is_some_and(|p| p.sim.is_some()) => {
                 if s("event") == "simend" { return self.close_android_prompt(); }
                 if let Some(p) = self.android_prompt.as_mut() {
@@ -201,6 +219,7 @@ impl PhoneShell {
 
     pub(crate) fn close_android_prompt(&mut self) -> Task<Message> {
         self.android_prompt = None;
+        if self.power_menu.is_some() { return Task::none(); }
         if let Some(id) = self.prompt_window.take() {
             self.windows.remove(&id);
             return window::close(id);
@@ -209,6 +228,31 @@ impl PhoneShell {
     }
 
     pub(crate) fn update_android_prompt(&mut self, m: PromptMsg) -> Task<Message> {
+        if let Some(menu) = self.power_menu {
+            use PowerMenu::*;
+            let action = match m {
+                PromptMsg::Power(action) => action,
+                PromptMsg::Cancel => Main,
+                _ => return Task::none(),
+            };
+            if matches!(menu, Restarting | ShuttingDown) { return Task::none(); }
+            if matches!(action, Restart | Off) && action != menu {
+                self.power_menu = Some(action);
+                return Task::none();
+            }
+            let command = match action { Restart => "restart", Off => "off", _ => "hide" };
+            bridge::send_command(&BridgeCommand::AndroidPromptAnswer { answer: format!("power {command}") });
+            self.power_menu = None;
+            let close = if self.android_prompt.is_none() { self.close_android_prompt() } else { Task::none() };
+            if matches!(action, Lock | Emergency) {
+                let lock = self.activate_lockscreen(false);
+                if action == Emergency && self.locked {
+                    return Task::batch([close, lock, self.update(Message::LockEmergency(true))]);
+                }
+                return Task::batch([close, lock]);
+            }
+            return close;
+        }
         let Some(p) = self.android_prompt.as_mut() else { return Task::none() };
         let send = |a: String| bridge::send_command(&BridgeCommand::AndroidPromptAnswer { answer: a });
         if let Some(sim) = p.sim.as_mut() {
@@ -231,6 +275,7 @@ impl PhoneShell {
             }
         }
         match m {
+            PromptMsg::Power(_) => {}
             // (no button of the app's own: the shell's Cancel is a plain cancel)
             PromptMsg::Negative => send(if p.negative.is_empty() { "cancel" } else { "negative" }.into()),
             PromptMsg::Cancel => send("cancel".into()),
@@ -261,6 +306,34 @@ impl PhoneShell {
     }
 
     pub(crate) fn view_android_prompt(&self) -> Element<'_, Message> {
+        if let Some(menu) = self.power_menu {
+            use PowerMenu::*;
+            let pal = self.palette();
+            let title = match menu {
+                Restart => "Restart this phone?",
+                Off => "Power off this phone?",
+                Restarting => "Restarting…",
+                ShuttingDown => "Powering off…",
+                _ => "Power",
+            };
+            let mut sheet = column![text(title).size(22).color(pal.text)].spacing(14).align_x(Alignment::Center);
+            if !matches!(menu, ShuttingDown | Restarting) {
+                for (action, label) in [(Off, "Power off"), (Restart, "Restart"), (Lock, "Lock"), (Emergency, "Emergency")] {
+                    if menu != Main && menu != action { continue; }
+                    if matches!(action, Lock | Emergency) && !self.config.lockscreen_enabled && !self.hw.android_user_locked { continue; }
+                    sheet = sheet.push(self.st_button(None, label, StTone::Accent, Message::Prompt(PromptMsg::Power(action))));
+                }
+                sheet = sheet.push(self.st_button(None, "Cancel", StTone::Normal, Message::Prompt(PromptMsg::Cancel)));
+            }
+            return iced::widget::mouse_area(container(container(sheet).padding(24).width(Length::Fill)
+                .style(move |_| container::Style {
+                    background: Some(Background::Color(pal.surface)),
+                    border: Border { radius: 24.0.into(), ..Default::default() },
+                    ..Default::default()
+                })).width(Length::Fill).height(Length::Fill).align_bottom(Length::Fill)
+                .style(|_| container::Style { background: Some(Background::Color(Color::from_rgba(0.,0.,0.,0.55))), ..Default::default() }))
+                .on_release(Message::Prompt(PromptMsg::Cancel)).into();
+        }
         let Some(pr) = self.android_prompt.as_ref() else {
             return Space::new().into();
         };
