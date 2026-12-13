@@ -396,6 +396,7 @@ impl PhoneShell {
                         "osk_hide" => self.dismiss_osk_window(),
                         "screen_locked" => {
                             self.screen_off = true;
+                            music::set_screen_off(true);
                             self.observe_screen_time();
                             desktop_apps::freeze_linux_apps();
                             self.lock_frame_pending = Some(0);
@@ -404,6 +405,7 @@ impl PhoneShell {
                         }
                         "screen_woke" => {
                             self.screen_off = false;
+                            music::set_screen_off(false);
                             // the lock screen's cards arrive as the screen comes on (not while it was dark)
                             self.lock_cards_seen.borrow_mut().clear();
                             self.lock_cards_drawn_for.set(usize::MAX);

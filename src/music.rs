@@ -31,8 +31,26 @@ pub enum MediaCmd {
 /// whole /proc is only searched again once it is gone
 static BROWSER: std::sync::Mutex<Option<(String, String)>> = std::sync::Mutex::new(None);
 
-/// When a search last found no browser, and its runtime dir's change time then
-static NO_BROWSER: std::sync::Mutex<Option<(std::time::Instant, i64)>> = std::sync::Mutex::new(None);
+static SCREEN_OFF: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub(crate) fn set_screen_off(off: bool) {
+    SCREEN_OFF.store(off, std::sync::atomic::Ordering::Relaxed);
+}
+
+struct BrowserMiss {
+    at: std::time::Instant,
+    stamp: i64,
+    confirmed: bool,
+}
+
+impl BrowserMiss {
+    fn valid(&self, stamp: i64, asleep: bool) -> bool {
+        self.stamp == stamp
+            && (self.at.elapsed() < std::time::Duration::from_secs(60) || (self.confirmed && asleep))
+    }
+}
+
+static NO_BROWSER: std::sync::Mutex<Option<BrowserMiss>> = std::sync::Mutex::new(None);
 
 /// The browser's runtime dir (enzim-browser-launch chowns it on every start: a new change time)
 fn browser_runtime_stamp() -> i64 {
@@ -51,20 +69,20 @@ pub(crate) fn browser_bus() -> Option<String> {
             }
             *known = None;
         }
-        // Searching reads every process's name (hundreds on Android, ~0.1 s of CPU): after a miss,
-        // only again once a minute or when the browser was started since
+        // A search reads every process name, about 100 ms of CPU on a busy phone.
+        // The launcher touches its runtime directory before exec. Allow a retry
+        // after that race, then skip the periodic scan while the display sleeps.
+        // A new launch still invalidates the miss immediately.
         let stamp = browser_runtime_stamp();
-        if let Ok(mut miss) = NO_BROWSER.lock() {
-            if miss.is_some_and(|(at, s)| s == stamp && at.elapsed() < std::time::Duration::from_secs(60)) {
-                return None;
-            }
-            *miss = None;
+        let mut miss = NO_BROWSER.lock().ok()?;
+        let asleep = SCREEN_OFF.load(std::sync::atomic::Ordering::Relaxed);
+        if miss.as_ref().is_some_and(|last| last.valid(stamp, asleep)) {
+            return None;
         }
+        let confirmed = miss.take().is_some_and(|last| last.stamp == stamp);
         let found = find_browser_bus();
         if found.is_none() {
-            if let Ok(mut miss) = NO_BROWSER.lock() {
-                *miss = Some((std::time::Instant::now(), stamp));
-            }
+            *miss = Some(BrowserMiss { at: std::time::Instant::now(), stamp, confirmed });
         }
         known.clone_from(&found);
         return found.map(|(_, bus)| bus);
@@ -206,4 +224,20 @@ pub async fn command(bus_name: String, bus_address: Option<String>, cmd: MediaCm
         zbus::Result::Ok(())
     };
     let _ = tokio::time::timeout(std::time::Duration::from_secs(2), run).await;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::BrowserMiss;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn sleeping_browser_discovery_retries_launch_races_and_observes_restarts() {
+        let mut miss = BrowserMiss { at: Instant::now() - Duration::from_secs(61), stamp: 10, confirmed: false };
+        assert!(!miss.valid(10, true));
+        miss.confirmed = true;
+        assert!(miss.valid(10, true));
+        assert!(!miss.valid(11, true));
+        assert!(!miss.valid(10, false));
+    }
 }
