@@ -82,6 +82,8 @@ pub struct FpState {
     pub sensor: Option<FingerprintSensor>,
     /// A finger is on the under-display sensor's mark
     pub touching: bool,
+    /// When the last press on the mark began: its release is not a tap on the lock screen
+    pub pressed_at: Option<std::time::Instant>,
 }
 
 /// An under-display sensor in dp: its centre and radius, and whether the shell has to light it
@@ -326,6 +328,10 @@ impl PhoneShell {
                 Task::none()
             }
             FpMsg::Touch(down) => {
+                // (before anything else: a missed lift mustn't make this press a lock screen tap)
+                if down {
+                    fp.pressed_at = Some(std::time::Instant::now());
+                }
                 // a lift is sent once, and only after a touch
                 if down == fp.touching {
                     return Task::none();

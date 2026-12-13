@@ -625,6 +625,11 @@ impl PhoneShell {
                     self.home_only()
                 }
                 Message::LockTap => {
+                    // the finger was on the fingerprint mark (a read, not a tap: the keypad would
+                    // cover the sensor). Its release reaches the lock screen too (not captured)
+                    if self.fp.pressed_at.take().is_some_and(|t| t.elapsed() < Duration::from_secs(10)) {
+                        return Task::none();
+                    }
                     // the notification options sheet is open (or its long press just ended)
                     if self.notif_menu.is_some() {
                         return Task::none();
