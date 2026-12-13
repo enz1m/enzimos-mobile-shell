@@ -1,4 +1,5 @@
 mod about_view;
+mod android_prompt;
 mod paths;
 mod storage_sync;
 mod screenshot;
@@ -284,6 +285,8 @@ enum ShellWindowKind {
     Banner,
     /// An Android app's toast (bottom centre, above apps, untouchable; compositor role "toast")
     Toast,
+    /// An Android app's BiometricPrompt (the whole screen, over everything; compositor role "prompt")
+    Prompt,
     /// The Back swipe's bubble at the left / right edge: never shown as a window, the
     /// compositor draws it where the finger is (roles "back-l" / "back-r")
     BackLeft,
@@ -860,6 +863,9 @@ struct PhoneShell {
     android_toast: Option<(u64, String)>,
     toast_window: Option<window::Id>,
     toast_until: Option<Instant>,
+    /// An Android app's BiometricPrompt on screen, and its window
+    android_prompt: Option<android_prompt::AndroidPrompt>,
+    prompt_window: Option<window::Id>,
     /// The last screenshot saved (its notification's Share / Delete)
     last_screenshot: Option<std::path::PathBuf>,
     /// Screen recording: where it is, the options card open in the Control Center, the sound
@@ -1003,6 +1009,7 @@ impl PhoneShell {
             Some(ShellWindowKind::Preview) => "phone-shell:preview".to_owned(),
             Some(ShellWindowKind::Banner) => "phone-shell:banner".to_owned(),
             Some(ShellWindowKind::Toast) => "phone-shell:toast".to_owned(),
+            Some(ShellWindowKind::Prompt) => "phone-shell:prompt".to_owned(),
             Some(ShellWindowKind::BackLeft) => "phone-shell:back-l".to_owned(),
             Some(ShellWindowKind::BackRight) => "phone-shell:back-r".to_owned(),
             Some(ShellWindowKind::SettingsApp) => {
@@ -1324,6 +1331,7 @@ impl PhoneShell {
             Some(ShellWindowKind::HudWide) => self.view_volume_hud_wide(),
             Some(ShellWindowKind::Preview) => self.view_screenshot_preview(),
             Some(ShellWindowKind::Toast) => self.view_android_toast(),
+            Some(ShellWindowKind::Prompt) => self.view_android_prompt(),
             Some(ShellWindowKind::Banner) => self.view_heads_up_overlay(0.0).unwrap_or_else(|| Space::new().into()),
             Some(ShellWindowKind::BackLeft) => self.view_back_bubble(true),
             Some(ShellWindowKind::BackRight) => self.view_back_bubble(false),

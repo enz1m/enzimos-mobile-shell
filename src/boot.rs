@@ -298,6 +298,8 @@ impl PhoneShell {
                 android_toast: None,
                 toast_window: None,
                 toast_until: None,
+                android_prompt: None,
+                prompt_window: None,
                 last_screenshot: None,
                 rec_state: Default::default(),
                 rec_sheet: false,

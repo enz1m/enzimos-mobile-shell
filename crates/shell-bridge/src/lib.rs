@@ -574,6 +574,9 @@ pub enum BridgeCommand {
     GetFingerprintSensor,
     /// A finger on (`down`) or off an under-display sensor, in the panel's pixels
     FingerprintTouch { down: bool, x: f32, y: f32, size: f32 },
+    /// The answer to an Android app's BiometricPrompt: cancel | negative | confirm | usepin |
+    /// pin <digits>
+    AndroidPromptAnswer { answer: String },
     FingerprintRename { id: i32, name: String },
     FingerprintRemove { id: i32 },
     /// `pin`: Android's own lock PIN (it guards enrollment); progress as `fp_enroll:*` gestures
@@ -639,6 +642,9 @@ pub enum BridgeEvent {
     AndroidToast { id: u64, text: String, long: bool },
     /// That toast's time is up
     AndroidToastHide(u64),
+    /// An Android app's BiometricPrompt: shown, a match, a hint, an error, a PIN's check, gone
+    /// (the compositor's `android_prompt` message, as it came)
+    AndroidPrompt(serde_json::Value),
 }
 
 /// The focused text field, from the app's text-input (the compositor's `text_context` message).
@@ -858,6 +864,9 @@ pub fn subscription() -> Subscription<BridgeEvent> {
                                             let text = val.get("text").and_then(|v| v.as_str()).unwrap_or("").to_owned();
                                             let long = val.get("long").and_then(|v| v.as_bool()).unwrap_or(false);
                                             let _ = output.send(BridgeEvent::AndroidToast { id, text, long }).await;
+                                        }
+                                        Some("android_prompt") => {
+                                            let _ = output.send(BridgeEvent::AndroidPrompt(val)).await;
                                         }
                                         Some("android_toast_hide") => {
                                             if let Some(id) = val.get("id").and_then(|v| v.as_u64()) {

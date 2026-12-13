@@ -282,6 +282,7 @@ impl PhoneShell {
                     BridgeEvent::TextContext(ctx) => self.osk_context_changed(ctx),
                     BridgeEvent::AndroidToast { id, text, long } => self.show_android_toast(id, text, long),
                     BridgeEvent::AndroidToastHide(id) => self.hide_android_toast(Some(id)),
+                    BridgeEvent::AndroidPrompt(v) => self.android_prompt_event(v),
                     BridgeEvent::Clipboard(t) => {
                         self.osk_clip_history.retain(|c| *c != t);
                         self.osk_clip_history.insert(0, t.clone());

@@ -1,0 +1,321 @@
+//! An Android app's BiometricPrompt, drawn by the shell (Android's SystemUI, which drew it, is
+//! left out): the app's title and words, the fingerprint (its mark on an under-display sensor,
+//! where a finger goes to Android for the prompt's request), the app's own button, and the PIN
+//! instead when the app allows it. The compositor brings the prompt's events (`android_prompt`)
+//! and takes the answers back to Android (`AndroidPromptAnswer`).
+
+use super::*;
+use iced::widget::column;
+use iced::border::Radius;
+
+#[derive(Debug, Clone)]
+pub(crate) enum PromptMsg {
+    /// The app's own button (Cancel, "Use password"…)
+    Negative,
+    /// Outside the sheet / Back: the prompt is cancelled
+    Cancel,
+    /// A match the app asked to confirm
+    Confirm,
+    /// The PIN instead of a finger
+    UsePin,
+    Digit(&'static str),
+    Delete,
+    Enter,
+}
+
+/// The prompt on screen
+#[derive(Debug, Clone, Default)]
+pub(crate) struct AndroidPrompt {
+    pub title: String,
+    pub subtitle: String,
+    pub description: String,
+    pub negative: String,
+    /// A fingerprint sensor reads for it
+    pub biometric: bool,
+    /// The PIN may be used instead
+    pub pin_allowed: bool,
+    /// A match is confirmed with a tap
+    pub confirm: bool,
+    /// The PIN pad is up
+    pub pin_mode: bool,
+    pub pin: String,
+    /// A line under the title: a hint, an error, the match
+    pub status: Option<(String, bool)>,
+    /// The finger matched
+    pub matched: bool,
+    /// A PIN is being checked
+    pub checking: bool,
+}
+
+impl PhoneShell {
+    pub(crate) fn android_prompt_event(&mut self, v: serde_json::Value) -> Task<Message> {
+        let s = |k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_owned();
+        let b = |k: &str| v.get(k).and_then(|x| x.as_bool()).unwrap_or(false);
+        match v.get("event").and_then(|e| e.as_str()).unwrap_or("") {
+            "show" => {
+                let biometric = b("biometric");
+                self.android_prompt = Some(AndroidPrompt {
+                    title: s("title"),
+                    subtitle: s("subtitle"),
+                    description: s("description"),
+                    negative: s("negative"),
+                    biometric,
+                    pin_allowed: b("pin"),
+                    confirm: b("confirm"),
+                    // only the PIN asked for: straight to the keypad
+                    pin_mode: !biometric,
+                    ..Default::default()
+                });
+                if self.prompt_window.is_some() || settings_app::settings_mode() {
+                    return Task::none();
+                }
+                let (id, task) = open_shell_window(ShellWindowKind::Prompt, Size::new(screen::w(), screen::h()), true);
+                self.windows.insert(id, ShellWindowKind::Prompt);
+                self.prompt_window = Some(id);
+                task
+            }
+            "ok" => {
+                if let Some(p) = self.android_prompt.as_mut() {
+                    p.matched = true;
+                    p.status = Some((if p.confirm { "Fingerprint recognised. Tap Confirm" } else { "Fingerprint recognised" }.to_owned(), false));
+                }
+                Task::none()
+            }
+            "help" => {
+                let t = s("text");
+                if let Some(p) = self.android_prompt.as_mut()
+                    && !t.is_empty()
+                    && !p.matched
+                {
+                    p.status = Some((t, true));
+                }
+                Task::none()
+            }
+            "error" => {
+                let code = v.get("code").and_then(|c| c.as_i64()).unwrap_or(-1);
+                if let Some(p) = self.android_prompt.as_mut() {
+                    // (5: cancelled, which the switch to the PIN also is)
+                    if code == 5 && p.pin_mode {
+                        return Task::none();
+                    }
+                    p.status = Some((prompt_error_text(code).to_owned(), true));
+                }
+                Task::none()
+            }
+            "pin" => {
+                if let Some(p) = self.android_prompt.as_mut() {
+                    p.checking = false;
+                    if !b("ok") {
+                        p.pin.clear();
+                        let wait = v.get("wait_ms").and_then(|w| w.as_i64()).unwrap_or(0);
+                        p.status = Some((
+                            if wait > 0 { format!("Wrong PIN. Try again in {} s", (wait + 999) / 1000) } else { "Wrong PIN".to_owned() },
+                            true,
+                        ));
+                    }
+                }
+                Task::none()
+            }
+            "end" => self.close_android_prompt(),
+            _ => Task::none(),
+        }
+    }
+
+    pub(crate) fn close_android_prompt(&mut self) -> Task<Message> {
+        self.android_prompt = None;
+        if let Some(id) = self.prompt_window.take() {
+            self.windows.remove(&id);
+            return window::close(id);
+        }
+        Task::none()
+    }
+
+    pub(crate) fn update_android_prompt(&mut self, m: PromptMsg) -> Task<Message> {
+        let Some(p) = self.android_prompt.as_mut() else { return Task::none() };
+        let send = |a: String| bridge::send_command(&BridgeCommand::AndroidPromptAnswer { answer: a });
+        match m {
+            // (no button of the app's own: the shell's Cancel is a plain cancel)
+            PromptMsg::Negative => send(if p.negative.is_empty() { "cancel" } else { "negative" }.into()),
+            PromptMsg::Cancel => send("cancel".into()),
+            PromptMsg::Confirm => send("confirm".into()),
+            PromptMsg::UsePin => {
+                p.pin_mode = true;
+                p.status = None;
+                send("usepin".into());
+            }
+            PromptMsg::Digit(d) => {
+                if p.pin.len() < 16 && !p.checking {
+                    p.pin.push_str(d);
+                    p.status = None;
+                }
+            }
+            PromptMsg::Delete => {
+                p.pin.pop();
+            }
+            PromptMsg::Enter => {
+                if p.pin.len() >= 4 && !p.checking {
+                    p.checking = true;
+                    let pin = std::mem::take(&mut p.pin);
+                    send(format!("pin {pin}"));
+                }
+            }
+        }
+        Task::none()
+    }
+
+    pub(crate) fn view_android_prompt(&self) -> Element<'_, Message> {
+        let Some(pr) = self.android_prompt.as_ref() else {
+            return Space::new().into();
+        };
+        let pal = self.palette();
+        let mut sheet = column![].spacing(PROMPT_GAP).width(Length::Fill).align_x(Alignment::Center);
+        if !pr.title.is_empty() {
+            sheet = sheet.push(text(pr.title.clone()).size(20.0).color(pal.text).align_x(iced::alignment::Horizontal::Center));
+        }
+        if !pr.subtitle.is_empty() {
+            sheet = sheet.push(text(pr.subtitle.clone()).size(14.0).color(pal.text_muted).align_x(iced::alignment::Horizontal::Center));
+        }
+        if !pr.description.is_empty() {
+            sheet = sheet.push(text(pr.description.clone()).size(13.0).color(pal.text_muted).align_x(iced::alignment::Horizontal::Center));
+        }
+        let status = pr.status.clone().unwrap_or_else(|| {
+            (
+                if pr.pin_mode {
+                    "Enter your PIN".to_owned()
+                } else if self.udfps().is_some() {
+                    "Touch the fingerprint sensor".to_owned()
+                } else {
+                    "Touch the fingerprint sensor".to_owned()
+                },
+                false,
+            )
+        });
+        let status_color = if status.1 { pal.danger } else if pr.matched { pal.accent } else { pal.text_muted };
+        // the under-display sensor's mark lies over the sheet's foot, where the sensor is: room for it
+        let udfps = self.udfps().filter(|_| pr.biometric && !pr.pin_mode);
+        if pr.pin_mode {
+            sheet = sheet.push(text(status.0).size(13.0).color(status_color));
+            sheet = sheet.push(self.prompt_pin_pad(pr));
+        } else {
+            if udfps.is_none() && pr.biometric {
+                sheet = sheet.push(
+                    container(enz_icon("fingerprint").size(44.0).tint(if pr.matched { pal.accent } else { pal.text }).into_element())
+                        .padding(8),
+                );
+            }
+            sheet = sheet.push(text(status.0).size(13.0).color(status_color));
+        }
+        // buttons: the app's own, the PIN, Confirm
+        let mut buttons = row![].spacing(10);
+        let negative = if pr.negative.is_empty() { "Cancel".to_owned() } else { pr.negative.clone() };
+        buttons = buttons.push(self.st_button(None, &negative, StTone::Normal, Message::Prompt(PromptMsg::Negative)));
+        if pr.pin_allowed && !pr.pin_mode && !pr.matched {
+            buttons = buttons.push(self.st_button(None, "Use PIN", StTone::Normal, Message::Prompt(PromptMsg::UsePin)));
+        }
+        if pr.confirm && pr.matched {
+            buttons = buttons.push(self.st_button(None, "Confirm", StTone::Accent, Message::Prompt(PromptMsg::Confirm)));
+        }
+        // an under-display sensor: room for its mark between the words and the buttons, the buttons
+        // under it at the sheet's foot (the mark is drawn where the sensor is)
+        if let Some(u) = udfps {
+            let foot = PROMPT_BOTTOM_PAD + PROMPT_BUTTON_H + PROMPT_GAP;
+            let room = (2.0 * (screen::h() - foot - u.cy)).max(2.0 * (u.r + 16.0));
+            sheet = sheet.push(Space::new().height(Length::Fixed(room)));
+        } else {
+            sheet = sheet.push(Space::new().height(Length::Fixed(6.0)));
+        }
+        sheet = sheet.push(buttons);
+        let card = container(sheet)
+            .padding(Padding { top: 22.0, bottom: PROMPT_BOTTOM_PAD, left: 22.0, right: 22.0 })
+            .width(Length::Fill)
+            .style(move |_| container::Style {
+                background: Some(Background::Color(pal.surface)),
+                border: Border { radius: Radius { top_left: 26.0, top_right: 26.0, bottom_left: 0.0, bottom_right: 0.0 }, ..Default::default() },
+                ..Default::default()
+            });
+        // a tap on the dimmed screen around it cancels, as Android's
+        let backdrop = iced::widget::mouse_area(
+            container(Space::new()).width(Length::Fill).height(Length::Fill).style(|_| container::Style {
+                background: Some(Background::Color(Color::from_rgba(0.0, 0.0, 0.0, 0.45))),
+                ..Default::default()
+            }),
+        )
+        .on_release(Message::Prompt(PromptMsg::Cancel));
+        let sheet_layer = container(iced::widget::mouse_area(card).on_release(Message::Noop))
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .align_bottom(Length::Fill);
+        let mut layers = iced::widget::stack![backdrop, sheet_layer].width(Length::Fill).height(Length::Fill);
+        if let Some(u) = udfps {
+            layers = layers.push(self.udfps_mark(
+                u,
+                0.0,
+                crate::fingerprints_view::UdfpsMark {
+                    r: u.r,
+                    value: 0.0,
+                    pulse: None,
+                    breathe: None,
+                    ring: None,
+                    disc: mix(pal.background, pal.text, 0.12),
+                    print: if pr.matched { (pal.accent, pal.accent) } else { (mix(pal.background, pal.text, 0.7), mix(pal.background, pal.text, 0.7)) },
+                    lit: u.light && self.fp.touching,
+                },
+            ));
+        }
+        layers.into()
+    }
+
+    fn prompt_pin_pad(&self, pr: &AndroidPrompt) -> Element<'_, Message> {
+        let pal = self.palette();
+        let mut dots = row![].spacing(10).align_y(Alignment::Center);
+        let shown = pr.pin.len().max(4);
+        for i in 0..shown {
+            let filled = i < pr.pin.len();
+            dots = dots.push(container(Space::new()).width(Length::Fixed(12.0)).height(Length::Fixed(12.0)).style(move |_| container::Style {
+                background: Some(Background::Color(if filled { pal.text } else { mix(pal.background, pal.text, 0.2) })),
+                border: Border { radius: 6.0.into(), ..Default::default() },
+                ..Default::default()
+            }));
+        }
+        let key = |label: &'static str, msg: Message| -> Element<'_, Message> {
+            button(container(text(label).size(22.0).color(pal.text)).center_x(Length::Fixed(62.0)).center_y(Length::Fixed(54.0)))
+                .on_press(msg)
+                .padding(0)
+                .style(move |_, st| button::Style {
+                    background: Some(Background::Color(if matches!(st, button::Status::Pressed) { pal.accent_soft } else { mix(pal.surface, pal.text, 0.06) })),
+                    border: Border { radius: 27.0.into(), ..Default::default() },
+                    ..Default::default()
+                })
+                .into()
+        };
+        let digit = |d: &'static str| key(d, Message::Prompt(PromptMsg::Digit(d)));
+        let grid = column![
+            row![digit("1"), digit("2"), digit("3")].spacing(14),
+            row![digit("4"), digit("5"), digit("6")].spacing(14),
+            row![digit("7"), digit("8"), digit("9")].spacing(14),
+            row![key("⌫", Message::Prompt(PromptMsg::Delete)), digit("0"), key("OK", Message::Prompt(PromptMsg::Enter))].spacing(14),
+        ]
+        .spacing(10)
+        .align_x(Alignment::Center);
+        column![dots, grid].spacing(14).align_x(Alignment::Center).into()
+    }
+}
+
+/// The sheet's foot: its padding under the buttons, a button's height, the gap above them
+const PROMPT_BOTTOM_PAD: f32 = 28.0;
+const PROMPT_BUTTON_H: f32 = 44.0;
+const PROMPT_GAP: f32 = 10.0;
+
+/// Android's BiometricPrompt error codes, in the shell's words
+fn prompt_error_text(code: i64) -> &'static str {
+    match code {
+        1 => "Fingerprint hardware isn't available",
+        2 => "Couldn't read the fingerprint. Try again",
+        3 => "Took too long. Try again",
+        7 => "Too many attempts. Try again later",
+        9 => "Too many attempts. Use your PIN",
+        11 => "No fingerprints added",
+        12 => "This phone has no fingerprint sensor",
+        _ => "Fingerprint didn't work",
+    }
+}

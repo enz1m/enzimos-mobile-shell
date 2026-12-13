@@ -56,7 +56,7 @@ impl PhoneShell {
             Message::LockScreenNow if settings_app::settings_mode() => self.shell_action("lock"),
             Message::OpenWidgetGallery if settings_app::settings_mode() => self.shell_action("widget_gallery"),
             Message::WindowOpened(id, kind) => {
-                if matches!(kind, ShellWindowKind::Hud | ShellWindowKind::HudWide | ShellWindowKind::Preview | ShellWindowKind::Banner | ShellWindowKind::Toast)
+                if matches!(kind, ShellWindowKind::Hud | ShellWindowKind::HudWide | ShellWindowKind::Preview | ShellWindowKind::Banner | ShellWindowKind::Toast | ShellWindowKind::Prompt)
                     && !self.windows.contains_key(&id)
                 {
                     return Task::none();
@@ -583,6 +583,7 @@ impl PhoneShell {
             Message::Clock(m) => self.update_clock(m),
             Message::Mobile(m) => self.update_mobile(m),
             Message::Fp(m) => self.update_fingerprints(m),
+            Message::Prompt(m) => self.update_android_prompt(m),
             Message::AndroidLock(m) => self.update_android_lock(m),
             Message::CycleCallSim => {
                 let sims: Vec<i32> = self.enabled_sims().iter().map(|s| s.sub_id).collect();

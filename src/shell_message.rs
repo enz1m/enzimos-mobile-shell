@@ -384,6 +384,8 @@ pub(crate) enum Message {
     Mobile(mobile_view::MobileMsg),
     /// Settings → Fingerprints
     Fp(fingerprints_view::FpMsg),
+    /// An Android app's BiometricPrompt
+    Prompt(android_prompt::PromptMsg),
     /// Settings → Security → Android screen lock
     AndroidLock(android_lock_view::AlMsg),
     /// Phone keypad: call from the next SIM
