@@ -161,13 +161,8 @@ impl PhoneShell {
                                         self.heads_up_linux = None;
                                         self.heads_up = Some((n.app.clone(), app, n.title.clone(), n.text.clone(), icon, Instant::now()));
                                         self.heads_up_action = None;
-                                        // a tap opens the app at the notification, as the shade's card does
-                                        self.heads_up_android = n
-                                            .key
-                                            .split('|')
-                                            .nth(1)
-                                            .is_some_and(|p| !p.is_empty() && p != "android")
-                                            .then(|| (n.key.clone(), n.app.clone()));
+                                        self.banner_drag = None;
+                                        self.heads_up_android = Some(n.key.clone());
                                     }
                                 }
                             }

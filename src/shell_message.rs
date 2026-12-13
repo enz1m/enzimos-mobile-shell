@@ -202,10 +202,9 @@ pub(crate) enum Message {
     /// The preview's own buttons: share the screenshot, delete it
     ScreenshotPreviewShare,
     ScreenshotPreviewDelete,
-    /// A finger on the heads-up banner: down / moved (its y), lifted (the app to open on a tap)
-    BannerDown(f32),
-    BannerDrag(f32),
-    BannerUp(String),
+    BannerDown(Point),
+    BannerDrag(Point),
+    BannerUp,
     /// The banner's action button (notification id, action key)
     HeadsUpAction(u32, String),
     /// Screen recording: the tile (options, or stop while recording), the sound picked, start

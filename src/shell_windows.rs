@@ -119,6 +119,9 @@ impl PhoneShell {
     /// or an open shade, which list notifications themselves), closed once it goes
     pub(crate) fn sync_banner_window(&mut self) -> Task<Message> {
         let wanted = self.heads_up.is_some() && !self.locked && !self.shade_visible && !settings_app::settings_mode();
+        if !wanted {
+            self.banner_drag = None;
+        }
         match (wanted, self.banner_window) {
             (true, None) => {
                 let (id, task) = open_shell_window(ShellWindowKind::Banner, Size::new(crate::screen::w(), BANNER_H), true);

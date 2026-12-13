@@ -883,14 +883,14 @@ struct PhoneShell {
     dictation_ok: bool,
     /// The heads-up banner's own window over apps, while one shows
     banner_window: Option<window::Id>,
-    /// Where a finger went down on the banner and where it is now
-    banner_drag: Option<(f32, f32)>,
+    /// Banner press origin and start time. Moving cancels the tap and hold but still allows a flick.
+    banner_drag: Option<(Point, Option<Instant>)>,
     /// The banner's action button: (notification id, action key, label)
     heads_up_action: Option<(u32, String, String)>,
     /// The banner expires with its Linux notification.
     heads_up_linux: Option<u32>,
-    /// An Android notification's banner: its Android key and app (a tap opens it there)
-    heads_up_android: Option<(String, String)>,
+    /// Android key of the notification showing in the banner
+    heads_up_android: Option<String>,
     // Full-screen enzUI Call Screen state
     call_started_at: Option<Instant>,
     call_keypad_open: bool,

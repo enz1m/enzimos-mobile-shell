@@ -97,7 +97,7 @@ impl PhoneShell {
                 }
                 Task::none()
             }
-            m @ (Message::LinuxNotif(..) | Message::HeadsUpTick | Message::BannerDown(..) | Message::BannerDrag(..) | Message::BannerUp(..) | Message::DeleteWebShortcut(..) | Message::HeadsUpAction(..) | Message::DismissHeadsUp | Message::ToggleNotifGroup(..)) => self.update_heads_up(m),
+            m @ (Message::LinuxNotif(..) | Message::HeadsUpTick | Message::BannerDown(..) | Message::BannerDrag(..) | Message::BannerUp | Message::DeleteWebShortcut(..) | Message::HeadsUpAction(..) | Message::DismissHeadsUp | Message::ToggleNotifGroup(..)) => self.update_heads_up(m),
             Message::Noop => Task::none(),
             m @ (Message::ConsentAsk(..) | Message::ConsentAnswer(..) | Message::PermsLoaded(..) | Message::PermSet(..) | Message::PermForget(..)) => self.update_permissions(m),
             Message::DefaultApps(m) => self.update_default_apps(m),
@@ -140,8 +140,26 @@ impl PhoneShell {
             Message::NotifMenu(m) => self.update_notif_menu(m),
             Message::NotifHoldTick => {
                 // held still on a notification (not swiping, not scrolling): its options
+                let delay = Duration::from_millis(480);
+                if let Some((_, Some(start))) = self.banner_drag
+                    && start.elapsed() >= delay
+                {
+                    self.banner_drag = None;
+                    if let Some(key) = self.banner_key() {
+                        let close = self.update(Message::DismissHeadsUp);
+                        // Over an app the Home window is hidden. Host the sheet in the shade.
+                        let shade = if self.drawer_visible || self.builtin_view != BuiltinView::None
+                            || self.hw.windows.iter().any(|w| w.active && !w.ghost)
+                        {
+                            self.open_or_switch_shade(ShadeTab::Notifications)
+                        } else {
+                            Task::none()
+                        };
+                        return Task::batch([close, shade, self.open_notif_menu(&key)]);
+                    }
+                }
                 let held = match (&self.notif_swipe, self.notif_press_at) {
-                    (Some((key, _, _, None)), Some(t)) if t.elapsed() >= Duration::from_millis(480) => Some(key.clone()),
+                    (Some((key, _, _, None)), Some(t)) if t.elapsed() >= delay => Some(key.clone()),
                     _ => None,
                 };
                 match held {

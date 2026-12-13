@@ -222,7 +222,8 @@ impl PhoneShell {
             }));
         }
         // a finger held still on a notification: its options sheet after a moment
-        if self.notif_swipe.as_ref().is_some_and(|(_, _, _, axis)| axis.is_none()) && self.notif_menu.is_none() {
+        if self.notif_menu.is_none() && (self.notif_swipe.as_ref().is_some_and(|(_, _, _, axis)| axis.is_none())
+            || matches!(self.banner_drag, Some((_, Some(_))))) {
             subs.push(iced::time::every(Duration::from_millis(60)).map(|_| Message::NotifHoldTick));
         }
         if self.notif_swipe.is_some() {

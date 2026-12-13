@@ -342,7 +342,15 @@ impl PhoneShell {
         (header.into(), list.into())
     }
 
-    /// Floating heads-up notification banner (Home Screen overlay)
+    pub(crate) fn banner_key(&self) -> Option<String> {
+        self.heads_up.as_ref()?;
+        if let Some(id) = self.heads_up_linux {
+            return Some(format!("l:{id}"));
+        }
+        let key = self.heads_up_android.as_ref()?;
+        self.hw.notifications.iter().find(|n| n.key == *key).map(|n| n.shell_key())
+    }
+
     /// The heads-up card; `top_inset` is the space above it (Home draws it under its status bar,
     /// the banner window sits there already)
     pub(crate) fn view_heads_up_overlay(&self, top_inset: f32) -> Option<Element<'_, Message>> {
@@ -356,7 +364,7 @@ impl PhoneShell {
                 actions.extend(n.actions.iter().filter(|(k, _)| k != "default" && k != key)
                     .take(1).map(|(k, l)| (l.clone(), Message::HeadsUpAction(*id, k.clone()))));
             }
-        } else if let Some((k, _)) = &self.heads_up_android
+        } else if let Some(k) = &self.heads_up_android
             && self.hw.notifications.iter().any(|n| n.key == *k && n.actions.iter().any(|a| a.reply)) {
             actions.push(("Reply".to_owned(), Message::BannerReply(k.clone())));
         }
@@ -375,9 +383,9 @@ impl PhoneShell {
         // a tap opens the app; flicked up, the banner goes (Android / iOS)
         let heads_up_overlay = container(
             iced::widget::mouse_area(card)
-                .on_press_at(|p| Message::BannerDown(p.y))
-                .on_drag(|p| Message::BannerDrag(p.y))
-                .on_release(Message::BannerUp(raw_app.to_owned())),
+                .on_press_at(Message::BannerDown)
+                .on_drag(Message::BannerDrag)
+                .on_release(Message::BannerUp),
         )
         .padding(Padding {
             top: top_inset + 5.0,
@@ -466,6 +474,7 @@ impl PhoneShell {
                                 Instant::now(),
                             ));
                             self.heads_up_android = None;
+                            self.banner_drag = None;
                             self.heads_up_linux = Some(n.id);
                             // its first own action, as a button on the banner (Android)
                             self.heads_up_action = n
@@ -524,36 +533,27 @@ impl PhoneShell {
                     }
                     close_hud
                 }
-                Message::BannerDown(y) => {
-                    self.banner_drag = Some((y, y));
+                Message::BannerDown(pos) => {
+                    self.banner_drag = Some((pos, Some(Instant::now())));
                     Task::none()
                 }
-                Message::BannerDrag(y) => {
-                    if let Some((from, _)) = self.banner_drag {
-                        // flicked far enough up: gone at once (the lift may land outside the banner)
-                        if y - from < -24.0 {
-                            self.banner_drag = None;
+                Message::BannerDrag(pos) => {
+                    if let Some((from, press)) = &mut self.banner_drag {
+                        if pos.y - from.y < -24.0 {
                             return self.update(Message::DismissHeadsUp);
                         }
-                        self.banner_drag = Some((from, y));
+                        if pos.distance(*from) > 12.0 {
+                            *press = None;
+                        }
                     }
                     Task::none()
                 }
-                Message::BannerUp(app) => match self.banner_drag.take() {
-                    Some((from, to)) if to - from < -24.0 => self.update(Message::DismissHeadsUp),
-                    Some((from, to)) if (to - from).abs() > 12.0 => Task::none(),
-                    _ => match self.heads_up_android.take() {
-                        Some((key, android_app)) => {
-                            self.heads_up = None;
-                            let banner = self.sync_banner_window();
-                            Task::batch([
-                                banner,
-                                self.update(Message::Android(android_view::AndroidMsg::NotifTap(key, android_app))),
-                            ])
-                        }
-                        None => self.update(Message::OpenNotificationApp(app)),
-                    },
-                },
+                Message::BannerUp => {
+                    let Some((_, Some(_))) = self.banner_drag.take() else { return Task::none() };
+                    let open = self.banner_key().and_then(|key| self.notif_open_message(&key));
+                    let close = self.update(Message::DismissHeadsUp);
+                    Task::batch([close, open.map_or_else(Task::none, |m| self.update(m))])
+                }
                 Message::DeleteWebShortcut(id) => {
                     let removed = self.update(Message::RemoveHomeItem(id.clone()));
                     web_shortcuts::remove(&id);
