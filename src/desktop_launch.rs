@@ -127,6 +127,42 @@ pub(crate) fn session_alive() -> bool {
     std::os::unix::net::UnixStream::connect(DESKTOP_DISPLAY).is_ok()
 }
 
+/// Both desktop services sleep until the session creates its runtime directory
+/// and FIFO. Watch before rechecking the path so a concurrent start cannot be lost.
+pub(crate) fn wait_for_session() {
+    use std::os::fd::{FromRawFd, OwnedFd};
+    let retry = || std::thread::sleep(Duration::from_secs(2));
+    if std::path::Path::new(FIFO).exists() {
+        // The socket may still be starting, or this FIFO may be stale.
+        return retry();
+    }
+    // SAFETY: no pointer arguments. The returned descriptor belongs to this thread.
+    let fd = unsafe { libc::inotify_init1(libc::IN_CLOEXEC) };
+    if fd < 0 {
+        return retry();
+    }
+    // SAFETY: fd was just created and is valid and uniquely owned.
+    let fd = unsafe { OwnedFd::from_raw_fd(fd) };
+    let mask = libc::IN_CREATE | libc::IN_MOVED_TO | libc::IN_DELETE_SELF | libc::IN_MOVE_SELF;
+    for (parent, child) in [
+        (c"/androidcache", "/androidcache/hypr-run"),
+        (c"/androidcache/hypr-run", FIFO),
+    ] {
+        // SAFETY: parent is a nul-terminated static string.
+        if unsafe { libc::inotify_add_watch(fd.as_raw_fd(), parent.as_ptr(), mask) } < 0 {
+            return retry();
+        }
+        if !std::path::Path::new(child).exists() {
+            let mut event = libc::pollfd { fd: fd.as_raw_fd(), events: libc::POLLIN, revents: 0 };
+            // SAFETY: event is one writable pollfd. A failed watch falls back to a delayed retry.
+            if unsafe { libc::poll(&mut event, 1, -1) } < 0 {
+                retry();
+            }
+            return;
+        }
+    }
+}
+
 /// Read requests while the FIFO exists and its session runs; a new desktop session makes a new
 /// one (its runtime dir is recreated), so the open one is dropped when the path stops naming it
 fn read_fifo(tx: tokio::sync::mpsc::UnboundedSender<String>) {
@@ -135,7 +171,7 @@ fn read_fifo(tx: tokio::sync::mpsc::UnboundedSender<String>) {
     loop {
         let fifo = std::fs::metadata(FIFO).ok().filter(|m| m.file_type().is_fifo());
         let Some(meta) = fifo.filter(|m| stale != Some(m.ino()) && session_alive()) else {
-            std::thread::sleep(Duration::from_secs(2));
+            wait_for_session();
             continue;
         };
         // read-write (Linux allows it on a FIFO): opening doesn't wait for a writer, and with

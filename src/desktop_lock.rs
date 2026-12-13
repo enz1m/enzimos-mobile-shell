@@ -70,7 +70,7 @@ fn serve() {
     loop {
         // a session's dir (its FIFO says a session runs)
         if !std::path::Path::new(crate::desktop_launch::FIFO).exists() || !crate::desktop_launch::session_alive() {
-            std::thread::sleep(Duration::from_secs(3));
+            crate::desktop_launch::wait_for_session();
             continue;
         }
         let _ = std::fs::remove_file(SOCKET);
