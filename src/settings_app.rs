@@ -282,6 +282,24 @@ pub fn page_requests() -> Subscription<Message> {
     })
 }
 
+/// The executable to start a built-in app from. After an update replaced the binary under a
+/// running shell, `current_exe` reads "<path> (deleted)", which can't be started: the installed
+/// file at the same path is the one to run.
+fn own_exe() -> std::path::PathBuf {
+    const INSTALLED: &str = "/usr/local/bin/phone-shell";
+    match std::env::current_exe() {
+        Ok(p) => {
+            let s = p.to_string_lossy();
+            match s.strip_suffix(" (deleted)") {
+                Some(orig) => orig.into(),
+                None if p.exists() => p,
+                None => INSTALLED.into(),
+            }
+        }
+        Err(_) => INSTALLED.into(),
+    }
+}
+
 /// Shell side: hand a running app a request
 fn send_request(kind: AppKind, req: &str) -> bool {
     use std::io::Write;
@@ -328,7 +346,7 @@ impl PhoneShell {
             }
             bridge::send_command(&BridgeCommand::WmFocus { id });
         } else {
-            let exe = std::env::current_exe().unwrap_or_else(|_| "/usr/local/bin/phone-shell".into());
+            let exe = own_exe();
             let arg = match &req {
                 Some(r) => format!("--{}={r}", kind.name()),
                 None => format!("--{}", kind.name()),
