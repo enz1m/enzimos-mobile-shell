@@ -255,8 +255,12 @@ impl PhoneShell {
             | Message::SetFloatingNav(_)
             | Message::SetThemeMode(_)
             | Message::SetAppScale(..)) => self.handle_home(m),
-            Message::MusicTick => Task::perform(music::query(), Message::MusicLoaded),
+            Message::MusicTick => self.query_media(),
             Message::MusicLoaded(np) => {
+                // media playing keeps its app running in the background
+                if let Some(pid) = np.as_ref().filter(|n| n.playing).and_then(|n| n.pid) {
+                    self.lifecycle.note_media(pid);
+                }
                 if self.now_playing != np {
                     self.now_playing = np;
                 }
@@ -264,6 +268,10 @@ impl PhoneShell {
             }
             Message::MediaControl(cmd) => {
                 let Some(np) = self.now_playing.clone() else { return Task::none() };
+                // a suspended player can't answer: resume its app first
+                if let Some(pid) = np.pid {
+                    self.lifecycle.wake_media(pid, &self.hw.windows);
+                }
                 // optimistic play/pause
                 if matches!(cmd, music::MediaCmd::PlayPause)
                     && let Some(n) = self.now_playing.as_mut()
@@ -300,7 +308,9 @@ impl PhoneShell {
             | Message::ForceStopApp(_)) => self.handle_settings_apps(m),
             Message::LifecycleTick => {
                 self.run_lifecycle();
-                Task::none()
+                // a background app about to be suspended: is its media playing? (nothing else
+                // asks while an app is in front)
+                if self.lifecycle.has_pending() { self.query_media() } else { Task::none() }
             }
             m @ (Message::ToggleSwitcher | Message::CloseSwitcher | Message::SwitcherClearAll) => self.update_switcher(m),
             Message::Tick => {

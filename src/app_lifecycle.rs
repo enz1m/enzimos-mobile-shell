@@ -5,7 +5,9 @@
 //!   stays in the compositor, so the switcher card keeps showing the app's last screen.
 //! * **Resume**: `SIGCONT` the moment it is focused again (or about to be, via the
 //!   compositor's `app_will_focus:<id>` hint) — resume is instantaneous.
-//! * **Keep-alive**: audio players & user-whitelisted apps are never suspended.
+//! * **Keep-alive**: audio players & user-whitelisted apps are never suspended, nor is an app
+//!   whose media is playing (a YouTube video in the browser: its MPRIS player, which a page's
+//!   stray sounds don't publish), until a while after it stops.
 //! * **Close**: flicking a card away sends `xdg_toplevel.close`; if the process is
 //!   still alive shortly after, it gets `SIGTERM` (like iOS killing a swiped-away app).
 
@@ -15,6 +17,10 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use crate::bridge::WindowInfo;
+
+/// How long an app stays running after its media stopped (resumed from the Control Center or
+/// the lock screen without waiting for a suspended app)
+const MEDIA_GRACE: Duration = Duration::from_secs(5 * 60);
 
 /// Substrings of app ids / titles that must keep running in the background (media playback,
 /// calls, navigation…). Users can extend this via settings (`background_allowed`).
@@ -36,6 +42,8 @@ pub struct AppLifecycle {
     frozen_at: HashMap<i32, Instant>,
     /// window id -> pid awaiting `snapshot_ready` before termination
     hibernating: HashMap<u32, i32>,
+    /// media player's process -> when it was last seen playing
+    media: HashMap<i32, Instant>,
 }
 
 impl AppLifecycle {
@@ -52,6 +60,34 @@ impl AppLifecycle {
 
     pub fn is_frozen(&self, pid: i32) -> bool {
         self.frozen.contains_key(&pid)
+    }
+
+    /// `pid`'s media player is playing now
+    pub fn note_media(&mut self, pid: i32) {
+        self.media.insert(pid, Instant::now());
+    }
+
+    /// Whether the app with window process `pid` played media within the grace period: the
+    /// player's own process, or one in the app's process group (a helper or content process)
+    fn media_playing(&self, pid: i32) -> bool {
+        self.media
+            .iter()
+            .any(|(m, at)| at.elapsed() < MEDIA_GRACE && (*m == pid || proc_pgrp(*m) == Some(pid)))
+    }
+
+    /// The suspended app whose media player is `media_pid`, resumed (a play pressed in the
+    /// Control Center or on the lock screen)
+    pub fn wake_media(&mut self, media_pid: i32, windows: &[WindowInfo]) {
+        let group = proc_pgrp(media_pid);
+        let pids: HashSet<i32> = windows
+            .iter()
+            .filter(|w| w.pid > 1 && (w.pid == media_pid || group == Some(w.pid)))
+            .map(|w| w.pid)
+            .collect();
+        for pid in pids {
+            self.thaw_pid(pid);
+        }
+        self.note_media(media_pid);
     }
 
     /// True if there is a background app still waiting to be suspended
@@ -88,6 +124,7 @@ impl AppLifecycle {
             }
         });
         self.frozen_at.retain(|pid, _| all_pids.contains(pid));
+        self.media.retain(|_, at| at.elapsed() < MEDIA_GRACE);
 
         for pid in &all_pids {
             if active_pids.contains(pid) {
@@ -104,7 +141,7 @@ impl AppLifecycle {
                 .iter()
                 .filter(|w| w.pid == *pid)
                 .any(|w| keep_alive(w, allowed));
-            if keep {
+            if keep || self.media_playing(*pid) {
                 continue;
             }
             self.freeze_pid(*pid);

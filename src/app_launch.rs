@@ -358,6 +358,12 @@ impl PhoneShell {
     }
 
     /// Suspend apps that have been in the background long enough (unless allowed to run)
+    /// Ask the media players what is playing (the browser's left out while it is suspended)
+    pub(crate) fn query_media(&self) -> Task<Message> {
+        let skip_browser = music::browser_pid().is_some_and(|pid| self.lifecycle.is_frozen(pid));
+        Task::perform(music::query(skip_browser), Message::MusicLoaded)
+    }
+
     pub(crate) fn run_lifecycle(&mut self) {
         if settings_app::settings_mode() {
             return;

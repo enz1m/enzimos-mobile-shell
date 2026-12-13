@@ -562,9 +562,9 @@ impl PhoneShell {
         let text_c = p.text;
         let pressed_c = p.overlay_pressed();
         let ctl = move |icon: &'static str, filled: bool, cmd: music::MediaCmd| -> Element<'_, Message> {
-            let d = if filled { 44.0 } else { 38.0 };
+            let d = if filled { 48.0 } else { 42.0 };
             button(
-                container(enz_icon(icon).size(d * 0.45).tint(if filled { on_accent } else { text_c }).into_element())
+                container(enz_icon(icon).size(d * 0.44).tint(if filled { on_accent } else { text_c }).into_element())
                     .width(Length::Fixed(d))
                     .height(Length::Fixed(d))
                     .center_x(Length::Fixed(d))
@@ -587,42 +587,45 @@ impl PhoneShell {
         };
         let a = p.accent;
         let b = p.accent_pressed;
-        let art = container(enz_icon("music").size(20.0).tint(Color::WHITE).into_element())
-            .width(Length::Fixed(44.0))
-            .height(Length::Fixed(44.0))
-            .center_x(Length::Fixed(44.0))
-            .center_y(Length::Fixed(44.0))
+        let art = container(enz_icon(if np.bus_address.is_some() { "globe" } else { "music" }).size(22.0).tint(Color::WHITE).into_element())
+            .width(Length::Fixed(48.0))
+            .height(Length::Fixed(48.0))
+            .center_x(Length::Fixed(48.0))
+            .center_y(Length::Fixed(48.0))
             .style(move |_| container::Style {
                 background: Some(Background::Gradient(Gradient::Linear(
                     Linear::new(Radians(2.4)).add_stop(0.0, a).add_stop(1.0, b),
                 ))),
-                border: Border { radius: 10.0.into(), ..Default::default() },
+                border: Border { radius: 12.0.into(), ..Default::default() },
                 ..Default::default()
             });
-        let subtitle = if np.artist.is_empty() {
-            notifications::humanize_app(&np.player).0
-        } else {
-            np.artist.clone()
-        };
         let fill = self.cc_fill();
         Some(
             container(
-                row![
-                    art,
-                    column![
-                        text(np.title.clone()).size(14.5).color(p.text),
-                        text(subtitle).size(12.5).color(p.text_muted),
+                column![
+                    row![
+                        art,
+                        column![
+                            media_line(np.title.clone(), 15.0, p.text, true),
+                            media_line(media_subtitle(np), 12.5, p.text_muted, false),
+                        ]
+                        .spacing(2)
+                        .width(Length::Fill),
                     ]
-                    .spacing(1)
-                    .width(Length::Fill),
-                    ctl("skip-back", false, music::MediaCmd::Previous),
-                    ctl(if np.playing { "pause" } else { "play" }, true, music::MediaCmd::PlayPause),
-                    ctl("skip-forward", false, music::MediaCmd::Next),
+                    .spacing(12)
+                    .align_y(Alignment::Center),
+                    row![
+                        ctl("skip-back", false, music::MediaCmd::Previous),
+                        ctl(if np.playing { "pause" } else { "play" }, true, music::MediaCmd::PlayPause),
+                        ctl("skip-forward", false, music::MediaCmd::Next),
+                    ]
+                    .spacing(28)
+                    .align_y(Alignment::Center),
                 ]
-                .spacing(8)
-                .align_y(Alignment::Center),
+                .spacing(10)
+                .align_x(Alignment::Center),
             )
-            .padding([10, 14])
+            .padding([14, 16])
             .width(Length::Fill)
             .style(move |_| container::Style {
                 background: Some(Background::Color(fill)),
@@ -790,5 +793,25 @@ impl PhoneShell {
                 }
             _ => Task::none(),
         }
+    }
+}
+
+/// One line of a media card ("…" at the end, never wrapped: a video's long title stays one line)
+pub(crate) fn media_line<'a>(value: String, size: f32, ink: Color, bold: bool) -> iced::widget::Text<'a> {
+    text(value.split_whitespace().collect::<Vec<_>>().join(" "))
+        .size(size)
+        .font(if bold { iced::Font { weight: iced::font::Weight::Semibold, ..iced::Font::DEFAULT } } else { iced::Font::DEFAULT })
+        .color(ink)
+        .width(Length::Fill)
+        .wrapping(iced::widget::text::Wrapping::None)
+        .ellipsis(iced::widget::text::Ellipsis::End)
+}
+
+/// A media card's second line: the artist and where it plays ("Artist · Browser"), or just where
+pub(crate) fn media_subtitle(np: &music::NowPlaying) -> String {
+    let source = notifications::humanize_app(&np.player).0;
+    match np.artist.trim() {
+        "" => source,
+        artist => format!("{artist} · {source}"),
     }
 }

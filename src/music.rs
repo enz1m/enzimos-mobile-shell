@@ -18,6 +18,9 @@ pub struct NowPlaying {
     pub artist: String,
     pub album: String,
     pub playing: bool,
+    /// The process that owns the player (the browser itself for its page media): kept running
+    /// in the background while it plays (`AppLifecycle::note_media`)
+    pub pid: Option<i32>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -129,13 +132,19 @@ async fn connect(address: Option<&str>) -> zbus::Result<zbus::Connection> {
     }
 }
 
-async fn query_inner() -> zbus::Result<Option<NowPlaying>> {
+/// The running browser's pid, when it was found already (no search)
+pub(crate) fn browser_pid() -> Option<i32> {
+    BROWSER.lock().ok()?.as_ref().and_then(|(pid, _)| pid.parse().ok())
+}
+
+async fn query_inner(skip_browser: bool) -> zbus::Result<Option<NowPlaying>> {
     let session = query_bus(None).await?;
     if session.as_ref().is_some_and(|np| np.playing) {
         return Ok(session);
     }
     // the browser's page media: shown when it plays, or when the session bus has nothing
-    let browser = match browser_bus() {
+    // (not while the browser is suspended: its bus would only answer at the timeout)
+    let browser = match browser_bus().filter(|_| !skip_browser) {
         Some(address) => query_bus(Some(address)).await.ok().flatten(),
         None => None,
     };
@@ -191,6 +200,7 @@ async fn query_bus(address: Option<String>) -> zbus::Result<Option<NowPlaying>> 
             artist,
             album: s("xesam:album"),
             playing: status == "Playing",
+            pid: None,
         };
         // A player with nothing loaded (an app's idle MPRIS service: enzim Music publishes one
         // with no track) isn't "Now Playing"
@@ -200,7 +210,16 @@ async fn query_bus(address: Option<String>) -> zbus::Result<Option<NowPlaying>> 
         // Prefer a playing player
         if np.playing || best.is_none() {
             let playing = np.playing;
-            best = Some(np);
+            let pid = if address.is_some() {
+                browser_pid()
+            } else {
+                let name = zbus::names::BusName::try_from(n).ok();
+                match name {
+                    Some(name) => dbus.get_connection_unix_process_id(name).await.ok().map(|p| p as i32),
+                    None => None,
+                }
+            };
+            best = Some(NowPlaying { pid, ..np });
             if playing {
                 break;
             }
@@ -209,8 +228,9 @@ async fn query_bus(address: Option<String>) -> zbus::Result<Option<NowPlaying>> 
     Ok(best)
 }
 
-pub async fn query() -> Option<NowPlaying> {
-    match tokio::time::timeout(std::time::Duration::from_secs(2), query_inner()).await {
+/// `skip_browser`: the browser is suspended (its page media is left out)
+pub async fn query(skip_browser: bool) -> Option<NowPlaying> {
+    match tokio::time::timeout(std::time::Duration::from_secs(2), query_inner(skip_browser)).await {
         Ok(Ok(np)) => np,
         _ => None,
     }

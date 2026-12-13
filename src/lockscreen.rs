@@ -791,10 +791,13 @@ impl PhoneShell {
                 self.glass(container(
                     row![
                         column![
-                            text(np.title.clone()).size(15.0).color(white),
-                            text(if np.artist.is_empty() { np.player.clone() } else { np.artist.clone() })
-                                .size(13.0)
-                                .color(soft),
+                            crate::control_center_view::media_line(np.title.clone(), 15.0, white, true),
+                            crate::control_center_view::media_line(
+                                crate::control_center_view::media_subtitle(np),
+                                13.0,
+                                soft,
+                                false,
+                            ),
                         ]
                         .spacing(2)
                         .width(Length::Fill),
