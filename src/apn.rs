@@ -161,39 +161,51 @@ impl PhoneShell {
             } else {
                 r["type"].as_str().unwrap_or_default()
             };
-            let subtitle = format!("{} · {}", r["apn"].as_str().unwrap_or_default(), status);
-            let mut group = column![];
-            if r["selectable"] == true && list["preferred"] != id {
-                group = group.push(self.st_action_row(
-                    "circle",
-                    name,
-                    Some(format!("{subtitle} · Set preferred")),
-                    StTone::Normal,
-                    msg(Action::Send("select", id)),
-                ));
+            let apn = r["apn"].as_str().unwrap_or_default();
+            let subtitle = if status.is_empty() {
+                apn.to_owned()
             } else {
-                group = group.push(
-                    enz_preferences_row(name.to_owned())
-                        .subtitle(subtitle)
-                        .icon(if list["preferred"] == id {
-                            "check"
-                        } else {
-                            "globe"
-                        })
-                        .tokens(mobile_pref_row_tokens())
-                        .into_element(),
-                );
-            }
+                format!("{apn} · {status}")
+            };
+            let preferred = list["preferred"] == id;
+            let selectable = r["selectable"] == true;
+            let icon = if preferred {
+                "check"
+            } else if selectable {
+                "circle"
+            } else {
+                "globe"
+            };
+            let profile = enz_preferences_row(name.to_owned())
+                .subtitle(subtitle)
+                .icon(icon)
+                .tokens(mobile_pref_row_tokens())
+                .into_element();
+            // Keep the edit target outside the selection button.
+            let profile = if selectable && !preferred {
+                let pressed = self.palette().surface_selected;
+                button(profile)
+                    .padding(0)
+                    .width(Length::Fill)
+                    .on_press(msg(Action::Send("select", id)))
+                    .style(move |_, status| button::Style {
+                        background: matches!(status, button::Status::Pressed)
+                            .then_some(Background::Color(pressed)),
+                        ..Default::default()
+                    })
+                    .into()
+            } else {
+                profile
+            };
+            let mut line = row![profile].align_y(Alignment::Center);
             if r["editable"] == true {
-                group = group.push(self.st_divider()).push(self.st_action_row(
+                line = line.push(enz_bar_icon_btn(
                     "edit",
-                    "Edit APN",
-                    None,
-                    StTone::Normal,
                     msg(Action::Edit(id)),
+                    &self.palette(),
                 ));
             }
-            col = col.push(self.st_card(group));
+            col = col.push(self.st_card(line));
         }
         col.push(self.st_card(self.st_action_row(
             "rotate-ccw",
