@@ -270,6 +270,7 @@ impl PhoneShell {
         if self.heads_up.is_some()
             || self.volume_hud_until.is_some()
             || self.preview_until.is_some()
+            || self.toast_until.is_some()
             || self.banner_window.is_some()
             || self.lockout_until.is_some()
             || self.hw.call_state == "active"

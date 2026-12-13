@@ -635,6 +635,10 @@ pub enum BridgeEvent {
     TextContext(TextContext),
     /// Text just copied (any app): the keyboard offers it for pasting
     Clipboard(String),
+    /// An Android app's toast (the shell is Android's status bar): shown until its hide
+    AndroidToast { id: u64, text: String, long: bool },
+    /// That toast's time is up
+    AndroidToastHide(u64),
 }
 
 /// The focused text field, from the app's text-input (the compositor's `text_context` message).
@@ -847,6 +851,17 @@ pub fn subscription() -> Subscription<BridgeEvent> {
                                         Some("text_context") => {
                                             if let Ok(ctx) = serde_json::from_value::<TextContext>(val) {
                                                 let _ = output.send(BridgeEvent::TextContext(ctx)).await;
+                                            }
+                                        }
+                                        Some("android_toast") => {
+                                            let id = val.get("id").and_then(|v| v.as_u64()).unwrap_or(0);
+                                            let text = val.get("text").and_then(|v| v.as_str()).unwrap_or("").to_owned();
+                                            let long = val.get("long").and_then(|v| v.as_bool()).unwrap_or(false);
+                                            let _ = output.send(BridgeEvent::AndroidToast { id, text, long }).await;
+                                        }
+                                        Some("android_toast_hide") => {
+                                            if let Some(id) = val.get("id").and_then(|v| v.as_u64()) {
+                                                let _ = output.send(BridgeEvent::AndroidToastHide(id)).await;
                                             }
                                         }
                                         Some("clipboard") => {

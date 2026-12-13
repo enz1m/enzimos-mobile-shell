@@ -174,6 +174,9 @@ const HUD_WIDE_W: f32 = 290.0;
 /// Screenshot preview window (must match the compositor's SHELL_PREVIEW_W / SHELL_PREVIEW_H)
 const PREVIEW_W: f32 = 88.0;
 const PREVIEW_H: f32 = 196.0;
+/// An Android app's toast window (compositor: SHELL_TOAST_W / _H)
+const TOAST_W: f32 = 340.0;
+const TOAST_H: f32 = 72.0;
 /// Notification banner window height (must match the compositor's SHELL_BANNER_H)
 const BANNER_H: f32 = 100.0;
 /// Notification card slide out / back after a swipe
@@ -279,6 +282,8 @@ enum ShellWindowKind {
     Preview,
     /// Notification banner over apps (under the status bar; compositor role "banner")
     Banner,
+    /// An Android app's toast (bottom centre, above apps, untouchable; compositor role "toast")
+    Toast,
     /// The Back swipe's bubble at the left / right edge: never shown as a window, the
     /// compositor draws it where the finger is (roles "back-l" / "back-r")
     BackLeft,
@@ -850,6 +855,11 @@ struct PhoneShell {
     preview_window: Option<window::Id>,
     preview_image: Option<iced::widget::image::Handle>,
     preview_until: Option<Instant>,
+    /// An Android app's toast on screen (its id, text), its window, and when it goes at the latest
+    /// (Android says when; this is in case it never does)
+    android_toast: Option<(u64, String)>,
+    toast_window: Option<window::Id>,
+    toast_until: Option<Instant>,
     /// The last screenshot saved (its notification's Share / Delete)
     last_screenshot: Option<std::path::PathBuf>,
     /// Screen recording: where it is, the options card open in the Control Center, the sound
@@ -992,6 +1002,7 @@ impl PhoneShell {
             Some(ShellWindowKind::HudWide) => "phone-shell:hud-wide".to_owned(),
             Some(ShellWindowKind::Preview) => "phone-shell:preview".to_owned(),
             Some(ShellWindowKind::Banner) => "phone-shell:banner".to_owned(),
+            Some(ShellWindowKind::Toast) => "phone-shell:toast".to_owned(),
             Some(ShellWindowKind::BackLeft) => "phone-shell:back-l".to_owned(),
             Some(ShellWindowKind::BackRight) => "phone-shell:back-r".to_owned(),
             Some(ShellWindowKind::SettingsApp) => {
@@ -1312,6 +1323,7 @@ impl PhoneShell {
             Some(ShellWindowKind::Hud) => self.view_volume_hud(),
             Some(ShellWindowKind::HudWide) => self.view_volume_hud_wide(),
             Some(ShellWindowKind::Preview) => self.view_screenshot_preview(),
+            Some(ShellWindowKind::Toast) => self.view_android_toast(),
             Some(ShellWindowKind::Banner) => self.view_heads_up_overlay(0.0).unwrap_or_else(|| Space::new().into()),
             Some(ShellWindowKind::BackLeft) => self.view_back_bubble(true),
             Some(ShellWindowKind::BackRight) => self.view_back_bubble(false),

@@ -52,6 +52,59 @@ impl PhoneShell {
         task
     }
 
+    /// An Android app's toast (the shell stands in for Android's status bar): a pill above the
+    /// bottom until Android says its time is up (long ones a few seconds more)
+    pub(crate) fn show_android_toast(&mut self, id: u64, text: String, long: bool) -> Task<Message> {
+        let text = text.trim().to_owned();
+        if text.is_empty() {
+            return Task::none();
+        }
+        self.android_toast = Some((id, text));
+        self.toast_until = Some(Instant::now() + Duration::from_millis(if long { 7000 } else { 4500 }));
+        if settings_app::settings_mode() || self.toast_window.is_some() {
+            return Task::none();
+        }
+        let (wid, task) = open_shell_window(ShellWindowKind::Toast, Size::new(TOAST_W, TOAST_H), true);
+        self.windows.insert(wid, ShellWindowKind::Toast);
+        self.toast_window = Some(wid);
+        task
+    }
+
+    /// The toast goes: Android's hide for it (`id`), or its time ran out (None)
+    pub(crate) fn hide_android_toast(&mut self, id: Option<u64>) -> Task<Message> {
+        if id.is_some() && self.android_toast.as_ref().map(|t| t.0) != id {
+            return Task::none();
+        }
+        self.android_toast = None;
+        self.toast_until = None;
+        if let Some(wid) = self.toast_window.take() {
+            self.windows.remove(&wid);
+            return window::close(wid);
+        }
+        Task::none()
+    }
+
+    pub(crate) fn view_android_toast(&self) -> Element<'_, Message> {
+        let Some((_, t)) = self.android_toast.as_ref() else {
+            return Space::new().into();
+        };
+        let pill = container(
+            text(t.clone())
+                .size(14.0)
+                .color(Color::WHITE)
+                .align_x(iced::alignment::Horizontal::Center)
+                .wrapping(iced::widget::text::Wrapping::WordOrGlyph),
+        )
+        .padding(Padding { top: 10.0, bottom: 10.0, left: 18.0, right: 18.0 })
+        .style(|_| container::Style {
+            background: Some(Background::Color(Color::from_rgba(0.12, 0.12, 0.14, 0.92))),
+            border: Border { radius: 20.0.into(), ..Default::default() },
+            shadow: Shadow { color: Color::from_rgba(0.0, 0.0, 0.0, 0.35), offset: Vector::new(0.0, 2.0), blur_radius: 8.0 },
+            ..Default::default()
+        });
+        container(pill).width(Length::Fill).height(Length::Fill).center_x(Length::Fill).center_y(Length::Fill).into()
+    }
+
     pub(crate) fn close_screenshot_preview(&mut self) -> Task<Message> {
         self.preview_until = None;
         self.preview_image = None;

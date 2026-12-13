@@ -674,6 +674,11 @@ impl PhoneShell {
                     {
                         close_hud = Task::batch([close_hud, self.close_screenshot_preview()]);
                     }
+                    if let Some(until) = self.toast_until
+                        && now >= until
+                    {
+                        close_hud = Task::batch([close_hud, self.hide_android_toast(None)]);
+                    }
                     if let Some(until) = self.lockout_until
                         && now >= until
                     {

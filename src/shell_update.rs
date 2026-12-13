@@ -56,7 +56,7 @@ impl PhoneShell {
             Message::LockScreenNow if settings_app::settings_mode() => self.shell_action("lock"),
             Message::OpenWidgetGallery if settings_app::settings_mode() => self.shell_action("widget_gallery"),
             Message::WindowOpened(id, kind) => {
-                if matches!(kind, ShellWindowKind::Hud | ShellWindowKind::HudWide | ShellWindowKind::Preview | ShellWindowKind::Banner)
+                if matches!(kind, ShellWindowKind::Hud | ShellWindowKind::HudWide | ShellWindowKind::Preview | ShellWindowKind::Banner | ShellWindowKind::Toast)
                     && !self.windows.contains_key(&id)
                 {
                     return Task::none();
