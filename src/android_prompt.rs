@@ -26,6 +26,7 @@ pub(crate) enum PromptMsg {
 /// The prompt on screen
 #[derive(Debug, Clone, Default)]
 pub(crate) struct AndroidPrompt {
+    sim: Option<SimEntry>,
     pub title: String,
     pub subtitle: String,
     pub description: String,
@@ -47,11 +48,83 @@ pub(crate) struct AndroidPrompt {
     pub checking: bool,
 }
 
+#[derive(Clone, Default)]
+struct SimEntry {
+    slot: i64,
+    sub: i64,
+    mode: i64,
+    puk: String,
+    new_pin: String,
+}
+
+impl std::fmt::Debug for SimEntry {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("SIM")
+    }
+}
+
+impl SimEntry {
+    fn hint(&self) -> &'static str {
+        match (self.mode, self.puk.is_empty(), self.new_pin.is_empty()) {
+            (3, true, _) => "Enter the 8-digit PUK from your carrier",
+            (3, false, true) => "Choose a new SIM PIN (4–8 digits)",
+            (3, false, false) => "Repeat the new SIM PIN",
+            _ => "Enter your SIM PIN (4–8 digits)",
+        }
+    }
+
+    fn enter(&mut self, digits: String) -> Result<Option<String>, &'static str> {
+        if self.mode == 3 && self.puk.is_empty() {
+            if digits.len() != 8 { return Err("The PUK must have 8 digits"); }
+            self.puk = digits;
+            return Ok(None);
+        }
+        if !(4..=8).contains(&digits.len()) { return Err("A SIM PIN has 4–8 digits"); }
+        let prefix = format!("sim {} {} {}", self.slot, self.sub, self.mode);
+        if self.mode == 2 { return Ok(Some(format!("{prefix} {digits}"))); }
+        if self.new_pin.is_empty() {
+            self.new_pin = digits;
+            return Ok(None);
+        }
+        if std::mem::take(&mut self.new_pin) != digits { return Err("PINs differ. Choose a new SIM PIN"); }
+        Ok(Some(format!("{prefix} {} {digits}", std::mem::take(&mut self.puk))))
+    }
+}
+
 impl PhoneShell {
     pub(crate) fn android_prompt_event(&mut self, v: serde_json::Value) -> Task<Message> {
         let s = |k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_owned();
         let b = |k: &str| v.get(k).and_then(|x| x.as_bool()).unwrap_or(false);
         match v.get("event").and_then(|e| e.as_str()).unwrap_or("") {
+            "simend" | "simerror" if self.android_prompt.as_ref().is_some_and(|p| p.sim.is_some()) => {
+                if s("event") == "simend" { return self.close_android_prompt(); }
+                if let Some(p) = self.android_prompt.as_mut() {
+                    p.checking = false;
+                    p.status = Some(("SIM unavailable. Try again later".into(), true));
+                }
+                Task::none()
+            }
+            "sim" if self.android_prompt.as_ref().is_none_or(|p| p.sim.is_some()) => {
+                let n = |k: &str| v[k].as_i64().unwrap_or(-1);
+                let sim = SimEntry { slot: n("slot"), sub: n("sub"), mode: n("mode"), ..Default::default() };
+                let attempts = n("attempts");
+                self.android_prompt = Some(AndroidPrompt {
+                    title: format!("Unlock SIM {}", sim.slot + 1),
+                    subtitle: match attempts {
+                        -2 => "SIM unavailable. Try again later".into(),
+                        -1 => String::new(),
+                        0 => "No attempts left. Contact your carrier".into(),
+                        1 => "Incorrect code. One attempt left".into(),
+                        n => format!("Incorrect code. {n} attempts left"),
+                    },
+                    checking: attempts == 0,
+                    negative: "Later".into(),
+                    sim: Some(sim),
+                    pin_mode: true,
+                    ..Default::default()
+                });
+                self.open_prompt()
+            }
             "show" => {
                 let biometric = b("biometric");
                 self.android_prompt = Some(AndroidPrompt {
@@ -66,14 +139,9 @@ impl PhoneShell {
                     pin_mode: !biometric,
                     ..Default::default()
                 });
-                if self.prompt_window.is_some() || settings_app::settings_mode() {
-                    return Task::none();
-                }
-                let (id, task) = open_shell_window(ShellWindowKind::Prompt, Size::new(screen::w(), screen::h()), true);
-                self.windows.insert(id, ShellWindowKind::Prompt);
-                self.prompt_window = Some(id);
-                task
+                self.open_prompt()
             }
+            _ if self.android_prompt.as_ref().is_some_and(|p| p.sim.is_some()) => Task::none(),
             "ok" => {
                 if let Some(p) = self.android_prompt.as_mut() {
                     p.matched = true;
@@ -121,6 +189,16 @@ impl PhoneShell {
         }
     }
 
+    fn open_prompt(&mut self) -> Task<Message> {
+        if self.prompt_window.is_some() || settings_app::settings_mode() {
+            return Task::none();
+        }
+        let (id, task) = open_shell_window(ShellWindowKind::Prompt, Size::new(screen::w(), screen::h()), true);
+        self.windows.insert(id, ShellWindowKind::Prompt);
+        self.prompt_window = Some(id);
+        task
+    }
+
     pub(crate) fn close_android_prompt(&mut self) -> Task<Message> {
         self.android_prompt = None;
         if let Some(id) = self.prompt_window.take() {
@@ -133,6 +211,25 @@ impl PhoneShell {
     pub(crate) fn update_android_prompt(&mut self, m: PromptMsg) -> Task<Message> {
         let Some(p) = self.android_prompt.as_mut() else { return Task::none() };
         let send = |a: String| bridge::send_command(&BridgeCommand::AndroidPromptAnswer { answer: a });
+        if let Some(sim) = p.sim.as_mut() {
+            match m {
+                PromptMsg::Negative | PromptMsg::Cancel => {
+                    send(format!("sim {} {} later", sim.slot, sim.sub));
+                    return self.close_android_prompt();
+                }
+                PromptMsg::Enter if !p.checking => {
+                    match sim.enter(std::mem::take(&mut p.pin)) {
+                        Ok(Some(answer)) => { p.checking = true; send(answer); }
+                        Ok(None) => p.status = None,
+                        Err(e) => p.status = Some((e.into(), true)),
+                    }
+                    return Task::none();
+                }
+                PromptMsg::Digit(_) if p.pin.len() < 8 => {}
+                PromptMsg::Delete => {}
+                _ => return Task::none(),
+            }
+        }
         match m {
             // (no button of the app's own: the shell's Cancel is a plain cancel)
             PromptMsg::Negative => send(if p.negative.is_empty() { "cancel" } else { "negative" }.into()),
@@ -180,7 +277,9 @@ impl PhoneShell {
         }
         let status = pr.status.clone().unwrap_or_else(|| {
             (
-                if pr.pin_mode {
+                if let Some(sim) = &pr.sim {
+                    sim.hint().to_owned()
+                } else if pr.pin_mode {
                     "Enter your PIN".to_owned()
                 } else if self.udfps().is_some() {
                     "Touch the fingerprint sensor".to_owned()
@@ -318,4 +417,15 @@ fn prompt_error_text(code: i64) -> &'static str {
         12 => "This phone has no fingerprint sensor",
         _ => "Fingerprint didn't work",
     }
+}
+
+#[test]
+fn puk_requires_matching_new_pins() {
+    let mut entry = SimEntry { mode: 3, ..Default::default() };
+    assert!(entry.enter("1234".into()).is_err());
+    assert_eq!(entry.enter("12345678".into()), Ok(None));
+    assert_eq!(entry.enter("1234".into()), Ok(None));
+    assert!(entry.enter("0000".into()).is_err());
+    assert_eq!(entry.enter("5678".into()), Ok(None));
+    assert_eq!(entry.enter("5678".into()), Ok(Some("sim 0 0 3 12345678 5678".into())));
 }
