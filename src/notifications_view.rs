@@ -892,24 +892,16 @@ impl PhoneShell {
                                 self.notif_fling = Some((key, dx, to, Instant::now()));
                             }
                             Some(false) => {}
-                            // A tap on an Android card (Linux cards have their own button) opens its
-                            // app where we have one: Phone → Recents, SMS → Messages
                             None => {
                                 // A collapsed stack: the first tap opens it (iOS / Pixel)
                                 if let Some((app, _)) = key.strip_prefix("grp:").and_then(|g| g.split_once('\u{1e}')) {
                                     return self.update(Message::ToggleNotifGroup(app.to_owned()));
                                 }
-                                // an Android notification with nothing to open (a system notice):
-                                // its options instead of a tap that does nothing
-                                if self.hw.notifications.iter().any(|n| n.shell_key() == key && !n.has_intent) {
-                                    return self.open_notif_menu(&key);
-                                }
                                 // the lock screen: it opens once the phone is unlocked (keypad first)
                                 if self.locked {
                                     return self.update(Message::LockNotifTap(key));
                                 }
-                                let first = key.strip_prefix("grp:").map(|g| g.split('\u{1f}').next().unwrap_or("")).unwrap_or(&key);
-                                if let Some(msg) = self.notif_open_message(first) {
+                                if let Some(msg) = self.notif_open_message(&key) {
                                     return self.update(msg);
                                 }
                             }
