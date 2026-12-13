@@ -405,19 +405,16 @@ impl PhoneShell {
                 border: Border { radius: Radius { top_left: 26.0, top_right: 26.0, bottom_left: 0.0, bottom_right: 0.0 }, ..Default::default() },
                 ..Default::default()
             });
-        // a tap on the dimmed screen around it cancels, as Android's
-        let backdrop = iced::widget::mouse_area(
-            container(Space::new()).width(Length::Fill).height(Length::Fill).style(|_| container::Style {
+        // A mouse area's release can also reach the layer below it. Keep the cancel
+        // target entirely above the sheet so lifting off the sensor cannot dismiss it.
+        let backdrop = iced::widget::mouse_area(Space::new().width(Length::Fill).height(Length::Fill))
+            .on_release(Message::Prompt(PromptMsg::Cancel));
+        let sheet_layer = container(column![backdrop, card].height(Length::Fill))
+            .style(|_| container::Style {
                 background: Some(Background::Color(Color::from_rgba(0.0, 0.0, 0.0, 0.45))),
                 ..Default::default()
-            }),
-        )
-        .on_release(Message::Prompt(PromptMsg::Cancel));
-        let sheet_layer = container(iced::widget::mouse_area(card).on_release(Message::Noop))
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .align_bottom(Length::Fill);
-        let mut layers = iced::widget::stack![backdrop, sheet_layer].width(Length::Fill).height(Length::Fill);
+            });
+        let mut layers = iced::widget::stack![sheet_layer].width(Length::Fill).height(Length::Fill);
         if let Some(u) = udfps {
             layers = layers.push(self.udfps_mark(
                 u,
