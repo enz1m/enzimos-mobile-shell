@@ -322,6 +322,21 @@ impl PhoneShell {
                     .into_element(),
             );
         }
+        // Android stores cell broadcasts separately, even with shell history off.
+        // The module can disable its launcher alias while keeping the list exported.
+        hist_rows = hist_rows.push(self.st_divider()).push(
+            enz_preferences_row("Emergency alert history")
+                .subtitle("View wireless emergency alerts saved by Android")
+                .icon("triangle-alert")
+                .tokens(toks)
+                .action(
+                    "",
+                    Message::Android(android_view::AndroidMsg::OpenApp(
+                        "com.android.cellbroadcastreceiver.module/com.android.cellbroadcastreceiver.CellBroadcastListActivity".to_owned(),
+                    )),
+                )
+                .into_element(),
+        );
         let history = enz_preferences_group(hist_rows).bordered(true).into_element();
 
         let mut col = column![

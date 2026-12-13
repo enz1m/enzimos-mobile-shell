@@ -346,7 +346,7 @@ pub(crate) const SETTINGS_INDEX: &[(&str, &str, &str, SettingsPage, &str)] = &[
     ("Fingerprints", "Security → Fingerprints", "shield-check", SettingsPage::Fingerprints, "fingerprint biometric unlock add remove rename enroll finger"),
     ("Medical ID", "Security → Medical ID", "heart-pulse", SettingsPage::MedicalId, "medical id emergency contacts allergies blood type medications health ice sos"),
     ("Notifications on lock screen", "Security & Lockscreen", "bell", SettingsPage::Security, "notification privacy hide content"),
-    ("Notifications", "Notifications", "bell", SettingsPage::Notifications, "notifications banners heads up stack group by app block mute apps lock screen"),
+    ("Notifications", "Notifications", "bell", SettingsPage::Notifications, "notifications banners heads up stack group by app block mute apps lock screen wireless emergency alert history cell broadcast"),
     ("Notification history", "Notifications", "history", SettingsPage::NotificationHistory, "notification history log past dismissed earlier"),
     ("Battery", "Battery & Hardware", "zap", SettingsPage::Battery, "battery power charging gpu hardware"),
     ("Background apps", "Battery & Hardware", "moon", SettingsPage::Battery, "background suspend hibernate sleep memory apps"),
