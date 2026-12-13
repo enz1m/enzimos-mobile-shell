@@ -696,10 +696,10 @@ impl PhoneShell {
         badged: &[usize],
     ) -> Element<'a, Message> {
         let p = self.palette();
+        let current = items.iter().position(|it| it.2);
         let mut r = row![].spacing(4);
         for (i, (icon, lbl, active, msg)) in items.into_iter().enumerate() {
             let fg = if active { p.accent } else { p.text_muted };
-            let lozenge = p.accent_soft;
             let glyph: Element<'a, Message> = if badged.contains(&i) {
                 let dot_col = p.danger;
                 let ring = p.surface_elevated;
@@ -726,13 +726,12 @@ impl PhoneShell {
                 .on_press(msg)
                 .padding([7, 6])
                 .width(Length::Fill)
-                .style(move |_, _| button::Style {
-                    background: active.then_some(Background::Color(lozenge)),
-                    border: Border { radius: 22.0.into(), ..Default::default() },
-                    ..Default::default()
-                }),
+                // (the active tab's lozenge is drawn under the buttons, sliding)
+                .style(move |_, _| button::Style::default()),
             );
         }
+        let lozenge = p.accent_soft;
+        let r = enzui_widgets::nav_slide::enz_nav_slide("shell-tabs", r, current, |b| b, 22.0, move |_: &iced::Theme| lozenge);
         let bar_bg = p.surface_elevated;
         let bar_rim = Color { a: 0.10, ..p.text };
         container(r)
