@@ -509,6 +509,8 @@ pub enum BridgeCommand {
     GetWifiDetails,
     /// Lock screen drawn after `screen_locked` (lifts the compositor's black veil)
     LockFrameReady,
+    /// Whether Android should report the shell keyguard as showing.
+    Keyguard { locked: bool },
     /// Slide the keyboard window away / back (it closes after sliding away)
     OskSlide { up: bool },
     /// Put text on the clipboard (the compositor's, as an app's copy would)

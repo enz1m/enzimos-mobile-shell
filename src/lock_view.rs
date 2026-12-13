@@ -777,10 +777,11 @@ impl PhoneShell {
                         self.lockout_until = None;
                         self.failed_pin_attempts = 0;
                     }
+                    if self.android_unlock_pending { return Task::none(); }
                     if self.hw.android_user_locked {
                         // after a reboot: Android's PIN (4–16 digits), sent on Enter; one that is
                         // our own PIN goes at once (the usual case: the same PIN)
-                        if self.android_unlock_pending || self.lock_pin_input.len() >= 16 {
+                        if self.lock_pin_input.len() >= 16 {
                             return Task::none();
                         }
                         self.lock_pin_input.push_str(d);
@@ -798,6 +799,10 @@ impl PhoneShell {
                         bridge::send_command(&BridgeCommand::Haptic { ms: 6 });
                         if let Some(ref expected) = self.config.lock_pin_hash {
                             if desktop_apps::hash_pin(&self.lock_pin_input) == *expected {
+                                // Android also needs a fresh proof to reopen unlocked-device keys.
+                                if self.android_lock.kind.as_deref() == Some("pin") {
+                                    return self.update(Message::LockPinEnter);
+                                }
                                 self.locked = false;
                                 self.lock_pin_input.clear();
                                 self.lock_error = None;
@@ -837,7 +842,9 @@ impl PhoneShell {
                     Task::none()
                 }
                 Message::LockPinEnter => {
-                    if !self.hw.android_user_locked || self.android_unlock_pending || self.lock_pin_input.len() < 4 {
+                    if (!self.hw.android_user_locked && self.android_lock.kind.as_deref() != Some("pin"))
+                        || self.android_unlock_pending || self.lock_pin_input.len() < 4
+                    {
                         return Task::none();
                     }
                     self.android_unlock_pending = true;
@@ -873,6 +880,7 @@ impl PhoneShell {
                             }
                             // (the bridge's state follows with the unlock broadcast)
                             self.hw.android_user_locked = false;
+                            bridge::send_command(&BridgeCommand::CancelBiometricAuth);
                             if !self.locked {
                                 return Task::none();
                             }

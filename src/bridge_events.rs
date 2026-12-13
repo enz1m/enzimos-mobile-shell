@@ -12,6 +12,7 @@ impl PhoneShell {
                         Task::none()
                     }
                     BridgeEvent::Connected => {
+                        bridge::send_command(&BridgeCommand::Keyguard { locked: self.locked });
                         bridge::send_command(&BridgeCommand::AndroidPromptAnswer { answer: "sim".into() });
                         self.bridge_connected = true;
                         // started locked: the rest of locking (open app behind the lock screen, panels

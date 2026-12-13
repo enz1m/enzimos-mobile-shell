@@ -1110,6 +1110,7 @@ impl PhoneShell {
                 self.hw.windows.iter().find(|w| w.active && !w.ghost).map(|w| w.id);
         }
         self.locked = true;
+        android_lock_view::status_task();
         // the cards arrive afresh each time the lock screen comes up
         self.lock_cards_seen.borrow_mut().clear();
         self.lock_cards_drawn_for.set(usize::MAX);

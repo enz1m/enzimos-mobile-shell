@@ -5,8 +5,12 @@ use super::*;
 impl PhoneShell {
     pub(crate) fn update(&mut self, message: Message) -> Task<Message> {
         self.reload_config_if_changed();
+        let was_locked = self.locked;
         let task = self.update_inner(message);
         if !settings_app::settings_mode() {
+            if was_locked != self.locked {
+                bridge::send_command(&BridgeCommand::Keyguard { locked: self.locked });
+            }
             self.sync_app_color_scheme();
             self.sync_android();
             self.linux_notifications.sync(&self.update_announced, self.web_download_count);
