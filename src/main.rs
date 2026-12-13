@@ -59,6 +59,7 @@ mod medical_id;
 mod linux_backup;
 mod app_link_view;
 mod mobile_view;
+mod apn;
 mod music;
 mod phone_api;
 mod pill_slider;
@@ -327,6 +328,8 @@ enum SettingsPage {
     Mobile,
     /// One SIM (`sim_detail`)
     SimDetail,
+    Apns,
+    ApnEditor,
     Hub,
     Network,
     Bluetooth,
@@ -719,6 +722,7 @@ struct PhoneShell {
     mobile: Option<bridge::MobileInfo>,
     mobile_busy: Option<String>,
     sim_detail: i32,
+    apn: apn::State,
     sim_name_draft: String,
     sim_number_draft: String,
     /// Phone app: SIM the next call goes out on

@@ -231,6 +231,7 @@ impl PhoneShell {
                 mobile: None,
                 mobile_busy: None,
                 sim_detail: -1,
+                apn: Default::default(),
                 sim_name_draft: String::new(),
                 sim_number_draft: String::new(),
                 call_sim: None,

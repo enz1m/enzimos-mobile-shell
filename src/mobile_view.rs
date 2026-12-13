@@ -11,6 +11,7 @@ use iced::widget::{Space, button, column, container, row, text, text_input};
 
 #[derive(Debug, Clone)]
 pub enum MobileMsg {
+    Apn(apn::Action),
     Loaded(Vec<bridge::MobileInfo>),
     Refresh,
     /// (SIM, setting, value) — see the bridge's set_sim_setting
@@ -35,6 +36,7 @@ impl PhoneShell {
 
     pub(crate) fn update_mobile(&mut self, msg: MobileMsg) -> Task<Message> {
         match msg {
+            MobileMsg::Apn(action) => self.update_apn(action),
             MobileMsg::Loaded(mut list) => {
                 if let Some(info) = list.pop() {
                     self.mobile = Some(info);
@@ -595,6 +597,13 @@ impl PhoneShell {
 
         col.push(self.st_section("Mobile data"))
             .push(data)
+            .push(self.st_card(self.st_action_row(
+                "globe",
+                "Access Point Names",
+                Some("Mobile data and MMS".into()),
+                StTone::Normal,
+                Message::Mobile(MobileMsg::Apn(apn::Action::Open)),
+            )))
             .push(self.st_section("Network"))
             .push(network)
             .push(self.st_section("Calling"))

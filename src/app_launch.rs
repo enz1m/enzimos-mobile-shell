@@ -25,6 +25,10 @@ impl PhoneShell {
             }
         }
         let prev_view = self.builtin_view;
+        if view != BuiltinView::Settings(SettingsPage::ApnEditor) {
+            self.apn.draft = serde_json::Value::Null;
+            self.apn.confirm = None;
+        }
         // a step back up to the page before (its scroll position is kept)
         let going_up = matches!((prev_view, view), (BuiltinView::Settings(from), BuiltinView::Settings(to)) if self.settings_back(from) == Some(to));
         // a sub-page opened from another page than its parent: Back returns there

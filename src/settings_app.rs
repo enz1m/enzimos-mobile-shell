@@ -178,6 +178,8 @@ pub fn settings_parent(p: SettingsPage) -> Option<SettingsPage> {
     match p {
         SettingsPage::Hub => None,
         SettingsPage::AppDetail => Some(SettingsPage::Apps),
+        SettingsPage::Apns => Some(SettingsPage::SimDetail),
+        SettingsPage::ApnEditor => Some(SettingsPage::Apns),
         SettingsPage::SimDetail => Some(SettingsPage::Mobile),
         SettingsPage::NotificationHistory | SettingsPage::NotificationApp => Some(SettingsPage::Notifications),
         SettingsPage::AppearanceTheme
@@ -214,6 +216,7 @@ fn last_page_path() -> Option<std::path::PathBuf> {
 /// reopens where it was left. Detail pages need what they show: their list instead
 pub fn remember_page(p: SettingsPage) {
     let p = match p {
+        SettingsPage::Apns | SettingsPage::ApnEditor => SettingsPage::Mobile,
         SettingsPage::AppDetail | SettingsPage::SimDetail | SettingsPage::NotificationApp => settings_parent(p).unwrap_or(SettingsPage::Hub),
         p => p,
     };

@@ -449,7 +449,7 @@ pub(crate) const HUB_RED: u32 = 0xff453a;
 pub(crate) fn hub_color(page: SettingsPage) -> u32 {
     match page {
         SettingsPage::Network => HUB_BLUE,
-        SettingsPage::Mobile | SettingsPage::SimDetail => HUB_GREEN,
+        SettingsPage::Mobile | SettingsPage::SimDetail | SettingsPage::Apns | SettingsPage::ApnEditor => HUB_GREEN,
         SettingsPage::Bluetooth => HUB_INDIGO,
         SettingsPage::PhoneLink => HUB_BLUE,
         SettingsPage::Accounts => HUB_ORANGE,
