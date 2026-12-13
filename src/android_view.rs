@@ -8,6 +8,10 @@
 use super::*;
 use iced::widget::{button, column, container, row, text};
 
+/// The receiver's exported list remains available when its launcher alias is disabled.
+pub(crate) const ALERT_HISTORY: &str =
+    "com.android.cellbroadcastreceiver.module/com.android.cellbroadcastreceiver.CellBroadcastListActivity";
+
 /// Frame header (icon, name, "Android" chip, close)
 const HEADER_H: f32 = 46.0;
 /// Android navigation buttons under the app
@@ -62,6 +66,7 @@ impl PhoneShell {
             .or_else(|| self.android_manage.apps.iter().find(|a| same_component(&a.component, component)).map(|a| a.label.clone()))
             // another screen of a listed app (Settings → its Bluetooth pairing screen): the app's name
             .or_else(|| self.android_list.iter().find(|a| same_package(&a.component, component)).map(|a| a.label.clone()))
+            .or_else(|| (component == ALERT_HISTORY).then(|| "Emergency alerts".to_owned()))
             .unwrap_or_else(|| component.split('/').next().unwrap_or(component).to_owned());
         if self.android_open.as_ref().map(|(c, _)| c != component).unwrap_or(true) {
             self.android_started = Some(Instant::now());

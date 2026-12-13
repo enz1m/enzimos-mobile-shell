@@ -329,12 +329,7 @@ impl PhoneShell {
                 .subtitle("View wireless emergency alerts saved by Android")
                 .icon("triangle-alert")
                 .tokens(toks)
-                .action(
-                    "",
-                    Message::Android(android_view::AndroidMsg::OpenApp(
-                        "com.android.cellbroadcastreceiver.module/com.android.cellbroadcastreceiver.CellBroadcastListActivity".to_owned(),
-                    )),
-                )
+                .action("", Message::Android(android_view::AndroidMsg::OpenApp(android_view::ALERT_HISTORY.to_owned())))
                 .into_element(),
         );
         let history = enz_preferences_group(hist_rows).bordered(true).into_element();
