@@ -4,10 +4,10 @@ use super::*;
 use iced::widget::column;
 
 const NOTIF_RADIUS: f32 = 18.0;
-const BANNER_RADIUS: f32 = 22.0;
+mod card;
+use card::Card;
 
 impl PhoneShell {
-    /// The notifications header ("Notifications", Clear All) and list, unscrolled
     /// The app whose icon a notification shows: the sender as an app, the shell's built-ins too
     /// (Phone, Clock …: `app_for_notification` leaves them out for badges and taps)
     pub(crate) fn notif_icon_app(&self, raw_app: &str) -> Option<&DesktopApp> {
@@ -50,6 +50,7 @@ impl PhoneShell {
             .into()
     }
 
+    /// The notifications header and list, unscrolled.
     pub(crate) fn view_notifications_parts(&self) -> (Element<'_, Message>, Element<'_, Message>) {
         let p = self.palette();
 
@@ -170,7 +171,7 @@ impl PhoneShell {
                 .center_x(Length::Fill)
                 .style(move |_| container::Style {
                     background: Some(Background::Color(self.cc_fill())),
-                    border: Border { color: self.notif_edge(1.0), width: 1.0, radius: NOTIF_RADIUS.into() },
+                    border: Border { radius: NOTIF_RADIUS.into(), ..Default::default() },
                     ..Default::default()
                 }),
             );
@@ -186,75 +187,21 @@ impl PhoneShell {
                 let swipe_dx = self.notif_dx(&item_key);
                 let item_code = notifications::one_time_code(&format!("{} {}", item.title, item.body));
 
-                let mut body_col = column![
-                    row![
-                        text(item.app).size(12.0).color(if item.is_linux { p.accent } else { p.text_muted }),
-                        text("·").size(11.0).color(p.text_subtle),
-                        text(item.time_label).size(11.0).color(p.text_subtle),
-                        Space::new().width(Length::Fill),
-                    ]
-                    .spacing(5)
-                    .align_y(Alignment::Center)
-                    .width(Length::Fill),
-                    text(item.title).size(13.5).color(p.text),
-                ]
-                .spacing(2)
-                .width(Length::Fill);
-
-                if !item.body.trim().is_empty() {
-                    body_col = body_col.push(text(item.body).size(12.0).color(p.text_muted));
-                }
-
                 let swipe_key = item_key.clone();
-                // Action buttons (D-Bus actions other than "default")
-                let buttons: Vec<(String, String)> =
-                    item.actions.iter().filter(|(k, _)| k != "default").cloned().collect();
-                if !buttons.is_empty() {
-                    let mut br = row![].spacing(8);
-                    for (k, label) in buttons.into_iter().take(3) {
-                        br = br.push(
-                            enz_button(label, Message::NotifAction(item.linux_id, k))
-                                .kind(ButtonKind::Secondary)
-                                .size(ButtonSize::Sm)
-                                .into_element(),
-                        );
-                    }
-                    body_col = body_col.push(Space::new().height(Length::Fixed(4.0))).push(br);
-                }
-                // a one-time code in it: a button copies it (the keyboard then offers it to paste)
+                let mut actions = item.actions.into_iter()
+                    .filter(|(k, _)| k != "default")
+                    .map(|(key, label)| (label, Message::NotifAction(item.linux_id, key)))
+                    .collect::<Vec<_>>();
                 if let Some(code) = item_code {
-                    body_col = body_col.push(Space::new().height(Length::Fixed(4.0))).push(
-                        enz_button(format!("Copy {code}"), Message::CopyCode(code))
-                            .kind(ButtonKind::Secondary)
-                            .size(ButtonSize::Sm)
-                            .icon("copy")
-                            .into_element(),
-                    );
+                    actions.insert(0, (format!("Copy {code}"), Message::CopyCode(code)));
                 }
-                // an Android one's buttons (Reply opens a field under the card)
-                if !item.android_actions.is_empty() {
-                    let replying = self.notif_reply.as_ref().filter(|r| r.0 == item_key);
-                    if replying.is_some() {
-                        // (the field is pinned above the keyboard: view_shade)
-                        body_col = body_col
-                            .push(Space::new().height(Length::Fixed(4.0)))
-                            .push(text("Replying…").size(12.0).color(p.accent));
-                    } else {
-                        let mut br = row![].spacing(8);
-                        for (index, title, _) in item.android_actions.iter().take(3) {
-                            br = br.push(
-                                enz_button(title.clone(), Message::AndroidNotifAction(item_key.clone(), *index))
-                                    .kind(ButtonKind::Secondary)
-                                    .size(ButtonSize::Sm)
-                                    .into_element(),
-                            );
-                        }
-                        body_col = body_col.push(Space::new().height(Length::Fixed(4.0))).push(br);
-                    }
+                if self.notif_reply.as_ref().is_some_and(|r| r.0 == item_key) {
+                    actions.push(("Replying…".into(), Message::Noop));
+                } else {
+                    actions.extend(item.android_actions.into_iter().map(|(index, title, _)|
+                        (title, Message::AndroidNotifAction(item_key.clone(), index))));
                 }
-                // Taps are told from swipes on release (NotifSwipeEnd): no button here, it
-                // would take the touch and the card couldn't be swiped
-                let body_el: Element<'_, Message> = body_col.into();
+                let size = card::ICON;
                 // The sending app's real icon when we know the app (iOS), else a glyph
                 // an Android notification: its app's own icon, as the compositor exported it
                 // (key "user|package|id|tag|uid"; launcher apps only)
@@ -267,41 +214,21 @@ impl PhoneShell {
                 // of the same name), not a bare glyph
                 let mapped = (!item.is_linux).then(|| self.notif_icon_app(&item.raw_app)).flatten();
                 let lead: Element<'_, Message> = match (lead_app, android_icon, mapped) {
-                    (Some(app), _, _) => self.render_app_badge(app, 32.0, false),
+                    (Some(app), _, _) => self.render_app_badge(app, size, false),
                     (None, Some(path), _) => iced::widget::image(iced::widget::image::Handle::from_path(path))
-                        .width(Length::Fixed(32.0))
-                        .height(Length::Fixed(32.0))
+                        .width(Length::Fixed(size))
+                        .height(Length::Fixed(size))
                         .into(),
-                    (None, None, Some(app)) => self.render_app_badge(app, 32.0, false),
-                    (None, None, None) => Self::notif_glyph_tile(item.icon, 32.0, p.text),
+                    (None, None, Some(app)) => self.render_app_badge(app, size, false),
+                    (None, None, None) => Self::notif_glyph_tile(item.icon, size, p.text),
                 };
-                let card = container(
-                    row![
-                        lead,
-                        body_el,
-                    ]
-                    .spacing(10)
-                    .align_y(Alignment::Center)
-                    .width(Length::Fill),
-                )
-                .padding([12, 14])
-                .width(Length::Fill)
-                .style(move |_| container::Style {
-                    background: Some(Background::Color(self.cc_fill())),
-                    border: Border { color: self.notif_edge(1.0), width: 1.0, radius: NOTIF_RADIUS.into() },
-                    ..Default::default()
-                });
-
-                // Slides sideways as a whole (no re-wrap), fading as it goes
                 let fade = (1.0 - swipe_dx.abs() / crate::screen::w()).clamp(0.0, 1.0);
+                let card = self.notification_card(Card {
+                    app: item.app, time: item.time_label, title: item.title, body: item.body, actions,
+                }, lead, false, fade);
                 let shifted = if swipe_dx == 0.0 {
-                    Element::from(card)
+                    card
                 } else {
-                    let card = card.style(move |_| container::Style {
-                        background: Some(Background::Color(Color { a: self.cc_fill().a * fade, ..self.cc_fill() })),
-                        border: Border { color: self.notif_edge(fade), width: 1.0, radius: NOTIF_RADIUS.into() },
-                        ..Default::default()
-                    });
                     iced::widget::float(card).translate(move |_, _| Vector::new(swipe_dx, 0.0)).into()
                 };
 
@@ -339,7 +266,7 @@ impl PhoneShell {
                 let keys: Vec<String> = group.iter().map(|i| i.key.clone()).collect();
                 // Under a closed stack: the peeking edges of the cards behind (the cards' own fill,
                 // narrower, touching the card above, no outline) + "N more from App"
-                let fill = self.cc_fill();
+                let fill = card::fill(&p);
                 let edge = move |inset: f32, h: f32| -> Element<'_, Message> {
                     container(
                         container(Space::new()).width(Length::Fill).height(Length::Fixed(h)).style(move |_| container::Style {
@@ -415,142 +342,59 @@ impl PhoneShell {
         (header.into(), list.into())
     }
 
-    /// A notification card's edge: a faint neutral line that keeps the card apart from what is
-    /// behind it, the same for every app (no accent outline)
-    pub(crate) fn notif_edge(&self, fade: f32) -> Color {
-        let a = if self.is_dark() { 0.07 } else { 0.06 } * fade;
-        if self.is_dark() { Color { a, ..Color::WHITE } } else { Color { a, ..Color::BLACK } }
-    }
-
-    /// The banner's ✕: a light round button that reads on the banner's own surface
     fn banner_close_btn(&self) -> Element<'_, Message> {
-        let p = self.palette();
-        let dark = self.is_dark();
-        let fill = move |a: f32| if dark { Color { a, ..Color::WHITE } } else { Color { a, ..Color::BLACK } };
-        button(
-            container(enz_icon("x").size(15.0).tint(p.text_muted).into_element())
-                .center_x(Length::Fixed(32.0))
-                .center_y(Length::Fixed(32.0)),
-        )
-        .on_press(Message::DismissHeadsUp)
-        .padding(0)
-        .style(move |_, status| button::Style {
-            background: Some(Background::Color(fill(if matches!(status, button::Status::Pressed) { 0.16 } else { 0.08 }))),
-            border: Border { radius: 16.0.into(), ..Default::default() },
-            ..Default::default()
-        })
-        .into()
+        button(enz_icon("x").size(14.).tint(self.palette().text_muted).into_element())
+            .on_press(Message::DismissHeadsUp)
+            .padding([1, 4])
+            .style(|_, _| button::Style::default())
+            .into()
     }
 
     /// Floating heads-up notification banner (Home Screen overlay)
     /// The heads-up card; `top_inset` is the space above it (Home draws it under its status bar,
     /// the banner window sits there already)
     pub(crate) fn view_heads_up_overlay(&self, top_inset: f32) -> Option<Element<'_, Message>> {
-        let p = self.palette();
-        let Some((ref raw_app, ref app_name, ref title, ref body, icon, _)) = self.heads_up else {
-            return None;
-        };
-        {
-            let banner_bg = p.surface_elevated;
-            let accent_col = p.accent;
-            let mut text_col = column![
-                row![
-                    text(self.app_for_notification(raw_app).map(|a| a.name.clone()).unwrap_or_else(|| app_name.clone()))
-                        .size(11.5)
-                        .color(accent_col),
-                    Space::new().width(Length::Fill),
-                    text("now").size(10.5).color(p.text_subtle),
-                ]
-                .align_y(Alignment::Center)
-                .width(Length::Fill),
-                text(title).size(13.5).color(p.text),
-            ]
-            .spacing(2)
-            .width(Length::Fill);
-            if !body.trim().is_empty() {
-                text_col = text_col.push(text(body).size(12.0).color(p.text_muted));
+        let (raw_app, app_name, title, body, icon, _) = self.heads_up.as_ref()?;
+        let mut actions = Vec::new();
+        if let Some(code) = notifications::one_time_code(&format!("{title} {body}")) {
+            actions.push(("Copy code".to_owned(), Message::CopyCode(code)));
+        } else if let Some((id, key, label)) = &self.heads_up_action {
+            actions.push((label.clone(), Message::HeadsUpAction(*id, key.clone())));
+            if let Some(n) = self.linux_notifications.iter().find(|n| n.id == *id) {
+                actions.extend(n.actions.iter().filter(|(k, _)| k != "default" && k != key)
+                    .take(1).map(|(k, l)| (l.clone(), Message::HeadsUpAction(*id, k.clone()))));
             }
-            let banner_code = notifications::one_time_code(&format!("{title} {body}"));
-            let banner_reply = self
-                .heads_up_android
-                .as_ref()
-                .map(|(k, _)| k.clone())
-                .filter(|k| self.hw.notifications.iter().any(|n| n.key == *k && n.actions.iter().any(|a| a.reply)));
-            let known = self.notif_icon_app(raw_app);
-            let lead: Element<'_, Message> = match known {
-                Some(app) => self.render_app_badge(app, 34.0, false),
-                None => Self::notif_glyph_tile(icon, 34.0, p.text),
-            };
-            let card = container(
-                row![
-                    lead,
-                    text_col,
-                    match (&self.heads_up_action, banner_reply) {
-                        // a one-time code: copied with a tap
-                        _ if banner_code.is_some() => {
-                            enz_button("Copy code", Message::CopyCode(banner_code.clone().unwrap_or_default()))
-                                .kind(ButtonKind::Accent)
-                                .size(ButtonSize::Sm)
-                                .into_element()
-                        }
-                        // the notification's action instead of the ✕ (the banner is flicked away)
-                        (Some((id, key, label)), _) => enz_button(label.clone(), Message::HeadsUpAction(*id, key.clone()))
-                            .kind(ButtonKind::Accent)
-                            .size(ButtonSize::Sm)
-                            .into_element(),
-                        // an Android message's Reply: answered from the shade, above the keyboard
-                        (None, Some(akey)) => enz_button("Reply", Message::BannerReply(akey))
-                            .kind(ButtonKind::Accent)
-                            .size(ButtonSize::Sm)
-                            .into_element(),
-                        (None, None) => self.banner_close_btn(),
-                    },
-                ]
-                .spacing(10)
-                .align_y(Alignment::Center)
-                .width(Length::Fill),
-            )
-            .padding([12, 14])
-            .width(Length::Fill)
-            .style({
-                // Glass banner (selected material) floating with a soft shadow, like iOS
-                // its own window over an app has nothing to blur behind it: a solid card there
-                let mut st = if self.config.panel_glass == 0 || top_inset == 0.0 {
-                    container::Style {
-                        background: Some(Background::Color(banner_bg)),
-                        border: Border { color: self.notif_edge(1.0), width: 1.0, radius: BANNER_RADIUS.into() },
-                        ..Default::default()
-                    }
-                } else {
-                    let mut g = self.material_style(BANNER_RADIUS);
-                    // banners float over anything: keep them a little denser than Home glass
-                    g.background = Some(Background::Color(Color { a: 0.86, ..banner_bg }));
-                    g
-                };
-                // tight enough to fit the banner window's margin under the card
-                st.shadow = Shadow {
-                    color: Color::from_rgba(0.0, 0.0, 0.0, if self.is_dark() { 0.45 } else { 0.18 }),
-                    offset: Vector::new(0.0, 4.0),
-                    blur_radius: 14.0,
-                };
-                move |_| st
-            });
-            // a tap opens the app; flicked up, the banner goes (Android / iOS)
-            let heads_up_overlay = container(
-                iced::widget::mouse_area(card)
-                    .on_press_at(|p| Message::BannerDown(p.y))
-                    .on_drag(|p| Message::BannerDrag(p.y))
-                    .on_release(Message::BannerUp(raw_app.clone())),
-            )
-            .padding(Padding {
-                top: top_inset + 8.0,
-                right: 12.0,
-                bottom: 0.0,
-                left: 12.0,
-            })
-            .width(Length::Fill);
-            Some(heads_up_overlay.into())
+        } else if let Some((k, _)) = &self.heads_up_android
+            && self.hw.notifications.iter().any(|n| n.key == *k && n.actions.iter().any(|a| a.reply)) {
+            actions.push(("Reply".to_owned(), Message::BannerReply(k.clone())));
         }
+        let app = self.app_for_notification(raw_app).map(|a| a.name.clone()).unwrap_or_else(|| app_name.clone());
+        Some(self.banner_content(raw_app, *icon, top_inset, Card {
+            app, time: "now".into(), title: title.clone(), body: body.clone(), actions,
+        }))
+    }
+
+    fn banner_content(&self, raw_app: &str, icon: &'static str, top_inset: f32, data: Card) -> Element<'_, Message> {
+        let lead = match self.notif_icon_app(raw_app) {
+            Some(app) => self.render_app_badge(app, card::ICON, false),
+            None => Self::notif_glyph_tile(icon, card::ICON, self.palette().text),
+        };
+        let card = self.notification_card(data, lead, true, 1.);
+        // a tap opens the app; flicked up, the banner goes (Android / iOS)
+        let heads_up_overlay = container(
+            iced::widget::mouse_area(card)
+                .on_press_at(|p| Message::BannerDown(p.y))
+                .on_drag(|p| Message::BannerDrag(p.y))
+                .on_release(Message::BannerUp(raw_app.to_owned())),
+        )
+        .padding(Padding {
+            top: top_inset + 5.0,
+            right: 12.0,
+            bottom: 0.0,
+            left: 12.0,
+        })
+        .width(Length::Fill);
+        heads_up_overlay.into()
     }
 
     /// Linux notifications, heads-up banners and their actions
