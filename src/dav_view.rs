@@ -1,5 +1,5 @@
-//! Contacts and calendars from CalDAV / CardDAV servers: the shell keeps `enzui-dav`
-//! (services/enzui-dav) running and shows its accounts in Settings → Accounts. The service syncs;
+//! Contacts and calendars from CalDAV / CardDAV servers: the shell keeps `enzimos-dav`
+//! (services/enzimos-dav) running and shows its accounts in Settings → Accounts. The service syncs;
 //! a crash there costs syncing only, and the shell starts it again.
 
 use std::io::{BufRead, BufReader, Write};
@@ -12,14 +12,14 @@ use serde_json::{Value, json};
 use super::*;
 use iced::widget::{column, text_input};
 
-const SERVICE: &str = "/usr/local/bin/enzui-dav";
-const CONTROL: &str = "/tmp/enzui-dav/control.sock";
+const SERVICE: &str = "/usr/local/bin/enzimos-dav";
+const CONTROL: &str = "/tmp/enzimos-dav/control.sock";
 
 static CHILD: Mutex<Option<(std::process::Child, Instant, u32)>> = Mutex::new(None);
 
 /// Keep the service running (the shell's tick)
 pub fn ensure() {
-    crate::link::supervise(&CHILD, SERVICE, CONTROL, "/tmp/enzui-dav.log");
+    crate::link::supervise(&CHILD, SERVICE, CONTROL, "/tmp/enzimos-dav.log");
 }
 
 /// One request; adding an account waits for the server (up to a minute and a half)
@@ -163,7 +163,7 @@ impl PhoneShell {
             col = col.push(text(n.clone()).size(13.0).color(p.text));
         }
         let Some(st) = &d.status else {
-            col = col.push(text("Syncing isn't running yet. Its log is /tmp/enzui-dav.log.").size(13.0).color(p.text_subtle));
+            col = col.push(text("Syncing isn't running yet. Its log is /tmp/enzimos-dav.log.").size(13.0).color(p.text_subtle));
             return col.into();
         };
         let syncing = st["syncing"].as_str().unwrap_or("").to_owned();

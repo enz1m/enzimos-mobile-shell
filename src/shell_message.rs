@@ -25,7 +25,7 @@ pub(crate) enum Message {
     /// The desktop portal needs the UI (portal.rs)
     Portal(portal::PortalNote),
     ConsentAnswer(u32, &'static str),
-    PermsLoaded(Vec<enzim_phone::PermissionEntry>),
+    PermsLoaded(Vec<enzimos_phone::PermissionEntry>),
     PermSet(String, String, bool),
     PermForget(String, String),
     /// A control that changed nothing (a stepped slider dragged within its step)

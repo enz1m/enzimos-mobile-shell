@@ -8,8 +8,8 @@ use iced::Subscription;
 use tokio::sync::mpsc;
 use zbus::zvariant::OwnedValue;
 
-pub const DBUS_SOCKET_PATH: &str = "/tmp/phone-shell-dbus.sock";
-pub const DBUS_ADDRESS: &str = "unix:path=/tmp/phone-shell-dbus.sock";
+pub const DBUS_SOCKET_PATH: &str = "/tmp/enzimos-mobile-dbus.sock";
+pub const DBUS_ADDRESS: &str = "unix:path=/tmp/enzimos-mobile-dbus.sock";
 
 #[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
 pub struct LinuxNotification {
@@ -205,14 +205,14 @@ pub enum LinuxNotifEvent {
 }
 
 /// Ensure a local session D-Bus daemon is running and export DBUS_SESSION_BUS_ADDRESS
-/// so every Linux app launched by phone-shell (and `notify-send`) can send notifications.
+/// so every Linux app launched by enzimos-mobile (and `notify-send`) can send notifications.
 pub fn ensure_session_dbus() {
     ensure_session_dbus_inner();
     sync_activation_env();
 }
 
 /// Apps D-Bus starts for us (GNOME Weather, Calculator… as `--gapplication-service`) get the
-/// bus daemon's environment, not phone-shell's: hand it the same app environment, most
+/// bus daemon's environment, not enzimos-mobile's: hand it the same app environment, most
 /// importantly MESA_VK_WSI_DEBUG=sw (unsynchronised Turnip dma-bufs tear on this kernel)
 fn sync_activation_env() {
     let mut vars: Vec<String> = [
@@ -253,9 +253,9 @@ fn ensure_session_dbus_inner() {
         if std::env::var("DBUS_SESSION_BUS_ADDRESS").is_err() {
             std::env::set_var("DBUS_SESSION_BUS_ADDRESS", DBUS_ADDRESS);
         }
-        // which desktop portals answer the apps (portal.rs: enzui-phone-portals.conf)
+        // which desktop portals answer the apps (portal.rs: enzimos-mobile-portals.conf)
         if std::env::var("XDG_CURRENT_DESKTOP").is_err() {
-            std::env::set_var("XDG_CURRENT_DESKTOP", "enzUI-phone");
+            std::env::set_var("XDG_CURRENT_DESKTOP", "enzimOS-mobile");
         }
     }
     let addr = std::env::var("DBUS_SESSION_BUS_ADDRESS").unwrap_or_else(|_| DBUS_ADDRESS.to_owned());
@@ -302,8 +302,8 @@ impl NotificationServer {
 
     fn get_server_information(&self) -> (String, String, String, String) {
         (
-            "enzUI Mobile Shell".to_owned(),
-            "enzUI".to_owned(),
+            "enzimOS Mobile Shell".to_owned(),
+            "enzimOS".to_owned(),
             "1.0".to_owned(),
             "1.2".to_owned(),
         )

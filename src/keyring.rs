@@ -1,5 +1,5 @@
 //! The apps' Secret Service: oo7, as on desktop enzimOS (Mail, Chats and the others keep their
-//! passwords there). `enzui-keyring start` (root, `tools/dev/enzui-keyring.sh`) runs it as `enzui`
+//! passwords there). `enzimos-secrets start` (root, `tools/dev/enzimos-secrets.sh`) runs it as `enzimos`
 //! on the shell's bus, unlocked with a random password kept in Android's credential-encrypted
 //! storage, which Android opens only once its PIN has been entered after a reboot. So it is started
 //! while Android's user is unlocked; asked again while it runs, the helper returns at once, which
@@ -9,7 +9,7 @@ use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-const HELPER: &str = "/usr/local/bin/enzui-keyring";
+const HELPER: &str = "/usr/local/bin/enzimos-secrets";
 /// How often a stopped service is looked for
 const EVERY: Duration = Duration::from_secs(60);
 

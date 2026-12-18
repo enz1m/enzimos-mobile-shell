@@ -1,4 +1,4 @@
-//! Links the browser hands on (`/tmp/enzui-open-link.sock`).
+//! Links the browser hands on (`/tmp/enzimos-open-link.sock`).
 //!
 //! The browser runs as its own user on a private session bus (its keyring), apart from the shell's
 //! bus and the phone services. This socket is the one thing it can ask the system for: "open this
@@ -18,9 +18,9 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 
 use crate::portal::PortalNote;
 
-pub const SOCKET: &str = "/tmp/enzui-open-link.sock";
+pub const SOCKET: &str = "/tmp/enzimos-open-link.sock";
 /// Users that may hand links on: the apps' user and the browser's
-const USERS: [&str; 2] = ["enzui", "enzweb"];
+const USERS: [&str; 2] = ["enzimos", "enzimweb"];
 
 /// Schemes the shell's own apps answer (through PortalNote::OpenUri)
 const SHELL_SCHEMES: [&str; 6] = ["tel", "sms", "smsto", "mailto", "http", "https"];

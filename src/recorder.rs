@@ -114,7 +114,7 @@ impl PhoneShell {
                 let level = Arc::new(AtomicU32::new(0));
                 self.recorder.live = Some((stop.clone(), level.clone(), Instant::now()));
                 self.recorder.note = None;
-                let raw = std::env::temp_dir().join("enzui-recording.raw");
+                let raw = std::env::temp_dir().join("enzimos-recording.raw");
                 return Task::perform(
                     async move {
                         let fd = crate::phone_api::open_microphone(RATE, 1, "default").await?;
@@ -136,7 +136,7 @@ impl PhoneShell {
                 return Task::perform(
                     async move {
                         tokio::task::spawn_blocking(move || {
-                            let raw = std::env::temp_dir().join("enzui-recording.raw");
+                            let raw = std::env::temp_dir().join("enzimos-recording.raw");
                             std::fs::create_dir_all(folder()).map_err(|e| e.to_string())?;
                             let out = folder().join(name);
                             let ok = std::process::Command::new("ffmpeg")

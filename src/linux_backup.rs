@@ -1,5 +1,5 @@
 //! Settings → System → Backup → Linux: the Linux side's own data in one archive, kept in Android's
-//! shared Documents (`Documents/enzUI backups/`), which outlives a reinstall of enzUI and which
+//! shared Documents (`Documents/enzimOS backups/`), which outlives a reinstall of enzimOS and which
 //! Android's backup can take along. In it: the apps' user's home (mail accounts, notes, app
 //! settings), the browser's (bookmarks, history, its settings) and the shell's settings and learned
 //! data. Not in it: caches, and the shared folders (Pictures, Documents, Downloads …: Android's
@@ -10,19 +10,42 @@ use std::process::Command;
 
 /// Where the archives go (Android's Documents, as the apps' user sees it)
 pub(crate) fn dir() -> PathBuf {
-    Path::new(crate::paths::APPS_HOME).join("Documents/enzUI backups")
+    let docs = Path::new(crate::paths::APPS_HOME).join("Documents");
+    let dir = docs.join("enzimOS backups");
+    // (the folder's name before enzimOS took its own: renamed the first time it is looked at)
+    let old = docs.join("enzUI backups");
+    if old.is_dir() && !dir.exists() {
+        let _ = std::fs::rename(&old, &dir);
+    }
+    dir
+}
+
+/// A backup's file name: `enzimos-linux-<time>[-auto].tar.zst` (`enzui-linux-` before the rename)
+fn is_archive_name(name: &str) -> bool {
+    (name.starts_with("enzimos-linux-") || name.starts_with("enzui-linux-"))
+        && name.ends_with(".tar.zst")
+        && !name.contains('/')
 }
 
 /// What goes in (relative to /), and what of it stays out
-const PATHS: [&str; 4] = ["home/enzui", "home/enzweb", "root/.config", "root/.local/share/enzui"];
+const PATHS: [&str; 4] = ["home/enzimos", "home/enzimweb", "root/.config", "root/.local/share/enzimos-mobile"];
+/// What a backup made before the enzimos names holds under its old names, and where it goes back to
+const RENAMED: [(&str, &str); 6] = [
+    ("home/enzui", "home/enzimos"),
+    ("home/enzweb", "home/enzimweb"),
+    ("root/.local/share/enzui", "root/.local/share/enzimos-mobile"),
+    ("root/.config/enzui-mobile", "root/.config/enzimos-mobile"),
+    ("root/.config/phone-shell", "root/.config/enzimos-mobile"),
+    ("root/.config/enzim-phone", "root/.config/enzimos-phone"),
+];
 const EXCLUDE: [&str; 11] = [
-    "home/enzui/Pictures",
-    "home/enzui/DCIM",
-    "home/enzui/Downloads",
-    "home/enzui/Documents",
-    "home/enzui/Music",
-    "home/enzui/Videos",
-    "home/enzweb/Downloads",
+    "home/enzimos/Pictures",
+    "home/enzimos/DCIM",
+    "home/enzimos/Downloads",
+    "home/enzimos/Documents",
+    "home/enzimos/Music",
+    "home/enzimos/Videos",
+    "home/enzimweb/Downloads",
     "*/.cache",
     "*/Cache",
     "*/cache2",
@@ -44,7 +67,7 @@ pub(crate) fn list() -> Vec<Archive> {
         .flatten()
         .filter_map(|e| {
             let name = e.file_name().to_string_lossy().into_owned();
-            if !name.starts_with("enzui-linux-") || !name.ends_with(".tar.zst") {
+            if !is_archive_name(&name) {
                 return None;
             }
             let meta = e.metadata().ok()?;
@@ -94,7 +117,7 @@ pub(crate) fn prune_auto() {
 pub(crate) fn back_up(stamp: &str, auto: bool) -> Result<Archive, String> {
     let dir = dir();
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    let name = format!("enzui-linux-{stamp}{}.tar.zst", if auto { "-auto" } else { "" });
+    let name = format!("enzimos-linux-{stamp}{}.tar.zst", if auto { "-auto" } else { "" });
     let path = dir.join(&name);
     let tmp = dir.join(format!(".{name}.part"));
     // (at low priority: an automatic one runs while the phone is in use)
@@ -125,7 +148,7 @@ pub(crate) fn back_up(stamp: &str, auto: bool) -> Result<Archive, String> {
 /// Put an archive's files back (blocking). Only names this module writes are accepted, and only
 /// paths under what it backs up are extracted.
 pub(crate) fn restore(name: &str) -> Result<(), String> {
-    if !name.starts_with("enzui-linux-") || !name.ends_with(".tar.zst") || name.contains('/') {
+    if !is_archive_name(name) {
         return Err("not a backup".into());
     }
     let path = dir().join(name);
@@ -140,8 +163,15 @@ pub(crate) fn restore(name: &str) -> Result<(), String> {
     cmd.arg("-C").arg("/").arg("--zstd").arg("-xpf").arg(&path);
     // only what's backed up is taken out (GNU tar drops a leading `/` and refuses `..` itself)
     cmd.arg("--keep-directory-symlink");
+    // (an archive from before the enzimos names: its folders back under the new ones)
+    for (old, new) in RENAMED {
+        cmd.arg(format!("--transform=s,^{old}\\(/\\|$\\),{new}\\1,"));
+    }
     for p in PATHS {
         cmd.arg(p);
+    }
+    for (old, _) in RENAMED.iter().take(3) {
+        cmd.arg(old);
     }
     let out = cmd.output().map_err(|e| format!("tar: {e}"))?;
     // (2 with "Not found in archive": a part this backup doesn't have, e.g. no browser yet)
@@ -182,7 +212,9 @@ fn check_listing(listing: &str) -> Result<(), String> {
             if name.split('/').any(|c| c == "..") || name.starts_with('/') {
                 return Err("refused: a path outside the backup".into());
             }
-            let inside = PATHS.iter().any(|p| name.trim_end_matches('/') == *p || name.starts_with(&format!("{p}/")));
+            let inside = PATHS.iter().chain(RENAMED.iter().take(3).map(|(old, _)| old)).any(|p| {
+                name.trim_end_matches('/') == *p || name.starts_with(&format!("{p}/"))
+            });
             if !inside {
                 return Err(format!("refused: {name} isn't part of a backup"));
             }
@@ -192,7 +224,7 @@ fn check_listing(listing: &str) -> Result<(), String> {
 }
 
 pub(crate) fn delete(name: &str) -> Result<(), String> {
-    if !name.starts_with("enzui-linux-") || !name.ends_with(".tar.zst") || name.contains('/') {
+    if !is_archive_name(name) {
         return Err("not a backup".into());
     }
     std::fs::remove_file(dir().join(name)).map_err(|e| e.to_string())
@@ -221,7 +253,7 @@ mod tests {
 
     #[test]
     fn listing() {
-        let ok = "drwx------ enzui/enzui 0 2026-12-03 03:55 home/enzui/\n-rw-r--r-- root/root 12 2026-12-03 03:55 root/.config/enzui/x.json\nlrwxrwxrwx enzui/enzui 0 2026-12-03 03:55 home/enzui/.local/a -> b c\nhrw-r--r-- enzweb/enzweb 0 2026-12-03 03:55 home/enzweb/a link to home/enzweb/b\n";
+        let ok = "drwx------ enzui/enzui 0 2026-12-03 03:55 home/enzui/\n-rw-r--r-- root/root 12 2026-12-03 03:55 root/.config/enzui/x.json\nlrwxrwxrwx enzui/enzui 0 2026-12-03 03:55 home/enzui/.local/a -> b c\nhrw-r--r-- enzimweb/enzimweb 0 2026-12-03 03:55 home/enzimweb/a link to home/enzimweb/b\n";
         assert!(super::check_listing(ok).is_ok());
         for bad in [
             "-rwsr-xr-x root/root 10 2026-12-03 03:55 home/enzui/su\n",

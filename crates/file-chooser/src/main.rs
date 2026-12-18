@@ -1,13 +1,13 @@
-//! `enzui-file-chooser`: the phone's file chooser, one window per request.
+//! `enzimos-file-chooser`: the phone's file chooser, one window per request.
 //!
-//! The shell's FileChooser portal backend (`portal.rs` in phone-shell) starts it through
-//! `enzui-app-launch`, so it runs as the apps' user and sees only what apps see. The request comes
+//! The shell's FileChooser portal backend (`portal.rs` in enzimos-mobile) starts it through
+//! `enzimos-app-launch`, so it runs as the apps' user and sees only what apps see. The request comes
 //! as one JSON object on stdin; the answer is one JSON object on stdout:
 //!
 //! ```text
 //! in:  {"op": "open" | "open_multiple" | "open_directory" | "save", "title": "…",
 //!       "filters": [{"name": "Images", "patterns": [[0, "*.png"], [1, "image/jpeg"]]}],
-//!       "current_filter": 0, "current_folder": "/home/enzui/Pictures", "current_name": "a.txt"}
+//!       "current_filter": 0, "current_folder": "/home/enzimos/Pictures", "current_name": "a.txt"}
 //! out: {"uris": ["file:///…"], "filter": 0}   or   {"cancelled": true}
 //! ```
 //!

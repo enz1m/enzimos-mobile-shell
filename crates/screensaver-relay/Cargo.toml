@@ -1,11 +1,11 @@
 [package]
-name = "enzui-screensaver-relay"
+name = "enzimos-screensaver-relay"
 version = "0.1.0"
 edition = "2024"
 description = "org.freedesktop.ScreenSaver on the browser's private bus, kept on through the shell's link socket"
 
 [[bin]]
-name = "enzui-screensaver-relay"
+name = "enzimos-screensaver-relay"
 path = "src/main.rs"
 
 [dependencies]

@@ -41,9 +41,9 @@ pub struct DesktopApp {
     pub actions: Vec<(String, String)>,
 }
 
-/// Launchers an entry's Exec may start with before the app itself (`enzui-app-launch`: an enzim app
+/// Launchers an entry's Exec may start with before the app itself (`enzimos-app-launch`: an enzim app
 /// run as the ordinary user, installer/apps.tsv)
-const EXEC_WRAPPERS: [&str; 1] = ["enzui-app-launch"];
+const EXEC_WRAPPERS: [&str; 1] = ["enzimos-app-launch"];
 
 impl DesktopApp {
     /// The program the entry runs (see [`exec_program`])
@@ -53,7 +53,7 @@ impl DesktopApp {
 }
 
 /// The program an Exec line runs: its first word that isn't `env` or a variable (`env A=b …`),
-/// past a launcher like `enzui-app-launch`
+/// past a launcher like `enzimos-app-launch`
 pub fn exec_program(exec: &str) -> &str {
     let mut words = exec.split_whitespace().filter(|w| *w != "env" && !w.contains('='));
     let first = words.next().unwrap_or("");
@@ -443,7 +443,7 @@ fn parse_desktop_file(
     // OnlyShowIn: this session counts as GNOME (GNOME apps are the native set) and enzUI; hides
     // desktop-specific duplicates like gnome-system-monitor-kde.desktop (OnlyShowIn=KDE)
     if !only_show_in.is_empty()
-        && !only_show_in.split(';').any(|d| matches!(d.trim(), "GNOME" | "enzUI" | "X-enzUI"))
+        && !only_show_in.split(';').any(|d| matches!(d.trim(), "GNOME" | "enzUI" | "X-enzUI" | "enzimOS" | "enzimOS-mobile"))
     {
         return None;
     }
@@ -745,7 +745,7 @@ mod exec_program_tests {
         assert_eq!(exec_program("/usr/local/bin/enzim-files %U"), "/usr/local/bin/enzim-files");
         assert_eq!(exec_program("env FOO=1 /usr/bin/pavucontrol %U"), "/usr/bin/pavucontrol");
         assert_eq!(
-            exec_program("/usr/local/bin/enzui-app-launch /usr/local/bin/enzim-photos %f"),
+            exec_program("/usr/local/bin/enzimos-app-launch /usr/local/bin/enzim-photos %f"),
             "/usr/local/bin/enzim-photos"
         );
         assert_eq!(exec_program("/usr/local/bin/enzim-browser-launch"), "/usr/local/bin/enzim-browser-launch");
@@ -802,7 +802,7 @@ pub fn launch_desktop_app(app: &DesktopApp) {
     // Store manages the user's Flatpak installation: demo mode leaves it as the user too
     let store = args.first().is_some_and(|a| Path::new(a).file_name().is_some_and(|n| n == "enzim-store"));
     let mut cmd = if flatpak {
-        let mut c = Command::new("/usr/local/bin/enzui-app-launch");
+        let mut c = Command::new("/usr/local/bin/enzimos-app-launch");
         c.arg(prog);
         c
     } else {
@@ -853,10 +853,10 @@ pub fn launch_desktop_app(app: &DesktopApp) {
     // window, a desktop one in a wide desktop window (enzUI fork: `is_phone()`), live
     cmd.env("ENZ_FORM_FACTOR", "phone");
     // Demo mode (screen recordings): apps keep their config (the theme) but start from a scratch
-    // data / state / cache (~/.cache/enzui-demo), so nothing cached from the real phone shows (and nothing real is
+    // data / state / cache (~/.cache/enzimos-demo), so nothing cached from the real phone shows (and nothing real is
     // overwritten); calls, texts and contacts come made up from the compositor
     if demo && !flatpak && !store {
-        let demo = crate::paths::in_home(".cache/enzui-demo").to_string_lossy().into_owned();
+        let demo = crate::paths::in_home(".cache/enzimos-demo").to_string_lossy().into_owned();
         for (var, dir) in [("XDG_DATA_HOME", "data"), ("XDG_STATE_HOME", "state"), ("XDG_CACHE_HOME", "cache")] {
             // (under HOME, private: a browser refuses a profile in world-writable /tmp)
             let path = format!("{demo}/{dir}");

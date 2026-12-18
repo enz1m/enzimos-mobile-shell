@@ -48,7 +48,7 @@ pub fn lock_desktop() {
         };
         let status = std::process::Command::new("/usr/bin/runuser")
             .args(["-u", "alarm", "--", hyprctl(), "eval"])
-            .arg(r#"hl.dispatch(hl.dsp.event("enzui-command:lock"))"#)
+            .arg(r#"hl.dispatch(hl.dsp.event("enzimos-command:lock"))"#)
             .env_clear()
             .env("PATH", "/usr/bin")
             .env("HOME", "/home/alarm")

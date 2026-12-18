@@ -1,9 +1,9 @@
-//! Permission prompts for the phone services (enzim-phoned asks before an app first uses the
+//! Permission prompts for the phone services (enzimos-phoned asks before an app first uses the
 //! camera, location, messages, contacts, calls, notifications or changes system settings).
 //! The shell serves `dev.enzim.Shell1` → `dev.enzim.Shell1.Consent.Ask(app_id, app_name,
 //! category) → "allow" | "deny" | "later"`; the call waits for the user's answer in a full-screen
 //! dialog. Only the shell process (system UI) offers it. `AskAdmin(app_id, app_name, command)`
-//! asks before a command runs as root for the ordinary user (`sudo` in Terminal; enzim-phoned's
+//! asks before a command runs as root for the ordinary user (`sudo` in Terminal; enzimos-phoned's
 //! admin.rs): shown with the command, asked every time.
 
 use std::collections::HashMap;

@@ -21,7 +21,7 @@ fn history_path() -> PathBuf {
         .filter(|v| v.starts_with('/'))
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(&home).join(".local/state"));
-    base.join("enzui-mobile/battery.json")
+    base.join("enzimos-mobile/battery.json")
 }
 
 /// (unix seconds, level %, charging)

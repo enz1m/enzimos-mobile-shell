@@ -1,9 +1,9 @@
 //! The phone's desktop portal backend: what xdg-desktop-portal asks the system UI for, on the
-//! shell's session bus (`org.freedesktop.impl.portal.desktop.enzuiphone`, selected by
-//! `enzui-phone-portals.conf` with `XDG_CURRENT_DESKTOP=enzUI-phone`).
+//! shell's session bus (`org.freedesktop.impl.portal.desktop.enzimosmobile`, selected by
+//! `enzimos-mobile-portals.conf` with `XDG_CURRENT_DESKTOP=enzimOS-mobile`).
 //!
-//! - FileChooser: one `enzui-file-chooser` window per request, started as the apps' user
-//!   (`enzui-app-launch`), so it sees what apps see; the shell brings it to the front
+//! - FileChooser: one `enzimos-file-chooser` window per request, started as the apps' user
+//!   (`enzimos-app-launch`), so it sees what apps see; the shell brings it to the front
 //! - Settings: light / dark and the accent colour (GTK, Qt and other non-enzUI apps; enzUI apps
 //!   read the shared theme file)
 //! - Access: the shell's full-screen permission prompt, with the request's own text
@@ -22,12 +22,12 @@ use tokio::sync::mpsc;
 use zbus::object_server::SignalEmitter;
 use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
 
-pub const BUS_NAME: &str = "org.freedesktop.impl.portal.desktop.enzuiphone";
+pub const BUS_NAME: &str = "org.freedesktop.impl.portal.desktop.enzimosmobile";
 const PATH: &str = "/org/freedesktop/portal/desktop";
 /// The chooser's window (its Wayland app id)
 pub const CHOOSER_APP_ID: &str = "dev.enzim.FileChooser";
-const CHOOSER: &str = "/usr/local/bin/enzui-file-chooser";
-const APP_LAUNCH: &str = "/usr/local/bin/enzui-app-launch";
+const CHOOSER: &str = "/usr/local/bin/enzimos-file-chooser";
+const APP_LAUNCH: &str = "/usr/local/bin/enzimos-app-launch";
 
 /// What the portal needs the shell's UI for
 #[derive(Debug, Clone)]

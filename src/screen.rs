@@ -74,13 +74,13 @@ pub fn set_running_gpu(g: &iced::system::Graphics) {
 /// "Mali-G78 · MaliSX2 0.7.0": the GPU and the driver the shell draws with: what its renderer
 /// reports, so a driver that was configured but didn't load shows as what took over (software).
 /// Before that is known: the GPU (KGSL's model) and the driver the installer picked
-/// (`/opt/enzui/gpu.env`, installer/gpu/select-driver.sh)
+/// (`/opt/enzimos-mobile/gpu.env`, installer/gpu/select-driver.sh)
 pub fn gpu_fact() -> String {
     if let Some(f) = RUNNING_GPU.get() {
         return f.clone();
     }
     let model = std::fs::read_to_string("/sys/class/kgsl/kgsl-3d0/gpu_model").ok();
-    let env = std::fs::read_to_string("/opt/enzui/gpu.env").unwrap_or_default();
+    let env = std::fs::read_to_string("/opt/enzimos-mobile/gpu.env").unwrap_or_default();
     let driver = env.lines().find_map(|l| l.strip_prefix("ENZ_GPU_DRIVER=")).map(str::trim);
     gpu_fact_from(model.as_deref(), driver)
 }

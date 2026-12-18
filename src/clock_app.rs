@@ -1,4 +1,4 @@
-//! Clock: alarms, world clock, timer, stopwatch (a built-in app, `phone-shell --clock`), and the
+//! Clock: alarms, world clock, timer, stopwatch (a built-in app, `enzimos-mobile --clock`), and the
 //! ringing screen (in the shell, over the lock screen).
 //!
 //! Alarms and timers live on the Android side (EnzAlarms, EnzServices `alarm.*`): AlarmManager
@@ -164,9 +164,9 @@ impl Stopwatch {
         self.banked + self.since.map(|s| s.elapsed().unwrap_or_default()).unwrap_or_default()
     }
 
-    /// The Clock runs as its own process (`phone-shell --clock`): its stopwatch is kept in a
+    /// The Clock runs as its own process (`enzimos-mobile --clock`): its stopwatch is kept in a
     /// file, so the lock screen can show it running and a restarted Clock picks it up again.
-    const FILE: &'static str = "/tmp/enzui-stopwatch.json";
+    const FILE: &'static str = "/tmp/enzimos-stopwatch.json";
 
     pub fn load() -> Stopwatch {
         let ms = |v: &serde_json::Value| Duration::from_millis(v.as_u64().unwrap_or(0));

@@ -2,7 +2,7 @@
 //!
 //! `~/Pictures`, `~/DCIM`, `~/Downloads`, `~/Documents`, `~/Music` and `~/Videos` are bind mounts of
 //! Android's shared storage (magisk_module/link-storage.sh): root's of the FUSE view, the apps'
-//! user's (`/home/enzui`) of the folder behind it, /data/media/0. Files Linux writes there are real
+//! user's (`/home/enzimos`) of the folder behind it, /data/media/0. Files Linux writes there are real
 //! Android files, but MediaProvider doesn't index Linux's writes (root's through FUSE, nor the
 //! ones to the folder behind it): a photo saved or a file downloaded in Linux would be missing from
 //! the Gallery and Android's file pickers (and deleted ones would linger).
@@ -35,7 +35,7 @@ fn links_in(home: &Path) -> Vec<(String, &'static str)> {
         .collect()
 }
 
-/// The linked folders to watch. The apps' user's (`/home/enzui`, binds of the folder behind
+/// The linked folders to watch. The apps' user's (`/home/enzimos`, binds of the folder behind
 /// Android's FUSE view, link-storage.sh) when they are linked: every write lands there, root's
 /// through FUSE included. Else root's (FUSE binds).
 fn links() -> Vec<(String, &'static str)> {
@@ -79,7 +79,7 @@ fn skip_name(name: &OsStr) -> bool {
 }
 
 /// A path in a linked Linux folder as Android names it (`/root/Downloads/x` or
-/// `/home/enzui/Downloads/x` → `/storage/emulated/0/Download/x`)
+/// `/home/enzimos/Downloads/x` → `/storage/emulated/0/Download/x`)
 pub(crate) fn to_android(path: &Path) -> Option<String> {
     let s = path.to_str()?;
     let homes = [crate::paths::home(), PathBuf::from(crate::paths::APPS_HOME)];

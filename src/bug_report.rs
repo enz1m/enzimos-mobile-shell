@@ -10,7 +10,7 @@ use super::*;
 
 /// The Linux side's logs (whichever exist)
 const LINUX_LOGS: &[&str] = &[
-    "/tmp/enzui-link.log",
+    "/tmp/enzimos-link.log",
     "/tmp/enzimos-streaming-speech.log",
     "/tmp/enzimos-inference.log",
     "/tmp/browser.log",
@@ -25,7 +25,7 @@ pub fn collect(utc_offset: i64) -> Result<PathBuf, String> {
     }
     let t = crate::home::local_now(utc_offset);
     let stamp = format!("{:04}{:02}{:02}-{:02}{:02}{:02}", t.year, t.month, t.day, t.hour, t.minute, t.second);
-    let work = PathBuf::from(format!("/tmp/enzui-logs-{stamp}"));
+    let work = PathBuf::from(format!("/tmp/enzimos-logs-{stamp}"));
     let _ = std::fs::remove_dir_all(&work);
     std::fs::create_dir_all(work.join("linux")).map_err(|e| e.to_string())?;
     let _ = Command::new("cp").arg("-r").arg("/androidcache/logs").arg(work.join("android")).status();
@@ -43,7 +43,7 @@ pub fn collect(utc_offset: i64) -> Result<PathBuf, String> {
     let info = format!(
         "collected: {stamp}\n\npackages:\n{pkgs}\n\nmemory:\n{}\nprocesses:\n{}",
         run(&["free", "-h"]),
-        run(&["ps", "-eo", "pid,etime,rss,args"]).lines().filter(|l| l.contains("enz") || l.contains("phone-shell")).collect::<Vec<_>>().join("\n"),
+        run(&["ps", "-eo", "pid,etime,rss,args"]).lines().filter(|l| l.contains("enz") || l.contains("enzimos-mobile")).collect::<Vec<_>>().join("\n"),
     );
     let _ = std::fs::write(work.join("linux/versions.txt"), info);
     let dir = crate::paths::in_home("Documents/enzimOS logs");
@@ -54,7 +54,7 @@ pub fn collect(utc_offset: i64) -> Result<PathBuf, String> {
         .arg("/tmp")
         .arg("-czf")
         .arg(&out)
-        .arg(format!("enzui-logs-{stamp}"))
+        .arg(format!("enzimos-logs-{stamp}"))
         .stdin(Stdio::null())
         .status()
         .map(|s| s.success())

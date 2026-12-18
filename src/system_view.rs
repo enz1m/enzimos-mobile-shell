@@ -64,7 +64,7 @@ pub(crate) struct SysState {
     /// None: not checked; Some(Ok(list)): pending updates; Some(Err): why not
     pub updates: Option<Result<Vec<PendingUpdate>, String>>,
     pub updates_busy: bool,
-    /// the system update (enzui-update): running, done or failed
+    /// the system update (enzimos-update): running, done or failed
     pub update_run: Option<UpdateRun>,
     pub dns_host: String,
     pub tz_query: String,
@@ -84,12 +84,12 @@ pub(crate) struct SysState {
 /// Flatpak, Store) or the Linux system's
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PendingUpdate {
-    pub enzui: bool,
+    pub system: bool,
     pub app: bool,
     pub name: String,
 }
 
-/// The system update's state (`enzui-update status`)
+/// The system update's state (`enzimos-update status`)
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct UpdateRun {
     /// idle | running | done | failed
@@ -124,7 +124,7 @@ pub(crate) enum SysMsg {
     UpdatesChecked(Result<Vec<PendingUpdate>, String>),
     /// The shell's background check (twice a day): what's pending
     AutoUpdatesChecked(Result<Vec<PendingUpdate>, String>),
-    /// install the pending updates (enzui-update start)
+    /// install the pending updates (enzimos-update start)
     StartUpdate,
     /// read the update's state (every second while it runs)
     PollUpdate,
@@ -243,7 +243,7 @@ fn measure_storage() -> Storage {
     let shared = |names: &[&str]| -> Vec<String> {
         names
             .iter()
-            .map(|n| if Path::new(&format!("/home/enzui/{n}")).exists() { format!("/home/enzui/{n}") } else { format!("/root/{n}") })
+            .map(|n| if Path::new(&format!("/home/enzimos/{n}")).exists() { format!("/home/enzimos/{n}") } else { format!("/root/{n}") })
             .collect()
     };
     let media = du(&shared(&["Pictures", "DCIM", "Videos"]), &[]);
@@ -295,7 +295,7 @@ fn enzui_release() -> Option<String> {
         let mut parts = dir.rsplitn(3, '-');
         let (_rel, ver, name) = (parts.next(), parts.next(), parts.next());
         let (Some(ver), Some(name)) = (ver, name) else { continue };
-        if !(name.starts_with("enzui-mobile") || name.starts_with("enzim-")) {
+        if !(name.starts_with("enzimos-") || name.starts_with("enzim-")) {
             continue;
         }
         let stamp = ver.rsplit('.').next().unwrap_or("");
@@ -306,9 +306,9 @@ fn enzui_release() -> Option<String> {
     newest.map(|s| format!("{}-{}-{} {}:{}", &s[0..4], &s[4..6], &s[6..8], &s[8..10], &s[10..12]))
 }
 
-const UPDATER: &str = "/usr/local/bin/enzui-update";
+const UPDATER: &str = "/usr/local/bin/enzimos-update";
 
-/// `enzui-update <args>`: its output, or why it failed
+/// `enzimos-update <args>`: its output, or why it failed
 fn updater(args: &[&str]) -> Result<String, String> {
     let out = std::process::Command::new(UPDATER)
         .args(args)
@@ -372,7 +372,7 @@ impl PhoneShell {
     }
 }
 
-/// Pending updates (enzui-update check: a private copy of the package lists, nothing installed)
+/// Pending updates (enzimos-update check: a private copy of the package lists, nothing installed)
 fn check_updates() -> Result<Vec<PendingUpdate>, String> {
     if std::path::Path::new(UPDATER).exists() {
         return Ok(updater(&["check"])?
@@ -380,21 +380,21 @@ fn check_updates() -> Result<Vec<PendingUpdate>, String> {
             .filter_map(|l| {
                 let mut f = l.split('\t');
                 let kind = f.next()?;
-                Some(PendingUpdate { enzui: kind == "enzui", app: kind == "app", name: f.next()?.to_owned() })
+                Some(PendingUpdate { system: kind == "system", app: kind == "app", name: f.next()?.to_owned() })
             })
             .collect());
     }
     check_updates_pacman()
 }
 
-/// Without enzui-update (enzUI deployed from a computer): Arch's pending updates, checkupdates' way
+/// Without enzimos-update (enzUI deployed from a computer): Arch's pending updates, checkupdates' way
 fn check_updates_pacman() -> Result<Vec<PendingUpdate>, String> {
-    let tmp = Path::new("/tmp/enzui-checkupdates");
+    let tmp = Path::new("/tmp/enzimos-checkupdates");
     let _ = std::fs::remove_dir_all(tmp);
     std::fs::create_dir_all(tmp).map_err(|e| e.to_string())?;
     std::os::unix::fs::symlink("/var/lib/pacman/local", tmp.join("local")).map_err(|e| e.to_string())?;
     let sync = std::process::Command::new("pacman")
-        .args(["-Sy", "--dbpath", "/tmp/enzui-checkupdates", "--logfile", "/dev/null"])
+        .args(["-Sy", "--dbpath", "/tmp/enzimos-checkupdates", "--logfile", "/dev/null"])
         .stdin(std::process::Stdio::null())
         .output()
         .map_err(|e| e.to_string())?;
@@ -403,13 +403,13 @@ fn check_updates_pacman() -> Result<Vec<PendingUpdate>, String> {
         return Err("Couldn't reach the package servers".to_owned());
     }
     let out = std::process::Command::new("pacman")
-        .args(["-Qu", "--dbpath", "/tmp/enzui-checkupdates"])
+        .args(["-Qu", "--dbpath", "/tmp/enzimos-checkupdates"])
         .output()
         .map_err(|e| e.to_string())?;
     let _ = std::fs::remove_dir_all(tmp);
     Ok(String::from_utf8_lossy(&out.stdout)
         .lines()
-        .filter_map(|l| l.split_whitespace().next().map(|n| PendingUpdate { enzui: false, app: false, name: n.to_owned() }))
+        .filter_map(|l| l.split_whitespace().next().map(|n| PendingUpdate { system: false, app: false, name: n.to_owned() }))
         .collect())
 }
 
@@ -520,7 +520,7 @@ impl PhoneShell {
                     async move {
                         tokio::task::spawn_blocking(move || {
                             // the apps let go of their files first (they'd write theirs back)
-                            for user in ["enzui", "enzweb"] {
+                            for user in ["enzimos", "enzimweb"] {
                                 let _ = std::process::Command::new("pkill").args(["-u", user]).status();
                             }
                             std::thread::sleep(Duration::from_millis(600));
@@ -675,12 +675,12 @@ impl PhoneShell {
                     return Task::none();
                 }
                 self.update_announced = signature;
-                let enzui = system.iter().filter(|u| u.enzui).count();
-                let linux = system.len() - enzui;
-                let what = match (enzui, linux) {
+                let ours = system.iter().filter(|u| u.system).count();
+                let linux = system.len() - ours;
+                let what = match (ours, linux) {
                     (0, l) => format!("{l} Linux package update{}", if l == 1 { "" } else { "s" }),
-                    (e, 0) => format!("{e} enzUI update{}", if e == 1 { "" } else { "s" }),
-                    (e, l) => format!("{e} enzUI and {l} Linux update{}", if e + l == 1 { "" } else { "s" }),
+                    (e, 0) => format!("{e} enzimOS update{}", if e == 1 { "" } else { "s" }),
+                    (e, l) => format!("{e} enzimOS and {l} Linux update{}", if e + l == 1 { "" } else { "s" }),
                 };
                 let posted = self.post_shell_notification(
                     UPDATE_NOTIF,
@@ -1308,7 +1308,7 @@ impl PhoneShell {
                 if self.dictation_ok {
                     "The microphone above the keys: what you say is typed, word by word in English. Recognised on the phone; nothing is sent anywhere"
                 } else {
-                    "Needs the on-device AI package (enzui-mobile-ai)"
+                    "Needs the on-device AI package (enzimos-mobile-ai)"
                 },
                 "mic",
                 self.dictation_ok && self.config.keyboard_voice,
@@ -1352,7 +1352,7 @@ impl PhoneShell {
         if let Some(card) = self.sys_card(vec![self.sys_android_row("globe", "Languages & region", sub, "locale")]) {
             col = col.push(self.st_section("Language & region")).push(card);
         }
-        col.push(self.st_note("enzUI and the enzim apps are in English for now.")).into()
+        col.push(self.st_note("enzimOS and the enzim apps are in English for now.")).into()
     }
 
     pub(crate) fn view_storage_page(&self) -> Element<'_, Message> {
@@ -1460,7 +1460,7 @@ impl PhoneShell {
             let label = format!("{} {}:{}", &when[..10], &when[11..13], &when[13..15]);
             linux = linux.push(self.st_divider()).push(
                 enz_preferences_row(label)
-                    .subtitle(if armed { "Tap Restore again: the apps close and enzUI restarts".to_owned() } else { size(a.bytes) })
+                    .subtitle(if armed { "Tap Restore again: the apps close and enzimOS restarts".to_owned() } else { size(a.bytes) })
                     .icon("history")
                     .tokens(mobile_pref_row_tokens())
                     .action(if armed { "Restore?" } else { "Restore" }, Message::Sys(SysMsg::RestoreTap(a.name.clone())))
@@ -1480,7 +1480,7 @@ impl PhoneShell {
             col = col.push(self.st_note(s.clone()));
         }
         col.push(self.st_note(
-            "Kept in Documents › enzUI backups (Android's storage: it outlives reinstalling enzUI, and Android's backup can include it). \
+            "Kept in Documents › enzimOS backups (Android's storage: it outlives reinstalling enzimOS, and Android's backup can include it). \
              Shared folders are Android's already; caches stay out. Saved passwords open only on the phone that saved them.",
         ))
         .into()
@@ -1499,15 +1499,15 @@ impl PhoneShell {
                 .push(self.st_section("Android"))
                 .push(card)
                 // (an Android update replaces the boot image, and with it the root enzUI runs on)
-                .push(self.st_note("Android's own system updates are off for now: they haven't been tested with enzUI."));
+                .push(self.st_note("Android's own system updates are off for now: they haven't been tested with enzimOS."));
         }
-        // enzimOS Mobile: one update for enzUI and its Linux system (enzui-update)
+        // enzimOS Mobile: one update for enzUI and its Linux system (enzimos-update)
         let has_updater = std::path::Path::new(UPDATER).exists();
         let linux_info = self.system.linux.as_ref();
         let mut sys = column![].spacing(4);
         let release = linux_info.and_then(|l| l.enzui_release.clone());
         sys = sys.push(self.fact_row(
-            "enzUI",
+            "enzimOS",
             match &release {
                 Some(r) => format!("Alpha · {r} UTC"),
                 None => "Installed from a computer".to_owned(),
@@ -1557,7 +1557,7 @@ impl PhoneShell {
                 sys = sys.push(self.st_action_row(
                     "rotate-cw",
                     "Restart to finish",
-                    Some("Installs the new enzUI app on Android's side, then restarts the phone".to_owned()),
+                    Some("Installs the new enzimOS app on Android's side, then restarts the phone".to_owned()),
                     StTone::Accent,
                     Message::Sys(SysMsg::FinishUpdate),
                 ));
@@ -1565,7 +1565,7 @@ impl PhoneShell {
             Some("done") if run.unwrap().shell_restart => {
                 sys = sys.push(self.st_action_row(
                     "rotate-cw",
-                    "Restart enzUI",
+                    "Restart enzimOS",
                     Some("Starts the new version (open apps close)".to_owned()),
                     StTone::Accent,
                     Message::Sys(SysMsg::RestartShell),
@@ -1579,13 +1579,13 @@ impl PhoneShell {
                 // the system's updates; the enzim apps' come along (one pacman upgrade) until they
                 // are Flatpaks, which update in Store
                 let apps = pending.iter().filter(|u| u.app).count();
-                let enzui = pending.iter().filter(|u| u.enzui).count();
-                let linux = pending.len() - enzui - apps;
-                let what = match (enzui, linux) {
+                let ours = pending.iter().filter(|u| u.system).count();
+                let linux = pending.len() - ours - apps;
+                let what = match (ours, linux) {
                     (0, 0) => format!("{apps} app update{}", if apps == 1 { "" } else { "s" }),
                     (0, l) => format!("{l} Linux update{}", if l == 1 { "" } else { "s" }),
-                    (e, 0) => format!("{e} enzUI update{}", if e == 1 { "" } else { "s" }),
-                    (e, l) => format!("{e} enzUI, {l} Linux"),
+                    (e, 0) => format!("{e} enzimOS update{}", if e == 1 { "" } else { "s" }),
+                    (e, l) => format!("{e} enzimOS, {l} Linux"),
                 };
                 sys = sys.push(self.st_action_row(
                     "download",
@@ -1594,8 +1594,8 @@ impl PhoneShell {
                     StTone::Accent,
                     if has_updater { Message::Sys(SysMsg::StartUpdate) } else { Message::Noop },
                 ));
-                let mut names: Vec<&str> = pending.iter().filter(|u| u.enzui).map(|u| u.name.as_str()).collect();
-                names.extend(pending.iter().filter(|u| !u.enzui && !u.app).map(|u| u.name.as_str()));
+                let mut names: Vec<&str> = pending.iter().filter(|u| u.system).map(|u| u.name.as_str()).collect();
+                names.extend(pending.iter().filter(|u| !u.system && !u.app).map(|u| u.name.as_str()));
                 let more = names.len().saturating_sub(12);
                 let mut list = names.into_iter().take(12).collect::<Vec<_>>().join(", ");
                 if more > 0 {
@@ -1604,7 +1604,7 @@ impl PhoneShell {
                 if !list.is_empty() {
                     notes.push(format!("{list}."));
                 }
-                if apps > 0 && enzui + linux > 0 {
+                if apps > 0 && ours + linux > 0 {
                     notes.push(format!(
                         "Includes {apps} enzim app update{}: they come with the system until the apps move to Store.",
                         if apps == 1 { "" } else { "s" }
@@ -1631,9 +1631,9 @@ impl PhoneShell {
             col = col.push(self.st_note(n));
         }
         col.push(self.st_note(if has_updater {
-            "The system: enzUI and its Linux system (Arch Linux ARM), from enzimOS Mobile's alpha channel. Apps update in Store."
+            "The system: enzimOS and its Linux system (Arch Linux ARM), from enzimOS Mobile's alpha channel. Apps update in Store."
         } else {
-            "This phone's enzUI was installed from a computer: run installer/install.sh enzui to move it to the update channel."
+            "This phone's enzimOS was installed from a computer: run installer/install.sh system to move it to the update channel."
         }))
         .into()
     }
@@ -1641,7 +1641,7 @@ impl PhoneShell {
     pub(crate) fn view_reset_page(&self) -> Element<'_, Message> {
         let armed = self.system.reset_armed.is_some_and(|t| t.elapsed() < Duration::from_secs(5));
         let mut col = column![
-            self.st_section("enzUI"),
+            self.st_section("enzimOS"),
             self.st_card(self.st_action_row(
                 "rotate-ccw",
                 if armed { "Tap again to reset" } else { "Reset settings" },
@@ -1658,7 +1658,7 @@ impl PhoneShell {
             self.st_action_row(
                 "triangle-alert",
                 "Erase all data (factory reset)",
-                Some("Android asks first. Everything goes, the Linux system and enzUI included.".to_owned()),
+                Some("Android asks first. Everything goes, the Linux system and enzimOS included.".to_owned()),
                 StTone::Destructive,
                 Message::Sys(SysMsg::OpenAndroid(c.to_owned())),
             )
@@ -1737,11 +1737,11 @@ impl PhoneShell {
             .push(self.st_card(screen))
             .push(self.st_section("Animations"))
             .push(self.st_card(anim))
-            .push(self.st_note("enzUI's own animations: Display → Reduce Motion."));
+            .push(self.st_note("enzimOS's own animations: Display → Reduce Motion."));
         if let Some(card) = self.sys_card(vec![self.sys_android_row("sliders-horizontal", "All developer options", "Android's page", "dev")]) {
             col = col.push(card);
         }
-        col.push(self.st_note("Logs: /data/local/tmp/phone-shell.log (the shell), adb logcat (Android).")).into()
+        col.push(self.st_note("Logs: /data/local/tmp/enzimos-mobile.log (the shell), adb logcat (Android).")).into()
     }
 }
 

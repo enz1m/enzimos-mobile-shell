@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 const SOCKET: &str = "/tmp/pulse/native";
 const CONFIG: &str = "\
-# Written by phone-shell (audio.rs) — Linux sound → Android
+# Written by enzimos-mobile (audio.rs) — Linux sound → Android
 load-module module-pipe-sink file=/androidcache/audio.fifo sink_name=android format=s16le rate=48000 channels=2 use_system_clock_for_timing=yes sink_properties=device.description=Phone
 load-module module-native-protocol-unix auth-anonymous=1
 load-module module-pipe-source file=/androidcache/mic.fifo source_name=android_mic format=s16le rate=48000 channels=1 source_properties=device.description=Microphone
@@ -18,7 +18,7 @@ set-default-source android_mic
 ";
 
 /// The microphone sources (Android's mic through a FIFO each, written only while an app
-/// records; see enzim-phoned): normal, for calls (echo / noise cancelling), unprocessed
+/// records; see enzimos-phoned): normal, for calls (echo / noise cancelling), unprocessed
 const MIC_SOURCES: [(&str, &str, &str); 3] = [
     ("android_mic", "/androidcache/mic.fifo", "Microphone"),
     ("android_mic_voice", "/androidcache/mic_voice.fifo", "Microphone (calls: echo and noise cancelling)"),
@@ -33,7 +33,7 @@ pub fn ensure_pulseaudio() {
             return;
         }
         let home = crate::paths::home().to_string_lossy().into_owned();
-        let path = PathBuf::from(home).join(".config/enzui-mobile/pulse.pa");
+        let path = PathBuf::from(home).join(".config/enzimos-mobile/pulse.pa");
         if let Some(dir) = path.parent() {
             let _ = std::fs::create_dir_all(dir);
         }

@@ -524,7 +524,7 @@ impl Default for ShellConfig {
     }
 }
 
-/// `$XDG_CONFIG_HOME/enzui-mobile/settings.json` (desktop parity: `enzimos-shell/settings.json`)
+/// `$XDG_CONFIG_HOME/enzimos-mobile/settings.json` (desktop parity: `enzimos-shell/settings.json`)
 fn default_keyboard_languages() -> Vec<String> {
     vec!["en".to_owned()]
 }
@@ -540,13 +540,13 @@ pub fn config_path() -> PathBuf {
         .filter(|v| v.starts_with('/'))
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(&home).join(".config"));
-    base.join("enzui-mobile/settings.json")
+    base.join("enzimos-mobile/settings.json")
 }
 
 /// Pre-XDG location, read once for migration
 fn legacy_config_path() -> PathBuf {
     let home = crate::paths::home().to_string_lossy().into_owned();
-    PathBuf::from(home).join(".config/phone-shell/state.json")
+    PathBuf::from(home).join(".config/enzimos-mobile/state.json")
 }
 
 pub fn load_config() -> ShellConfig {

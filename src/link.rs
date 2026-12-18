@@ -1,4 +1,4 @@
-//! Phone Link with enzimOS computers: the shell keeps `enzui-link` (services/enzui-link) running and
+//! Phone Link with enzimOS computers: the shell keeps `enzimos-link` (services/enzimos-link) running and
 //! shows it in Settings → Phone Link. The service does the work (pairing, notifications, clipboard,
 //! files, texts); a crash there costs Phone Link only, and the shell starts it again.
 
@@ -13,15 +13,15 @@ use serde_json::{Value, json};
 use super::*;
 use iced::widget::{column, text_input};
 
-const SERVICE: &str = "/usr/local/bin/enzui-link";
-const CONTROL: &str = "/tmp/enzui-link/control.sock";
+const SERVICE: &str = "/usr/local/bin/enzimos-link";
+const CONTROL: &str = "/tmp/enzimos-link/control.sock";
 
 /// The service the shell started, and when (restarts are spaced out when it keeps failing)
 static CHILD: Mutex<Option<(std::process::Child, Instant, u32)>> = Mutex::new(None);
 
 /// Keep the service running (cheap when it runs: a look at the child)
 pub fn ensure() {
-    supervise(&CHILD, SERVICE, CONTROL, "/tmp/enzui-link.log");
+    supervise(&CHILD, SERVICE, CONTROL, "/tmp/enzimos-link.log");
 }
 
 /// A service the shell keeps running: started again when it ends, spaced out when it keeps
@@ -274,7 +274,7 @@ impl PhoneShell {
         let Some(st) = &self.link_status else {
             return column![
                 text("Phone Link isn't running yet.").size(14.0).color(p.text),
-                text("It starts with the phone; if it doesn't come up, its log is /tmp/enzui-link.log.").size(12.0).color(p.text_subtle),
+                text("It starts with the phone; if it doesn't come up, its log is /tmp/enzimos-link.log.").size(12.0).color(p.text_subtle),
             ]
             .spacing(6)
             .into();

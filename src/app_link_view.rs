@@ -1,5 +1,5 @@
 //! Settings → Connected Devices → App Link: this phone's Android apps in windows on a PC on the
-//! same Wi-Fi (the phone's `AppStream` server, the PC's `enz-applink` client; tools/applink).
+//! same Wi-Fi (the phone's `AppStream` server, the PC's `enzim-applink` client; tools/applink).
 
 use super::*;
 use iced::widget::{column, container};
@@ -77,7 +77,7 @@ impl PhoneShell {
         if on {
             page = page.push(
                 container(
-                    enz_text("On the PC open App Link (enz-applink), then enter this address and code once. Each app opens in its own window; resize it and the app follows.")
+                    enz_text("On the PC open App Link (enzim-applink), then enter this address and code once. Each app opens in its own window; resize it and the app follows.")
                         .size(TextSize::Caption)
                         .tone(TextTone::Muted)
                         .into_element(),

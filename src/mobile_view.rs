@@ -312,7 +312,7 @@ impl PhoneShell {
             column![
                 enz_preferences_row("Messages app")
                     .subtitle(if info.sms_app {
-                        "enzUI Messages receives and sends texts"
+                        "Chats receives and sends texts"
                     } else {
                         "Another app handles texts"
                     })

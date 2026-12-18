@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-/// The apps' user and its runtime folder (enzui-app-launch; docs/SECURITY.md)
+/// The apps' user and its runtime folder (enzimos-app-launch; docs/SECURITY.md)
 const APPS_UID: u32 = 5900;
 const SOCKET_DIR: &str = "/run/user/5900/enzui-activity";
 const MAX_FRAME: usize = 32768;

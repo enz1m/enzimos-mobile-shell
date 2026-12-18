@@ -43,7 +43,7 @@ pub enum RemMsg {
 }
 
 fn path() -> PathBuf {
-    crate::paths::in_home(".local/state/enzui-mobile/reminders.json")
+    crate::paths::in_home(".local/state/enzimos-mobile/reminders.json")
 }
 
 pub fn load() -> Vec<Reminder> {

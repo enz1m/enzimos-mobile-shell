@@ -734,7 +734,7 @@ impl PhoneShell {
 
         let lock_group = enz_preferences_group(
             column![
-                enz_preferences_row("enzUI Lock Screen")
+                enz_preferences_row("Lock screen")
                     .subtitle("Show lockscreen automatically when screen turns off")
                     .icon("lock")
                     .tokens(row_toks)

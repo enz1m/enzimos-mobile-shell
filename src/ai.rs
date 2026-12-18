@@ -22,7 +22,7 @@ const PHONE_MODEL_SHA: &str = "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee
 pub const PHONE_MODEL_BYTES: u64 = 1_117_320_736;
 
 fn dir() -> PathBuf {
-    crate::paths::in_home(".config/enzui-mobile")
+    crate::paths::in_home(".config/enzimos-mobile")
 }
 
 fn key_path() -> PathBuf {

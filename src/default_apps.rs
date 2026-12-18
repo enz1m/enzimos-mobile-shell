@@ -1,6 +1,6 @@
 //! Settings → Apps → Default apps: which Linux app opens web links, mail, folders, pictures,
 //! videos, music, PDFs and text. The choice goes into `mimeapps.list` (`[Default Applications]`)
-//! of both the shell's user and the apps' user (enzui), so the shell's hand-overs and the apps'
+//! of both the shell's user and the apps' user (enzimos), so the shell's hand-overs and the apps'
 //! own `xdg-open` agree.
 
 use std::collections::BTreeMap;
@@ -183,9 +183,9 @@ pub(crate) fn set(key: &str, id: &str) -> Result<(), String> {
         std::fs::rename(&tmp, &path).map_err(|e| e.to_string())?;
         // the apps' user owns its own file
         if home == Path::new(crate::paths::APPS_HOME) {
-            let _ = std::process::Command::new("chown").args(["enzui:enzui", &path.to_string_lossy()]).status();
+            let _ = std::process::Command::new("chown").args(["enzimos:enzimos", &path.to_string_lossy()]).status();
             if let Some(dir) = path.parent() {
-                let _ = std::process::Command::new("chown").args(["enzui:enzui", &dir.to_string_lossy()]).status();
+                let _ = std::process::Command::new("chown").args(["enzimos:enzimos", &dir.to_string_lossy()]).status();
             }
         }
     }

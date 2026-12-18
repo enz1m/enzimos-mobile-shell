@@ -970,11 +970,59 @@ dependencies = [
 ]
 
 [[package]]
-name = "enzim-phone"
+name = "enzimos-file-chooser"
+version = "0.1.0"
+dependencies = [
+ "enzui-core",
+ "enzui-theme",
+ "enzui-widgets",
+ "iced",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "enzimos-mobile"
+version = "0.1.0"
+dependencies = [
+ "emojis",
+ "enzimos-phone",
+ "enzui-core",
+ "enzui-icons",
+ "enzui-theme",
+ "enzui-widgets",
+ "futures",
+ "iced",
+ "image",
+ "libc",
+ "log",
+ "serde",
+ "serde_json",
+ "shell-bridge",
+ "shell-fonts",
+ "shell-keyboard",
+ "shell-palette",
+ "shell-time",
+ "tokio",
+ "ttf-parser",
+ "zbus",
+]
+
+[[package]]
+name = "enzimos-phone"
 version = "1.9.0"
 dependencies = [
  "serde",
  "serde_json",
+ "zbus",
+]
+
+[[package]]
+name = "enzimos-screensaver-relay"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "tokio",
  "zbus",
 ]
 
@@ -1044,18 +1092,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "enzui-file-chooser"
-version = "0.1.0"
-dependencies = [
- "enzui-core",
- "enzui-theme",
- "enzui-widgets",
- "iced",
- "serde",
- "serde_json",
-]
-
-[[package]]
 name = "enzui-icons"
 version = "0.3.0-alpha.1"
 source = "git+https://github.com/enz1m/enzui.git?rev=b50af6445029a4d2d855f4153a29f77293572820#b50af6445029a4d2d855f4153a29f77293572820"
@@ -1064,15 +1100,6 @@ source = "git+https://github.com/enz1m/enzui.git?rev=b50af6445029a4d2d855f4153a2
 name = "enzui-parent-lease"
 version = "0.3.0-alpha.1"
 source = "git+https://github.com/enz1m/enzui.git?rev=b50af6445029a4d2d855f4153a29f77293572820#b50af6445029a4d2d855f4153a29f77293572820"
-
-[[package]]
-name = "enzui-screensaver-relay"
-version = "0.1.0"
-dependencies = [
- "libc",
- "tokio",
- "zbus",
-]
 
 [[package]]
 name = "enzui-security"
@@ -3421,33 +3448,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c6fd9027e2d9319be6349febd1db4e8d02aa544921200c9b777720ac34a3aa89"
 dependencies = [
  "siphasher",
-]
-
-[[package]]
-name = "phone-shell"
-version = "0.1.0"
-dependencies = [
- "emojis",
- "enzim-phone",
- "enzui-core",
- "enzui-icons",
- "enzui-theme",
- "enzui-widgets",
- "futures",
- "iced",
- "image",
- "libc",
- "log",
- "serde",
- "serde_json",
- "shell-bridge",
- "shell-fonts",
- "shell-keyboard",
- "shell-palette",
- "shell-time",
- "tokio",
- "ttf-parser",
- "zbus",
 ]
 
 [[package]]

@@ -1,6 +1,6 @@
 //! The share sheet (Android's Sharesheet / iOS's share sheet): a screenshot, a recording, a file or a
 //! piece of text, from the shell (its notifications' Share) or from an Android app's share menu
-//! ("enzUI": EnzOpen in the app), goes to
+//! ("enzimOS": EnzOpen in the app), goes to
 //! - a person: the contacts and the people texted lately; a picture message (the files) or a text,
 //!   with a line of your own, sent from here
 //! - a Linux app that opens its type (its desktop entry's MimeType): the file opens there, as a

@@ -1,5 +1,5 @@
-//! Quick Share with Android phones (their own nearby sharing): the shell keeps `enzui-quickshare`
-//! (services/enzui-quickshare, a GPL-3.0 program of its own) running while it is on. Android phones
+//! Quick Share with Android phones (their own nearby sharing): the shell keeps `enzimos-quickshare`
+//! (services/enzimos-quickshare, a GPL-3.0 program of its own) running while it is on. Android phones
 //! on the same network see this phone in their share sheet; each transfer waits for Accept here,
 //! its PIN shown to compare. The share sheet offers the Android phones it sees. A failure there
 //! costs Quick Share only.
@@ -11,8 +11,8 @@ use serde_json::{Value, json};
 
 use super::*;
 
-const SERVICE: &str = "/usr/local/bin/enzui-quickshare";
-const CONTROL: &str = "/tmp/enzui-quickshare/control.sock";
+const SERVICE: &str = "/usr/local/bin/enzimos-quickshare";
+const CONTROL: &str = "/tmp/enzimos-quickshare/control.sock";
 
 static CHILD: Mutex<Option<(std::process::Child, Instant, u32)>> = Mutex::new(None);
 
@@ -21,7 +21,7 @@ pub const QS_NOTIF: u32 = crate::screenshot::SHELL_NOTIF_BASE + 11;
 
 /// Off: this file exists (Settings and the shell are separate processes)
 fn off_flag() -> std::path::PathBuf {
-    crate::paths::home().join(".local/state/enzui-mobile/quickshare-off")
+    crate::paths::home().join(".local/state/enzimos-mobile/quickshare-off")
 }
 
 pub fn enabled() -> bool {
@@ -31,7 +31,7 @@ pub fn enabled() -> bool {
 /// Keep the service running while Quick Share is on (the shell's tick)
 pub fn ensure() {
     if enabled() {
-        crate::link::supervise(&CHILD, SERVICE, CONTROL, "/tmp/enzui-quickshare.log");
+        crate::link::supervise(&CHILD, SERVICE, CONTROL, "/tmp/enzimos-quickshare.log");
     }
 }
 

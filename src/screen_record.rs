@@ -1,7 +1,7 @@
 //! Screen recording (Android's / iOS's): the Control Center's Screen record tile opens its options
 //! (sound: none, the microphone, or what the phone plays), a 3 s countdown in the status bar,
 //! then the whole screen is recorded until the red chip in the status bar, the tile or the
-//! ongoing notification stops it. The recording itself is `enzui-screenrecord` (installer/media):
+//! ongoing notification stops it. The recording itself is `enzimos-screenrecord` (installer/media):
 //! Android's screen mirrored straight into the hardware H.264 encoder, an MP4 in Movies › Screen
 //! recordings (~/Videos › Screen recordings here, Android's gallery there).
 
@@ -16,7 +16,7 @@ pub const RECORDING_NOTIF: u32 = SHELL_NOTIF_BASE + 2;
 /// "Screen recording saved" (open, share, delete)
 pub const SAVED_NOTIF: u32 = SHELL_NOTIF_BASE + 3;
 
-const TOOL: &str = "/usr/local/bin/enzui-screenrecord";
+const TOOL: &str = "/usr/local/bin/enzimos-screenrecord";
 
 /// What is recorded with the picture
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

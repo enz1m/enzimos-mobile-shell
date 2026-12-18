@@ -11,7 +11,7 @@ fn icons_dir() -> PathBuf {
     crate::paths::in_home(".local/share/icons")
 }
 /// The browser's favicon cache: the only place an icon may be read from
-const FAVICONS: &str = "/home/enzweb/.cache/enzim-browser/favicons";
+const FAVICONS: &str = "/home/enzimweb/.cache/enzim-browser/favicons";
 
 /// A stable id for an address (FNV-1a)
 fn key(url: &str) -> String {

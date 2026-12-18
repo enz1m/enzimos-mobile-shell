@@ -1,6 +1,6 @@
 //! Settings, Phone, Clock, Recorder, Reminders and Passwords as their own enzUI apps.
 //!
-//! The same binary runs as `phone-shell --settings[=<req>]`, `--phone[=<req>]`, `--clock` …: one
+//! The same binary runs as `enzimos-mobile --settings[=<req>]`, `--phone[=<req>]`, `--clock` …: one
 //! normal app window (app id `enzui-<kind>`) showing that app, nothing
 //! of the shell (no home / bars / panels, no notification server, no app lifecycle, no gesture
 //! handling). It is a regular app to the compositor: it opens with the app animation, has its
@@ -289,7 +289,7 @@ pub fn page_requests() -> Subscription<Message> {
 /// running shell, `current_exe` reads "<path> (deleted)", which can't be started: the installed
 /// file at the same path is the one to run.
 fn own_exe() -> std::path::PathBuf {
-    const INSTALLED: &str = "/usr/local/bin/phone-shell";
+    const INSTALLED: &str = "/usr/local/bin/enzimos-mobile";
     match std::env::current_exe() {
         Ok(p) => {
             let s = p.to_string_lossy();

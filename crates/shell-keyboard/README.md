@@ -10,7 +10,7 @@ learning from the user, and glide typing. Pure Rust; the only dependency is
 ```rust
 use shell_keyboard::{strip, Context, Engine, Field, Input, Key, Layout, Rect};
 
-let mut engine = Engine::new("/usr/share/enzui/keyboard");   // holds <lang>.dict
+let mut engine = Engine::new("/usr/share/enzimos-mobile/keyboard");   // holds <lang>.dict
 engine.set_languages(&["en", "de"])?;                        // ~40-60 ms per language
 engine.load_user_model(&user_path);                          // false: missing/damaged, starts empty
 engine.set_layout(Some(Layout::new(keys)));                  // letter keys + rects, once per layout

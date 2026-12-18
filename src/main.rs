@@ -929,7 +929,7 @@ struct PhoneShell {
     /// The app a file chooser (portal) was opened over: in front again when it answers
     chooser_return_to: Option<u32>,
     /// Settings → App permissions
-    perms: Vec<enzim_phone::PermissionEntry>,
+    perms: Vec<enzimos_phone::PermissionEntry>,
     call_dtmf_log: String,
     /// Call screening on the call now (call_screen.rs)
     screening: Option<call_screen::Session>,
@@ -1001,26 +1001,26 @@ impl PhoneShell {
 
     fn title(&self, id: window::Id) -> String {
         match self.windows.get(&id) {
-            Some(ShellWindowKind::StatusBar) => "phone-shell:status-bar".to_owned(),
-            Some(ShellWindowKind::NavBar) => "phone-shell:nav-bar".to_owned(),
-            Some(ShellWindowKind::Home) => "phone-shell:home".to_owned(),
-            Some(ShellWindowKind::Shade) => "phone-shell:shade".to_owned(),
-            Some(ShellWindowKind::Drawer) => "phone-shell:drawer".to_owned(),
-            Some(ShellWindowKind::Osk) => "phone-shell:osk".to_owned(),
-            Some(ShellWindowKind::Switcher) => "phone-shell:switcher".to_owned(),
-            Some(ShellWindowKind::SwitcherLabels) => "phone-shell:switcher-labels".to_owned(),
-            Some(ShellWindowKind::Hud) => "phone-shell:hud".to_owned(),
-            Some(ShellWindowKind::HudWide) => "phone-shell:hud-wide".to_owned(),
-            Some(ShellWindowKind::Preview) => "phone-shell:preview".to_owned(),
-            Some(ShellWindowKind::Banner) => "phone-shell:banner".to_owned(),
-            Some(ShellWindowKind::Toast) => "phone-shell:toast".to_owned(),
-            Some(ShellWindowKind::Prompt) => "phone-shell:prompt".to_owned(),
-            Some(ShellWindowKind::BackLeft) => "phone-shell:back-l".to_owned(),
-            Some(ShellWindowKind::BackRight) => "phone-shell:back-r".to_owned(),
+            Some(ShellWindowKind::StatusBar) => "dev.enzim.MobileShell:status-bar".to_owned(),
+            Some(ShellWindowKind::NavBar) => "dev.enzim.MobileShell:nav-bar".to_owned(),
+            Some(ShellWindowKind::Home) => "dev.enzim.MobileShell:home".to_owned(),
+            Some(ShellWindowKind::Shade) => "dev.enzim.MobileShell:shade".to_owned(),
+            Some(ShellWindowKind::Drawer) => "dev.enzim.MobileShell:drawer".to_owned(),
+            Some(ShellWindowKind::Osk) => "dev.enzim.MobileShell:osk".to_owned(),
+            Some(ShellWindowKind::Switcher) => "dev.enzim.MobileShell:switcher".to_owned(),
+            Some(ShellWindowKind::SwitcherLabels) => "dev.enzim.MobileShell:switcher-labels".to_owned(),
+            Some(ShellWindowKind::Hud) => "dev.enzim.MobileShell:hud".to_owned(),
+            Some(ShellWindowKind::HudWide) => "dev.enzim.MobileShell:hud-wide".to_owned(),
+            Some(ShellWindowKind::Preview) => "dev.enzim.MobileShell:preview".to_owned(),
+            Some(ShellWindowKind::Banner) => "dev.enzim.MobileShell:banner".to_owned(),
+            Some(ShellWindowKind::Toast) => "dev.enzim.MobileShell:toast".to_owned(),
+            Some(ShellWindowKind::Prompt) => "dev.enzim.MobileShell:prompt".to_owned(),
+            Some(ShellWindowKind::BackLeft) => "dev.enzim.MobileShell:back-l".to_owned(),
+            Some(ShellWindowKind::BackRight) => "dev.enzim.MobileShell:back-r".to_owned(),
             Some(ShellWindowKind::SettingsApp) => {
                 settings_app::app_kind().map(|k| k.title()).unwrap_or("Settings").to_owned()
             }
-            None => "phone-shell".to_owned(),
+            None => "enzimos-mobile".to_owned(),
         }
     }
 
@@ -1393,7 +1393,7 @@ impl PhoneShell {
     // -------------------------------------------------------------------------
 
     // -------------------------------------------------------------------------
-    // 3. enzUI Mobile Homescreen (Edge-to-Edge Wallpaper + Liquid Glass Dock + Live Drag Reorder!)
+    // 3. enzimOS Mobile Homescreen (Edge-to-Edge Wallpaper + Liquid Glass Dock + Live Drag Reorder!)
     // -------------------------------------------------------------------------
 
     // -------------------------------------------------------------------------
@@ -1470,11 +1470,11 @@ impl PhoneShell {
     }
 
     // -------------------------------------------------------------------------
-    // 4. enzUI App Drawer (phone-shell:drawer)
+    // 4. enzUI App Drawer (dev.enzim.MobileShell:drawer)
     // -------------------------------------------------------------------------
 
     // -------------------------------------------------------------------------
-    // 5. enzUI Control Center, Recents & Notifications (phone-shell:shade)
+    // 5. enzUI Control Center, Recents & Notifications (dev.enzim.MobileShell:shade)
     // -------------------------------------------------------------------------
 
     /// How far open an expanded notification stack is (1 = fully, eased)
@@ -1498,7 +1498,7 @@ impl PhoneShell {
     }
 
     // -------------------------------------------------------------------------
-    // 6. enzUI Mobile Settings App (Authentic enzUI widgets + mobile tokens)
+    // 6. enzimOS Mobile Settings App (Authentic enzUI widgets + mobile tokens)
     // -------------------------------------------------------------------------
 
     /// The Settings title bar over the scrolling page: the page colour fading from nearly solid

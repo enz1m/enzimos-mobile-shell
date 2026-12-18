@@ -1,11 +1,11 @@
 //! The apps' (Phone, Contacts widget, search, the share sheet) way to the phone: the `dev.enzim.Phone1`
-//! service (crate `enzim_phone`, provided by enzim-phoned), like any third-party app would.
+//! service (crate `enzimos_phone`, provided by enzimos-phoned), like any third-party app would.
 //! Only the system UI (lock screen, in-call screen, Settings, Control Center) still talks
 //! to the compositor bridge directly.
 //!
 //! Results come back in the shapes the views already use (`bridge::SmsEntry`, …).
 
-use enzim_phone::{CallsProxy, ContactsProxy, DEFAULT_SIM, MessagesProxy, MultimediaMessagesProxy};
+use enzimos_phone::{CallsProxy, ContactsProxy, DEFAULT_SIM, MessagesProxy, MultimediaMessagesProxy};
 use tokio::sync::OnceCell;
 
 use crate::bridge::{CallLogEntry, ContactEntry, SmsEntry};
@@ -127,7 +127,7 @@ pub async fn send_text(address: String, body: String, sub_id: Option<i32>) -> Re
 /// The microphone as a pipe of s16le PCM (the phone service records only while it's open)
 pub async fn open_microphone(rate: u32, channels: u32, mode: &str) -> Result<std::os::fd::OwnedFd, String> {
     let c = conn().await.ok_or("no phone service")?;
-    let p = enzim_phone::MicrophoneProxy::new(&c).await.map_err(|e| e.to_string())?;
+    let p = enzimos_phone::MicrophoneProxy::new(&c).await.map_err(|e| e.to_string())?;
     let (fd, _, _, _) = p.open_stream_with_mode(rate, channels, mode).await.map_err(|e| e.to_string())?;
     Ok(fd.into())
 }
@@ -135,7 +135,7 @@ pub async fn open_microphone(rate: u32, channels: u32, mode: &str) -> Result<std
 /// The Android apps a share of type `mime` can go to (JSON array, see `AndroidApps.ShareTargets`)
 pub async fn android_share_targets(mime: String, multiple: bool) -> String {
     let Some(c) = conn().await else { return "[]".into() };
-    let Some(p) = warn("share targets", enzim_phone::AndroidAppsProxy::new(&c).await) else { return "[]".into() };
+    let Some(p) = warn("share targets", enzimos_phone::AndroidAppsProxy::new(&c).await) else { return "[]".into() };
     warn("share targets", p.share_targets(&mime, multiple).await).unwrap_or_else(|| "[]".into())
 }
 
@@ -147,22 +147,22 @@ pub async fn dial(number: String, sub_id: Option<i32>) {
 }
 
 /// Settings → App permissions: every remembered answer
-pub async fn permissions() -> Vec<enzim_phone::PermissionEntry> {
+pub async fn permissions() -> Vec<enzimos_phone::PermissionEntry> {
     let Some(c) = conn().await else { return Vec::new() };
-    let Some(p) = warn("permissions", enzim_phone::PermissionsProxy::new(&c).await) else { return Vec::new() };
+    let Some(p) = warn("permissions", enzimos_phone::PermissionsProxy::new(&c).await) else { return Vec::new() };
     warn("permissions", p.list().await).unwrap_or_default()
 }
 
 pub async fn set_permission(app_id: String, category: String, allowed: bool) {
     let Some(c) = conn().await else { return };
-    if let Some(p) = warn("permissions", enzim_phone::PermissionsProxy::new(&c).await) {
+    if let Some(p) = warn("permissions", enzimos_phone::PermissionsProxy::new(&c).await) {
         warn("permissions", p.set(&app_id, &category, allowed).await);
     }
 }
 
 pub async fn forget_permission(app_id: String, category: String) {
     let Some(c) = conn().await else { return };
-    if let Some(p) = warn("permissions", enzim_phone::PermissionsProxy::new(&c).await) {
+    if let Some(p) = warn("permissions", enzimos_phone::PermissionsProxy::new(&c).await) {
         warn("permissions", p.forget(&app_id, &category).await);
     }
 }
@@ -171,7 +171,7 @@ pub async fn forget_permission(app_id: String, category: String) {
 /// turns on when a Linux app records, and asks the user first
 pub async fn wake_service() {
     if let Some(c) = conn().await
-        && let Ok(p) = enzim_phone::PhoneProxy::new(&c).await
+        && let Ok(p) = enzimos_phone::PhoneProxy::new(&c).await
     {
         let _ = p.version().await;
     }

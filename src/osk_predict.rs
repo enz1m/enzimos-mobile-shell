@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use shell_keyboard::{Candidate, Context, Engine, Field, Input, Key, Layout, Rect};
 
 /// The dictionaries (`<lang>.dict`), installed beside the shell
-const DATA_DIR: &str = "/usr/local/share/enzui-keyboard";
+const DATA_DIR: &str = "/usr/local/share/enzimos-keyboard";
 
 static ENGINE: OnceLock<Arc<RwLock<Engine>>> = OnceLock::new();
 static LAST_SAVE: std::sync::Mutex<Option<Instant>> = std::sync::Mutex::new(None);
@@ -48,7 +48,7 @@ mod correct_tests {
 }
 
 fn user_model() -> PathBuf {
-    crate::paths::home().join(".local/share/enzui/keyboard/user.bin")
+    crate::paths::home().join(".local/share/enzimos-mobile/keyboard/user.bin")
 }
 
 /// Load the engine with `langs` (a background thread; until it's ready, no suggestions)

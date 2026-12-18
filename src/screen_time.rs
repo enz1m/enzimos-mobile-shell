@@ -1,6 +1,6 @@
 //! Screen Time (iOS Screen Time / Android Digital Wellbeing; enzimOS desktop `screen_time`):
 //! foreground time per app per day, from the compositor's active window while the phone is
-//! unlocked and the screen is on. Kept for 7 days in `~/.local/state/enzui-mobile/screentime.json`.
+//! unlocked and the screen is on. Kept for 7 days in `~/.local/state/enzimos-mobile/screentime.json`.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -18,7 +18,7 @@ fn store_path() -> PathBuf {
         .filter(|v| v.starts_with('/'))
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(&home).join(".local/state"));
-    base.join("enzui-mobile/screentime.json")
+    base.join("enzimos-mobile/screentime.json")
 }
 
 #[derive(Debug, Default)]

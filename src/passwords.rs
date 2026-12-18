@@ -10,7 +10,7 @@ use super::*;
 use iced::widget::{column, text_input};
 
 /// The attribute every enzUI login carries (and the ones that find it)
-const MARK: &str = "enzui-password";
+const MARK: &str = "enzimos-password";
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Login {
@@ -27,7 +27,7 @@ fn tool() -> Command {
 }
 
 /// The shell's session bus (the keyring serves it)
-const BUS: &str = "unix:path=/tmp/phone-shell-dbus.sock";
+const BUS: &str = "unix:path=/tmp/enzimos-mobile-dbus.sock";
 
 /// Every login: the Secret Service API (its plain session: the bus is the phone's own)
 pub async fn list() -> Result<Vec<Login>, String> {

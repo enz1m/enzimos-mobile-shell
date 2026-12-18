@@ -865,11 +865,11 @@ pub(crate) fn stacked_cards<'a>(front: Element<'a, Message>, behind: Vec<Element
     iced::widget::Stack::with_children(layers).width(Length::Fill).into()
 }
 
-/// Dev only: one unlocked start. `tools/dev/wake.sh` creates `/tmp/enzui-dev-unlock` (as root, in the
+/// Dev only: one unlocked start. `tools/dev/wake.sh` creates `/tmp/enzimos-dev-unlock` (as root, in the
 /// chroot) right before it restarts the shell; the shell removes it at once and honours it only if it
 /// is under a minute old, so a crash or a later restart still starts locked.
 pub(crate) fn dev_unlock_marker() -> bool {
-    let path = std::path::Path::new("/tmp/enzui-dev-unlock");
+    let path = std::path::Path::new("/tmp/enzimos-dev-unlock");
     let fresh = std::fs::metadata(path)
         .and_then(|m| m.modified())
         .ok()

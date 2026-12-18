@@ -120,7 +120,7 @@ fn store_path() -> PathBuf {
         .filter(|v| v.starts_with('/'))
         .map(PathBuf::from)
         .unwrap_or_else(|| home.join(".local/state"));
-    base.join("enzui-mobile/screened_calls.json")
+    base.join("enzimos-mobile/screened_calls.json")
 }
 
 pub fn load() -> Vec<Screened> {

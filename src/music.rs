@@ -1,5 +1,5 @@
 //! MPRIS "Now Playing" source for the Music widget (any player on the session bus:
-//! Elisa, vvave, Firefox, mpv with mpris plugin, …), and the browser's: it runs as `enzweb` on its
+//! Elisa, vvave, Firefox, mpv with mpris plugin, …), and the browser's: it runs as `enzimweb` on its
 //! own bus (`enzim-browser-launch`, which admits root too), where WebKit publishes a page's media
 //! (a YouTube video) as an MPRIS player.
 
@@ -64,7 +64,7 @@ static NO_BROWSER: std::sync::Mutex<Option<BrowserMiss>> = std::sync::Mutex::new
 /// The browser's runtime dir (enzim-browser-launch chowns it on every start: a new change time)
 fn browser_runtime_stamp() -> i64 {
     use std::os::unix::fs::MetadataExt;
-    std::fs::metadata("/tmp/enzweb-runtime").map_or(0, |m| m.ctime() * 1_000_000_000 + m.ctime_nsec())
+    std::fs::metadata("/tmp/enzimweb-runtime").map_or(0, |m| m.ctime() * 1_000_000_000 + m.ctime_nsec())
 }
 
 /// The sandboxed browser's own session bus, while it runs (read from its environment)

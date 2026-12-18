@@ -1,8 +1,8 @@
 //! Browser downloads reach the user's Downloads (Android / iOS: what a browser downloads is in the
 //! phone's Downloads, announced by a "Download complete" notification).
 //!
-//! The browser runs as the unprivileged `enzweb` user (`enzim-browser-launch`), so it downloads
-//! into `/home/enzweb/Downloads`: it can reach neither root's home nor Android's shared storage
+//! The browser runs as the unprivileged `enzimweb` user (`enzim-browser-launch`), so it downloads
+//! into `/home/enzimweb/Downloads`: it can reach neither root's home nor Android's shared storage
 //! (its FUSE daemon refuses uids that aren't Android apps). This thread watches that folder with
 //! inotify; a file the browser has finished writing (closed, then quiet for a moment) is copied
 //! into `~/Downloads` — Android's Download folder, so `storage_sync` puts it in Android's media
@@ -24,9 +24,9 @@ use std::time::{Duration, Instant};
 use futures::Stream;
 use iced::Subscription;
 
-/// The browser's download folder (its `HOME` is `/home/enzweb`).
-const WATCHED: &str = "/home/enzweb/Downloads";
-const BROWSER_USER: &str = "enzweb";
+/// The browser's download folder (its `HOME` is `/home/enzimweb`).
+const WATCHED: &str = "/home/enzimweb/Downloads";
+const BROWSER_USER: &str = "enzimweb";
 /// The user's Downloads (bind mount of Android's Download folder).
 pub fn destination() -> std::path::PathBuf {
     crate::paths::in_home("Downloads")
@@ -314,7 +314,7 @@ mod tests {
     #[test]
     fn android_targets() {
         assert_eq!(exec_with_target("enzim-browser %U", "https://a.b/?q=1").as_deref(), Some("enzim-browser 'https://a.b/?q=1'"));
-        assert_eq!(exec_with_target("reader", "/home/enzui/Documents/x y.pdf").as_deref(), Some("reader '/home/enzui/Documents/x y.pdf'"));
+        assert_eq!(exec_with_target("reader", "/home/enzimos/Documents/x y.pdf").as_deref(), Some("reader '/home/enzimos/Documents/x y.pdf'"));
         assert_eq!(exec_with_target("photos %f --x", "/a/it's.jpg").as_deref(), Some("photos \"/a/it's.jpg\" --x"));
         assert_eq!(exec_with_target("photos %f", "/a/'\".jpg"), None);
         assert!(android_target_allowed("https://example.org", false));
@@ -322,10 +322,10 @@ mod tests {
         assert!(!android_target_allowed("file:///etc/passwd", false));
         assert!(!android_target_allowed("javascript:alert(1)", false));
         assert!(android_target_allowed("/androidcache/opened/1/a.jpg", true));
-        assert!(android_target_allowed("/home/enzui/Pictures/a.jpg", true));
-        assert!(!android_target_allowed("/home/enzui/.ssh/id", true));
+        assert!(android_target_allowed("/home/enzimos/Pictures/a.jpg", true));
+        assert!(!android_target_allowed("/home/enzimos/.ssh/id", true));
         assert!(!android_target_allowed("/androidcache/opened/../wayland-0", true));
-        assert!(!android_target_allowed("/home/enzui/Pictures/a\nb", true));
+        assert!(!android_target_allowed("/home/enzimos/Pictures/a\nb", true));
     }
 
     #[test]

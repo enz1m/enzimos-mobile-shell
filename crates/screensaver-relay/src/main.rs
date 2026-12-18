@@ -1,4 +1,4 @@
-//! `enzui-screensaver-relay -- <command…>`: `org.freedesktop.ScreenSaver` for a program on a
+//! `enzimos-screensaver-relay -- <command…>`: `org.freedesktop.ScreenSaver` for a program on a
 //! session bus of its own (the browser: its private bus can't reach the shell's). Its Inhibit
 //! keeps the phone's screen on through the shell's link socket (one connection held open per
 //! inhibitor); UnInhibit, or the program and its bus going, lets go.
@@ -12,7 +12,7 @@ use std::os::unix::net::UnixStream;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-const LINK_SOCKET: &str = "/tmp/enzui-open-link.sock";
+const LINK_SOCKET: &str = "/tmp/enzimos-open-link.sock";
 
 static HOLDS: Mutex<Option<HashMap<u32, UnixStream>>> = Mutex::new(None);
 static NEXT: AtomicU32 = AtomicU32::new(1);
@@ -72,7 +72,7 @@ fn main() {
         None => args,
     };
     if command.is_empty() {
-        eprintln!("usage: enzui-screensaver-relay -- <command…>");
+        eprintln!("usage: enzimos-screensaver-relay -- <command…>");
         std::process::exit(2);
     }
     // SAFETY: fork before any thread exists; the child only runs the relay below
@@ -86,6 +86,6 @@ fn main() {
     }
     // the parent becomes the program
     let err = std::os::unix::process::CommandExt::exec(std::process::Command::new(&command[0]).args(&command[1..]));
-    eprintln!("enzui-screensaver-relay: {}: {err}", command[0]);
+    eprintln!("enzimos-screensaver-relay: {}: {err}", command[0]);
     std::process::exit(127);
 }

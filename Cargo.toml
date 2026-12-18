@@ -1,12 +1,12 @@
 [package]
-name = "phone-shell"
+name = "enzimos-mobile"
 version = "0.1.0"
 edition = "2024"
 
 [workspace]
 members = ["crates/*"]
 # built on its own (tools/dev/build_services.sh in the installer); the shell uses its client API
-exclude = ["services/enzim-phone", "services/enzui-link", "services/enzui-quickshare", "services/enzui-dav"]
+exclude = ["services/enzimos-phone", "services/enzimos-link", "services/enzimos-quickshare", "services/enzimos-dav"]
 
 # versions shared by the shell and its crates
 [workspace.dependencies]
@@ -54,7 +54,7 @@ shell-time = { path = "crates/shell-time" }
 # screenshots are saved as PNG (the same image crate iced uses)
 image = { version = "0.25", default-features = false, features = ["png"] }
 # Phone services API (dev.enzim.Phone1): the apps' way to messages, calls, contacts, SIMs
-enzim-phone = { path = "services/enzim-phone" }
+enzimos-phone = { path = "services/enzimos-phone" }
 ttf-parser = { workspace = true }
 enzui-core = { workspace = true }
 enzui-theme = { workspace = true }

@@ -1,6 +1,6 @@
 //! Notification settings and the optional notification history (Android 11+ Notification
 //! history / iOS Notification Center "earlier"). History is off by default; when on, every
-//! notification that arrives is kept in `~/.local/state/enzui-mobile/notification_history.json`
+//! notification that arrives is kept in `~/.local/state/enzimos-mobile/notification_history.json`
 //! (newest first), trimmed to the chosen count and age. The shell writes it, the Settings app
 //! reads it (cached by mtime).
 
