@@ -178,7 +178,7 @@ fn main() -> iced::Result {
     .window(iced::window::Settings {
         exit_on_close_request: false,
         platform_specific: iced::window::settings::PlatformSpecific {
-            application_id: "org.enzim.FileChooser".to_owned(),
+            application_id: "dev.enzim.FileChooser".to_owned(),
             ..Default::default()
         },
         ..Default::default()

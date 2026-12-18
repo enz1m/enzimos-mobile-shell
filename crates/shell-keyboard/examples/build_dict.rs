@@ -1,9 +1,9 @@
 //! Converts an AOSP LatinIME word list (`*_wordlist.combined[.gz]`) and,
 //! optionally, a Tatoeba sentence export (`<lang>_sentences.tsv`, decompressed)
-//! into an enz-keyboard `.dict` file.
+//! into an shell-keyboard `.dict` file.
 //!
 //! ```text
-//! cargo run --release -p enz-keyboard --example build_dict -- \
+//! cargo run --release -p shell-keyboard --example build_dict -- \
 //!     --wordlist en_wordlist.combined.gz --locale en --out data/en.dict \
 //!     [--sentences eng_sentences.tsv] [--max-words 200000]
 //! ```
@@ -15,7 +15,7 @@
 use std::collections::HashMap;
 use std::io::BufRead;
 
-use enz_keyboard::{DictionaryBuilder, WordFlags, is_word_char};
+use shell_keyboard::{DictionaryBuilder, WordFlags, is_word_char};
 
 struct Entry {
     word: String,

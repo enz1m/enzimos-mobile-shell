@@ -225,7 +225,7 @@ pub async fn watch(iface: InterfaceRef<MicrophoneIface>) {
 
 pub struct MicrophoneIface;
 
-#[zbus::interface(name = "org.enzim.Phone1.Microphone")]
+#[zbus::interface(name = "dev.enzim.Phone1.Microphone")]
 impl MicrophoneIface {
     async fn open_stream(
         &self,

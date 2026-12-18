@@ -1,4 +1,4 @@
-//! org.enzim.Phone1.AndroidApps: links a Linux app (or the browser) can't open itself, for the
+//! dev.enzim.Phone1.AndroidApps: links a Linux app (or the browser) can't open itself, for the
 //! Android app that takes them: an OAuth login answering the Android app that started it, an app
 //! link, `intent:` and `market:` links. As on Android, a web link goes to an app only when the app
 //! is verified (or approved) for its domain (EnzLinks on the Android side decides).
@@ -28,7 +28,7 @@ fn checked(uri: &str) -> fdo::Result<()> {
 
 pub struct AndroidAppsIface;
 
-#[zbus::interface(name = "org.enzim.Phone1.AndroidApps")]
+#[zbus::interface(name = "dev.enzim.Phone1.AndroidApps")]
 impl AndroidAppsIface {
     /// The name of the Android app that would open `uri` ("" when none would)
     async fn handler_for(&self, uri: &str) -> fdo::Result<String> {

@@ -110,7 +110,7 @@ struct WebShortcuts {
     tx: mpsc::UnboundedSender<LinuxNotifEvent>,
 }
 
-#[zbus::interface(name = "org.enzim.Shell.Web")]
+#[zbus::interface(name = "dev.enzim.Shell1.Web")]
 impl WebShortcuts {
     fn add_to_home(&self, title: String, url: String, icon: String) -> bool {
         let Some(host) = web_host(&url) else { return false };
@@ -153,9 +153,9 @@ async fn serve_browser_bus(tx: mpsc::UnboundedSender<LinuxNotifEvent>) {
         let built = async {
             zbus::connection::Builder::address(address.as_str())?
                 .name("org.freedesktop.Notifications")?
-                .name("org.enzim.Shell")?
+                .name("dev.enzim.Shell1")?
                 .serve_at(path, server)?
-                .serve_at("/org/enzim/Shell", shortcuts)?
+                .serve_at("/dev/enzim/Shell1", shortcuts)?
                 .build()
                 .await
         };

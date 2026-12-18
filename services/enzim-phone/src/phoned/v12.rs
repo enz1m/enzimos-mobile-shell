@@ -218,13 +218,13 @@ fn sender_of(h: &Header<'_>) -> fdo::Result<String> {
     h.sender().map(|s| s.to_string()).ok_or_else(|| fdo::Error::Failed("no sender".into()))
 }
 
-// ── org.enzim.Phone1.Location ──
+// ── dev.enzim.Phone1.Location ──
 
 pub struct LocationIface {
     pub tracker: Tracker,
 }
 
-#[zbus::interface(name = "org.enzim.Phone1.Location")]
+#[zbus::interface(name = "dev.enzim.Phone1.Location")]
 impl LocationIface {
     async fn status(&self) -> fdo::Result<(bool, bool)> {
         let v = android::svc("location.status", json!({}), SHORT).await.map_err(err)?;
@@ -264,7 +264,7 @@ impl LocationIface {
     pub async fn updated(emitter: &SignalEmitter<'_>, fix: LocationFix) -> zbus::Result<()>;
 }
 
-// ── org.enzim.Phone1.Sensors ──
+// ── dev.enzim.Phone1.Sensors ──
 
 pub struct SensorsIface {
     pub tracker: Tracker,
@@ -275,7 +275,7 @@ const SENSOR_KINDS: [&str; 10] = [
     "orientation", "light", "proximity", "pressure", "steps",
 ];
 
-#[zbus::interface(name = "org.enzim.Phone1.Sensors")]
+#[zbus::interface(name = "dev.enzim.Phone1.Sensors")]
 impl SensorsIface {
     async fn list(&self) -> fdo::Result<Vec<SensorInfo>> {
         let v = android::svc("sensors.list", json!({}), SHORT).await.map_err(err)?;
@@ -353,11 +353,11 @@ fn take_from_shared(rel: &str, dest: &Path) -> Result<(), String> {
     Ok(())
 }
 
-// ── org.enzim.Phone1.Camera ──
+// ── dev.enzim.Phone1.Camera ──
 
 pub struct CameraIface;
 
-#[zbus::interface(name = "org.enzim.Phone1.Camera")]
+#[zbus::interface(name = "dev.enzim.Phone1.Camera")]
 impl CameraIface {
     async fn list(&self) -> fdo::Result<Vec<CameraInfo>> {
         let v = android::svc("camera.list", json!({}), SHORT).await.map_err(err)?;
@@ -537,13 +537,13 @@ pub async fn owner_gone(name: &str) {
     }
 }
 
-// ── org.enzim.Phone1.CallControl ──
+// ── dev.enzim.Phone1.CallControl ──
 
 pub struct CallControlIface {
     pub calls: Vec<ActiveCall>,
 }
 
-#[zbus::interface(name = "org.enzim.Phone1.CallControl")]
+#[zbus::interface(name = "dev.enzim.Phone1.CallControl")]
 impl CallControlIface {
     async fn hold(&self, #[zbus(header)] gate_h: Header<'_>) -> fdo::Result<()> {
         gate(&gate_h, "calls").await?;
@@ -571,14 +571,14 @@ impl CallControlIface {
     }
 }
 
-// ── org.enzim.Phone1.ContactsEditor ──
+// ── dev.enzim.Phone1.ContactsEditor ──
 
 pub struct ContactsEditorIface {
     /// Called after a change (the Contacts.List cache)
     pub changed: Arc<Notify>,
 }
 
-#[zbus::interface(name = "org.enzim.Phone1.ContactsEditor")]
+#[zbus::interface(name = "dev.enzim.Phone1.ContactsEditor")]
 impl ContactsEditorIface {
     async fn entries(&self, #[zbus(header)] gate_h: Header<'_>) -> fdo::Result<Vec<ContactEntry>> {
         gate(&gate_h, "contacts").await?;
@@ -624,13 +624,13 @@ impl ContactsEditorIface {
     }
 }
 
-// ── org.enzim.Phone1.MultimediaMessages ──
+// ── dev.enzim.Phone1.MultimediaMessages ──
 
 pub struct MultimediaIface {
     pub cache: Arc<Mutex<Option<Vec<Message>>>>,
 }
 
-#[zbus::interface(name = "org.enzim.Phone1.MultimediaMessages")]
+#[zbus::interface(name = "dev.enzim.Phone1.MultimediaMessages")]
 impl MultimediaIface {
     async fn list_all(&self, #[zbus(header)] gate_h: Header<'_>) -> fdo::Result<Vec<Message>> {
         gate(&gate_h, "messages").await?;

@@ -2,12 +2,12 @@
 
 use std::sync::Arc;
 
-use enz_keyboard::{
+use shell_keyboard::{
     CandidateKind, Context, DictionaryBuilder, Engine, Field, Input, Layout, WordFlags, ideal_path,
     strip,
 };
 
-fn english() -> Arc<enz_keyboard::Dictionary> {
+fn english() -> Arc<shell_keyboard::Dictionary> {
     let mut b = DictionaryBuilder::new("en");
     let words = [
         ("the", 2.3),
@@ -52,7 +52,7 @@ fn english() -> Arc<enz_keyboard::Dictionary> {
     Arc::new(b.build())
 }
 
-fn german() -> Arc<enz_keyboard::Dictionary> {
+fn german() -> Arc<shell_keyboard::Dictionary> {
     let mut b = DictionaryBuilder::new("de");
     for (w, c) in [
         ("die", 2.5),
@@ -73,7 +73,7 @@ fn engine() -> Engine {
     e
 }
 
-fn suggest(e: &Engine, w: &str) -> Vec<enz_keyboard::Candidate> {
+fn suggest(e: &Engine, w: &str) -> Vec<shell_keyboard::Candidate> {
     e.suggest(&Input::from_word(w), &Context::default(), Field::Normal)
 }
 
@@ -227,7 +227,7 @@ fn context_ranks_corrections() {
 
 #[test]
 fn save_and_load() {
-    let dir = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("enz-keyboard-test");
+    let dir = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("shell-keyboard-test");
     let path = dir.join("user.bin");
     let _ = std::fs::remove_file(&path);
     let mut e = engine();
@@ -333,16 +333,16 @@ fn corrections_for_existing_word() {
 
 #[test]
 fn contact_names_are_words() {
-    let mut e = enz_keyboard::Engine::empty();
-    let mut b = enz_keyboard::DictionaryBuilder::new("en");
+    let mut e = shell_keyboard::Engine::empty();
+    let mut b = shell_keyboard::DictionaryBuilder::new("en");
     for w in ["the", "shiv", "show", "she"] {
-        b.add_word(w, 5.0, enz_keyboard::WordFlags::default());
+        b.add_word(w, 5.0, shell_keyboard::WordFlags::default());
     }
     e.add_dictionary(std::sync::Arc::new(b.build()));
     assert!(!e.is_known("Siobhan"));
     e.set_extra_words(["Siobhan".to_owned(), "O'Neill".to_owned(), "x".to_owned()]);
     assert!(e.is_known("Siobhan"));
     assert!(e.is_known("siobhan"));
-    let c = e.suggest(&enz_keyboard::Input::from_word("Siob"), &enz_keyboard::Context::default(), enz_keyboard::Field::Normal);
+    let c = e.suggest(&shell_keyboard::Input::from_word("Siob"), &shell_keyboard::Context::default(), shell_keyboard::Field::Normal);
     assert!(c.iter().any(|c| c.word == "Siobhan"), "{c:?}");
 }

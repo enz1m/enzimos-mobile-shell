@@ -1,5 +1,5 @@
 # D-Bus activation: the session bus starts enzim-phoned the first time an app calls
-# org.enzim.Phone (install to /usr/share/dbus-1/services/)
+# dev.enzim.Phone1 (install to /usr/share/dbus-1/services/)
 [D-BUS Service]
-Name=org.enzim.Phone
+Name=dev.enzim.Phone1
 Exec=/usr/local/bin/enzim-phoned

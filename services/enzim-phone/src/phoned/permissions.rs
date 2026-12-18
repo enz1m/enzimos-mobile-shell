@@ -1,6 +1,6 @@
 //! Who may do what. An app (identified by its executable) is asked once per category —
 //! camera, location, messages, contacts, calls, notifications, settings — through the system
-//! UI's prompt (`org.enzim.Shell1.Consent`); the answer is kept in
+//! UI's prompt (`dev.enzim.Shell1.Consent`); the answer is kept in
 //! `~/.config/enzim-phone/permissions.json`. The system UI and the built-in apps (phone-shell)
 //! are trusted. "Not now" (dialog dismissed, phone locked) isn't remembered.
 
@@ -20,10 +20,10 @@ const TRUSTED: &[&str] = &["/usr/local/bin/phone-shell"];
 /// App permissions still wins): Chats is the system texting app, Calendar the calendar app
 /// (Installed as Flatpaks from enzimOS Mobile's own remote they are `flatpak:<app id>`, below)
 const SYSTEM_GRANTS: &[(&str, &[&str])] = &[
-    ("/usr/local/bin/enz-messages", &["messages", "contacts"]),
-    ("/usr/local/bin/calendar-app", &["calendar"]),
-    ("flatpak:io.github.enzui.Messages", &["messages", "contacts"]),
-    ("flatpak:io.github.enzui.Calendar", &["calendar"]),
+    ("/usr/local/bin/enzim-messages", &["messages", "contacts"]),
+    ("/usr/local/bin/enzim-calendar", &["calendar"]),
+    ("flatpak:dev.enzim.Messages", &["messages", "contacts"]),
+    ("flatpak:dev.enzim.Calendar", &["calendar"]),
 ];
 
 /// The remote enzimOS Mobile's own Flatpak apps come from
@@ -250,7 +250,7 @@ pub async fn gate_app(app: &str, name: &str, category: &str) -> fdo::Result<()> 
 /// on the same bus could take the name while the shell restarts and answer "allow" itself
 async fn system_ui_answers(conn: &zbus::Connection) -> bool {
     let Ok(dbus) = fdo::DBusProxy::new(conn).await else { return false };
-    let Ok(name) = zbus::names::BusName::try_from("org.enzim.Shell") else { return false };
+    let Ok(name) = zbus::names::BusName::try_from("dev.enzim.Shell1") else { return false };
     let Ok(owner) = dbus.get_name_owner(name).await else { return false };
     let Ok(pid) = dbus.get_connection_unix_process_id(owner.into()).await else { return false };
     identify_pid(pid).is_some_and(|(app, _)| TRUSTED.contains(&app.as_str()))
@@ -261,12 +261,12 @@ async fn system_ui_answers(conn: &zbus::Connection) -> bool {
 pub async fn ask_admin(app: &str, name: &str, command: &str) -> String {
     let Some(conn) = CONN.get() else { return "later".into() };
     if !system_ui_answers(conn).await {
-        eprintln!("phoned: org.enzim.Shell isn't the system UI: administrator command refused");
+        eprintln!("phoned: dev.enzim.Shell1 isn't the system UI: administrator command refused");
         return "later".into();
     }
     let _one = ASKING.get_or_init(|| Mutex::new(())).lock().await;
     let reply = conn
-        .call_method(Some("org.enzim.Shell"), "/org/enzim/Shell", Some("org.enzim.Shell1.Consent"), "AskAdmin", &(app, name, command))
+        .call_method(Some("dev.enzim.Shell1"), "/dev/enzim/Shell1", Some("dev.enzim.Shell1.Consent"), "AskAdmin", &(app, name, command))
         .await;
     reply.ok().and_then(|m| m.body().deserialize::<String>().ok()).unwrap_or_else(|| "later".into())
 }
@@ -275,11 +275,11 @@ pub async fn ask_admin(app: &str, name: &str, command: &str) -> String {
 async fn ask_user(app: &str, name: &str, category: &str) -> String {
     let Some(conn) = CONN.get() else { return "later".into() };
     if !system_ui_answers(conn).await {
-        eprintln!("phoned: org.enzim.Shell isn't the system UI: {name} not asked about {category}");
+        eprintln!("phoned: dev.enzim.Shell1 isn't the system UI: {name} not asked about {category}");
         return "later".into();
     }
     let reply = conn
-        .call_method(Some("org.enzim.Shell"), "/org/enzim/Shell", Some("org.enzim.Shell1.Consent"), "Ask", &(app, name, category))
+        .call_method(Some("dev.enzim.Shell1"), "/dev/enzim/Shell1", Some("dev.enzim.Shell1.Consent"), "Ask", &(app, name, category))
         .await;
     reply.ok().and_then(|m| m.body().deserialize::<String>().ok()).unwrap_or_else(|| "later".into())
 }
@@ -292,10 +292,10 @@ async fn trusted_caller(h: &Header<'_>) -> fdo::Result<()> {
     }
 }
 
-/// org.enzim.Phone1.Permissions (system UI only)
+/// dev.enzim.Phone1.Permissions (system UI only)
 pub struct PermissionsIface;
 
-#[zbus::interface(name = "org.enzim.Phone1.Permissions")]
+#[zbus::interface(name = "dev.enzim.Phone1.Permissions")]
 impl PermissionsIface {
     async fn list(&self, #[zbus(header)] h: Header<'_>) -> fdo::Result<Vec<PermissionEntry>> {
         trusted_caller(&h).await?;

@@ -36,7 +36,7 @@ impl PhoneShell {
         }
         if n.id >= notifications::BROWSER_NOTIF_BASE {
             // websites' notifications come from the browser (their app name is the site)
-            return self.find_app("org.enzim.Browser.desktop").map(|a| a.id.clone());
+            return self.find_app("dev.enzim.Browser.desktop").map(|a| a.id.clone());
         }
         if let Some(e) = n.desktop_entry.as_deref() {
             let want = format!("{e}.desktop").to_lowercase();

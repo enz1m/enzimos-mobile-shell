@@ -50,12 +50,12 @@ impl AppKind {
 
     pub fn app_id(self) -> &'static str {
         match self {
-            AppKind::Settings => "enzui-settings",
-            AppKind::Phone => "enzui-phone",
-            AppKind::Clock => "enzui-clock",
-            AppKind::Recorder => "enzui-recorder",
-            AppKind::Reminders => "enzui-reminders",
-            AppKind::Passwords => "enzui-passwords",
+            AppKind::Settings => "dev.enzim.Settings",
+            AppKind::Phone => "dev.enzim.Phone",
+            AppKind::Clock => "dev.enzim.Clock",
+            AppKind::Recorder => "dev.enzim.Recorder",
+            AppKind::Reminders => "dev.enzim.Reminders",
+            AppKind::Passwords => "dev.enzim.Passwords",
         }
     }
 

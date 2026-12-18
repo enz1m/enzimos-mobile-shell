@@ -1,11 +1,11 @@
 //! Quality checks on the bundled dictionaries: typo corrections and words
 //! that must not be autocorrected. Prints hit rates; run with
-//! `cargo test -p enz-keyboard --release --test quality -- --nocapture`.
+//! `cargo test -p shell-keyboard --release --test quality -- --nocapture`.
 
 use std::path::Path;
 use std::sync::Arc;
 
-use enz_keyboard::{CandidateKind, Context, Dictionary, Engine, Field, Input, looks_literal};
+use shell_keyboard::{CandidateKind, Context, Dictionary, Engine, Field, Input, looks_literal};
 
 fn data(lang: &str) -> Option<Arc<Dictionary>> {
     let p = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -111,8 +111,8 @@ fn report(label: &str, s: &Score) {
 }
 
 /// Default parameters, with overrides from `ENZ_KBD_PARAMS="omit=4,trans=2"` for tuning.
-fn params() -> enz_keyboard::Params {
-    let mut p = enz_keyboard::Params::default();
+fn params() -> shell_keyboard::Params {
+    let mut p = shell_keyboard::Params::default();
     for kv in std::env::var("ENZ_KBD_PARAMS")
         .unwrap_or_default()
         .split(',')

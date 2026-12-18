@@ -1,14 +1,14 @@
 //! Prints suggestions for typed words and next-word predictions.
 //!
 //! ```text
-//! cargo run --release -p enz-keyboard --example demo -- en,de "I am going to teh" "Ich hab"
+//! cargo run --release -p shell-keyboard --example demo -- en,de "I am going to teh" "Ich hab"
 //! ```
 //! The last word of each phrase is treated as being typed (no trailing space);
 //! with a trailing space the next word is predicted.
 
 use std::path::Path;
 
-use enz_keyboard::{Context, Engine, Field, Input, strip};
+use shell_keyboard::{Context, Engine, Field, Input, strip};
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();

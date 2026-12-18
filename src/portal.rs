@@ -25,7 +25,7 @@ use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
 pub const BUS_NAME: &str = "org.freedesktop.impl.portal.desktop.enzuiphone";
 const PATH: &str = "/org/freedesktop/portal/desktop";
 /// The chooser's window (its Wayland app id)
-pub const CHOOSER_APP_ID: &str = "org.enzim.FileChooser";
+pub const CHOOSER_APP_ID: &str = "dev.enzim.FileChooser";
 const CHOOSER: &str = "/usr/local/bin/enzui-file-chooser";
 const APP_LAUNCH: &str = "/usr/local/bin/enzui-app-launch";
 
@@ -38,7 +38,7 @@ pub enum PortalNote {
     ChooserDone,
     /// A link for its default app (Email: a mailto link)
     OpenUri(String),
-    /// An app's Share (org.enzui.Share1): files (checked) and / or text, for the share sheet
+    /// An app's Share (dev.enzim.Share1): files (checked) and / or text, for the share sheet
     Share(Vec<std::path::PathBuf>, String),
 }
 
@@ -79,7 +79,7 @@ const WM_PREFERENCES: &str = "org.gnome.desktop.wm.preferences";
 /// it: only through this portal (enzui_core::theme_file::PORTAL_NAMESPACE). Without it the enzim
 /// apps sandboxed on the phone drew in the default theme, not the user's.
 static THEME_DOCUMENT: Mutex<String> = Mutex::new(String::new());
-const THEME_NAMESPACE: &str = "org.enzimos.theme";
+const THEME_NAMESPACE: &str = "dev.enzim.theme";
 
 /// The theme file was (re)loaded: apps following the portal are told when its text changed
 pub fn set_theme_document(text: String) {
@@ -547,11 +547,11 @@ impl AppChooser {
 }
 
 /// Share for the Linux apps: what an app shares opens the shell's share sheet (people, Linux and
-/// Android apps). `org.enzui.Share1` at /org/enzui/Share on the session bus:
+/// Android apps). `dev.enzim.Share1` at /dev/enzim/Share1 on the session bus:
 ///   ShareFiles(as files, s text)   files: regular files in the user's folders or the shared
 ///                                  folder (nothing else of the system), at most 50
-pub const SHARE_NAME: &str = "org.enzui.Share";
-pub const SHARE_PATH: &str = "/org/enzui/Share";
+pub const SHARE_NAME: &str = "dev.enzim.Share1";
+pub const SHARE_PATH: &str = "/dev/enzim/Share1";
 
 struct Share {
     notes: mpsc::UnboundedSender<PortalNote>,
@@ -565,7 +565,7 @@ pub fn shareable(p: &str) -> Option<std::path::PathBuf> {
     (ok_place && c.is_file()).then_some(c)
 }
 
-#[zbus::interface(name = "org.enzui.Share1")]
+#[zbus::interface(name = "dev.enzim.Share1")]
 impl Share {
     fn share_files(&self, files: Vec<String>, text: String) -> zbus::fdo::Result<()> {
         if files.len() > 50 || text.len() > 64 * 1024 {

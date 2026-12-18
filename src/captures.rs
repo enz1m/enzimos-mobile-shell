@@ -5,7 +5,7 @@ use super::*;
 impl PhoneShell {
     /// The last screenshot in Photos (that picture, not just the library)
     pub(crate) fn open_screenshot(&mut self) -> Task<Message> {
-        let photos = "io.github.enzui.Photos.desktop".to_owned();
+        let photos = "dev.enzim.Photos.desktop".to_owned();
         match self.last_screenshot.clone().filter(|p| p.exists()) {
             Some(p) => self.update(Message::OpenFromAndroid(crate::paths::for_apps(&p).to_string_lossy().into_owned(), Some(photos))),
             None => self.launch_by_id(&photos),

@@ -10,7 +10,7 @@ exclude = ["services/enzim-phone", "services/enzui-link", "services/enzui-quicks
 
 # versions shared by the shell and its crates
 [workspace.dependencies]
-iced = { git = "https://github.com/enz1m/enzim-iced.git", rev = "0832a95be1c9686a7af490ab1091804b44368777", version = "0.15.0-dev", default-features = false, features = [
+iced = { git = "https://github.com/enz1m/enzim-iced.git", rev = "f1193451608079188e5c6a42cce75bb8691f8118", version = "0.15.0-dev", default-features = false, features = [
     "wgpu",
     "tiny-skia",
     "crisp",
@@ -23,10 +23,10 @@ iced = { git = "https://github.com/enz1m/enzim-iced.git", rev = "0832a95be1c9686
     "wayland-dlopen",
     "a11y",
 ] }
-enzui-core = { git = "https://github.com/enz1m/enzui.git", rev = "ae578d3af9d840535ba66ea2d58da392c70ba4b4" }
-enzui-theme = { git = "https://github.com/enz1m/enzui.git", rev = "ae578d3af9d840535ba66ea2d58da392c70ba4b4" }
-enzui-icons = { git = "https://github.com/enz1m/enzui.git", rev = "ae578d3af9d840535ba66ea2d58da392c70ba4b4" }
-enzui-widgets = { git = "https://github.com/enz1m/enzui.git", rev = "ae578d3af9d840535ba66ea2d58da392c70ba4b4", default-features = false, features = ["wayland"] }
+enzui-core = { git = "https://github.com/enz1m/enzui.git", rev = "b50af6445029a4d2d855f4153a29f77293572820" }
+enzui-theme = { git = "https://github.com/enz1m/enzui.git", rev = "b50af6445029a4d2d855f4153a29f77293572820" }
+enzui-icons = { git = "https://github.com/enz1m/enzui.git", rev = "b50af6445029a4d2d855f4153a29f77293572820" }
+enzui-widgets = { git = "https://github.com/enz1m/enzui.git", rev = "b50af6445029a4d2d855f4153a29f77293572820", default-features = false, features = ["wayland"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["net", "io-util", "time", "sync", "macros"] }
@@ -45,7 +45,7 @@ zvariant_utils = { git = "https://github.com/enz1m/enzim-zbus.git", rev = "e1826
 [dependencies]
 # the shell's own crates (crates/): imported under their old module names in main.rs
 shell-bridge = { path = "crates/shell-bridge" }
-enz-keyboard = { path = "crates/enz-keyboard" }
+shell-keyboard = { path = "crates/shell-keyboard" }
 # every emoji, by category, with names (the keyboard's emoji panel and suggestions)
 emojis = "0.9"
 shell-fonts = { path = "crates/shell-fonts" }
@@ -53,7 +53,7 @@ shell-palette = { path = "crates/shell-palette" }
 shell-time = { path = "crates/shell-time" }
 # screenshots are saved as PNG (the same image crate iced uses)
 image = { version = "0.25", default-features = false, features = ["png"] }
-# Phone services API (org.enzim.Phone): the apps' way to messages, calls, contacts, SIMs
+# Phone services API (dev.enzim.Phone1): the apps' way to messages, calls, contacts, SIMs
 enzim-phone = { path = "services/enzim-phone" }
 ttf-parser = { workspace = true }
 enzui-core = { workspace = true }

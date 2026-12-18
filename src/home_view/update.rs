@@ -369,7 +369,7 @@ impl PhoneShell {
                 return Task::none();
             }
             WidgetKind::Toggles | WidgetKind::Contacts | WidgetKind::Stack => None,
-            WidgetKind::Music => ["io.github.enzui.Music.desktop", "org.kde.elisa.desktop", "org.kde.vvave.desktop"]
+            WidgetKind::Music => ["dev.enzim.Music.desktop", "org.kde.elisa.desktop", "org.kde.vvave.desktop"]
                 .into_iter()
                 .find(|id| self.find_app(id).is_some()),
         };

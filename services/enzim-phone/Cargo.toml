@@ -2,7 +2,7 @@
 name = "enzim-phone"
 version = "1.9.0"
 edition = "2024"
-description = "enzim phone services: the stable D-Bus API apps use for messages, calls, contacts and SIMs (org.enzim.Phone), and the enzim-phoned service that provides it on top of Android"
+description = "enzim phone services: the stable D-Bus API apps use for messages, calls, contacts and SIMs (dev.enzim.Phone1), and the enzim-phoned service that provides it on top of Android"
 
 [lib]
 path = "src/lib.rs"

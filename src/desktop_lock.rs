@@ -24,7 +24,12 @@ const LOCKOUT: Duration = Duration::from_secs(15);
 
 /// The desktop session's runtime dir (desktop-session.sh `XC`) and compositor control
 const DESKTOP_RUNTIME: &str = "/androidcache/hypr-run/x";
-const HYPRCTL: &str = "/opt/enz-hyprland/bin/enz-hyprctl";
+/// (the compositor's control tool; the second, a compositor installed before it took its enzimos- name)
+const HYPRCTLS: [&str; 2] = ["/opt/enzimos-hyprland/bin/enzimos-hyprctl", "/opt/enz-hyprland/bin/enz-hyprctl"];
+
+fn hyprctl() -> &'static str {
+    HYPRCTLS.into_iter().find(|p| std::path::Path::new(p).exists()).unwrap_or(HYPRCTLS[0])
+}
 
 /// Lock the desktop as its own lock shortcut does (the desktop shell's supervised lock screen);
 /// nothing without a desktop session. Off the UI thread.
@@ -42,7 +47,7 @@ pub fn lock_desktop() {
             return;
         };
         let status = std::process::Command::new("/usr/bin/runuser")
-            .args(["-u", "alarm", "--", HYPRCTL, "eval"])
+            .args(["-u", "alarm", "--", hyprctl(), "eval"])
             .arg(r#"hl.dispatch(hl.dsp.event("enzui-command:lock"))"#)
             .env_clear()
             .env("PATH", "/usr/bin")

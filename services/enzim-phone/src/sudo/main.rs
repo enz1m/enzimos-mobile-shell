@@ -1,6 +1,6 @@
 //! `enzui-sudo` (installed as `sudo` in /usr/local/bin): runs a command as root for the
 //! ordinary user `enzui`. The real sudo can't work in the chroot (`/data` is `nosuid`), so this
-//! asks the phone service (`org.enzim.Phone1.Admin`, phoned/admin.rs), which asks the user on the
+//! asks the phone service (`dev.enzim.Phone1.Admin`, phoned/admin.rs), which asks the user on the
 //! phone's screen and then runs the command as root on this terminal. Already root: runs it.
 //!
 //! `sudo [-E|-H|-k|-n|-S] [-u root] [--] command [args…]` (other options are refused).
@@ -63,7 +63,7 @@ fn main() {
 }
 
 async fn run(argv: Vec<String>) -> i32 {
-    const IFACE: &str = "org.enzim.Phone1.Admin";
+    const IFACE: &str = "dev.enzim.Phone1.Admin";
     let conn = match std::env::var_os("DBUS_SESSION_BUS_ADDRESS") {
         Some(_) => zbus::Connection::session().await,
         None => match zbus::connection::Builder::address("unix:path=/tmp/phone-shell-dbus.sock") {

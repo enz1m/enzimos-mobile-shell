@@ -227,7 +227,7 @@ impl PhoneShell {
             // browser cannot take the address its launcher hands over)
             let web = app.id.starts_with("enzim-web-");
             let window = self.find_window_for_app(&app).or_else(|| {
-                web.then(|| self.find_app("org.enzim.Browser.desktop").cloned())
+                web.then(|| self.find_app("dev.enzim.Browser.desktop").cloned())
                     .flatten()
                     .and_then(|browser| self.find_window_for_app(&browser))
             });
@@ -318,7 +318,7 @@ impl PhoneShell {
                         || aid.contains(&name_l)))
                     || (!ttl.is_empty() && (ttl == name_l || ttl.contains(&name_l)))
                     // the shell's own window → app match (aliases: Chats' window is
-                    // "io.enz.Messages" / "Messages", its entry "Chats")
+                    // "dev.enzim.Messages" / "Messages", its entry "Chats")
                     || self.find_app_for_window(&w.app_id, &w.title).is_some_and(|a| a.id == app.id)
             })
             .map(|w| w.id)
@@ -330,8 +330,8 @@ impl PhoneShell {
         // enzim apps whose window id differs from their desktop entry (the fuzzy match below
         // would take Chats' "Messages" window for the built-in Messages)
         const ALIASES: &[(&str, &str)] = &[
-            ("io.enz.messages", "io.github.enzui.Messages.desktop"),
-            ("org.enzimos.photos", "io.github.enzui.Photos.desktop"),
+            ("dev.enzim.messages", "dev.enzim.Messages.desktop"),
+            ("dev.enzim.photos", "dev.enzim.Photos.desktop"),
         ];
         if let Some((_, desktop)) = ALIASES.iter().find(|(wid, _)| *wid == aid)
             && let Some(app) = self.find_app(desktop)

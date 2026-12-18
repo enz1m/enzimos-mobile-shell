@@ -15,7 +15,7 @@ that runs in the phone's Arch Linux ARM chroot and talks to the Android side
   </tr>
 </table>
 
-`services/enzim-phone` holds `enzim-phoned`, the phone services D-Bus daemon (`org.enzim.Phone`:
+`services/enzim-phone` holds `enzim-phoned`, the phone services D-Bus daemon (`dev.enzim.Phone1`:
 calls, messages, contacts, SIMs), its client API, and `enzui-sudo`, the on-screen `sudo`.
 
 Build, install and develop from the workspace that

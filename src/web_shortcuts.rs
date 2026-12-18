@@ -121,7 +121,7 @@ mod tests {
         assert_eq!(shortcut_key("enzim-web-5761ddd6a21cf67a.desktop"), Some("5761ddd6a21cf67a"));
         assert_eq!(shortcut_key("enzim-web-../../etc/x.desktop"), None);
         assert_eq!(shortcut_key("enzim-web-.desktop"), None);
-        assert_eq!(shortcut_key("org.enzim.Browser.desktop"), None);
+        assert_eq!(shortcut_key("dev.enzim.Browser.desktop"), None);
         assert_eq!(shortcut_key("enzim-web-abc"), None);
     }
 

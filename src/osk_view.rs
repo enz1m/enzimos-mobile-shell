@@ -544,9 +544,9 @@ impl PhoneShell {
         let period: Element<'_, Message> = container(key_btn(".".to_owned(), Some(52), false, None)).width(Length::Fixed(32.0)).into();
         // the comma's place: what the field needs most ("/" in a web address, "@" in an email one)
         let comma_key = match self.osk_field() {
-            enz_keyboard::Field::Url => key_btn("/".to_owned(), Some(53), false, None),
-            enz_keyboard::Field::Normal if self.osk_url_like() => key_btn("/".to_owned(), Some(53), false, None),
-            enz_keyboard::Field::Email => key_btn("@".to_owned(), Some(3), true, None),
+            shell_keyboard::Field::Url => key_btn("/".to_owned(), Some(53), false, None),
+            shell_keyboard::Field::Normal if self.osk_url_like() => key_btn("/".to_owned(), Some(53), false, None),
+            shell_keyboard::Field::Email => key_btn("@".to_owned(), Some(3), true, None),
             _ => key_btn(",".to_owned(), Some(51), false, None),
         };
         let comma: Element<'_, Message> = container(comma_key).width(Length::Fixed(32.0)).into();
@@ -980,7 +980,7 @@ impl PhoneShell {
                     let bold = self.config.keyboard_autocorrect && self.osk_field().autocorrects();
                     let lang = self.config.keyboard_language.clone();
                     let typed = self.osk_compose.word.clone();
-                    self.osk_strip = enz_keyboard::strip(&cands)
+                    self.osk_strip = shell_keyboard::strip(&cands)
                         .iter()
                         .map(|c| {
                             c.map(|c| (c.word.clone(), bold && c.autocorrect && osk_predict::may_correct(&lang, &typed, &c.word)))
@@ -1499,7 +1499,7 @@ impl PhoneShell {
         self.osk_sync_layout();
     }
 
-    pub(crate) fn osk_field(&self) -> enz_keyboard::Field {
+    pub(crate) fn osk_field(&self) -> shell_keyboard::Field {
         osk_predict::field(self.osk_ctx.purpose, self.osk_ctx.sensitive())
     }
 
@@ -1515,7 +1515,7 @@ impl PhoneShell {
 
     /// The field holds a web address (most apps don't say a field is one: its text tells)
     pub(crate) fn osk_url_like(&self) -> bool {
-        if self.osk_field() == enz_keyboard::Field::Url {
+        if self.osk_field() == shell_keyboard::Field::Url {
             return true;
         }
         let t = format!("{}{}", self.osk_ctx.before, self.osk_ctx.after);
@@ -1745,7 +1745,7 @@ impl PhoneShell {
 
     /// Auto capitals: shift on at a sentence's start (the user's own shift stays as it is)
     fn osk_auto_caps(&mut self) {
-        let field_ok = matches!(self.osk_field(), enz_keyboard::Field::Normal | enz_keyboard::Field::Name);
+        let field_ok = matches!(self.osk_field(), shell_keyboard::Field::Normal | shell_keyboard::Field::Name);
         if !self.config.keyboard_auto_caps || !field_ok || self.osk_caps || self.osk_symbols || !self.osk_compose.word.is_empty() {
             return;
         }
@@ -1815,7 +1815,7 @@ impl PhoneShell {
         self.osk_auto_shift = false;
         // the strip: the other readings (tap one to swap it in)
         self.osk_gen = self.osk_gen.wrapping_add(1);
-        self.osk_strip = enz_keyboard::strip(&cands).iter().map(|c| c.map(|c| (c.word.clone(), false)).unwrap_or_default()).collect();
+        self.osk_strip = shell_keyboard::strip(&cands).iter().map(|c| c.map(|c| (c.word.clone(), false)).unwrap_or_default()).collect();
         self.osk_cands.clear();
         self.osk_cands_for.clear();
         if self.config.keyboard_haptics {

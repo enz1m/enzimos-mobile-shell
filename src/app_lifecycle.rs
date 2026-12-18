@@ -28,7 +28,7 @@ const DEFAULT_KEEP_ALIVE: &[&str] = &[
     "elisa", "vvave", "music", "audio", "spotify", "rhythmbox", "lollypop", "amberol",
     "podcast", "shortwave", "radio", "mpv", "vlc", "recorder",
     // enzim Chats and Mail: new messages and their notifications arrive while in the background
-    "io.enz.messages", "enzui.messages", "enzui.mail",
+    "dev.enzim.messages", "enzui.messages", "enzui.mail",
 ];
 
 #[derive(Default)]

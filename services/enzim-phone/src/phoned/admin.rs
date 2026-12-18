@@ -1,4 +1,4 @@
-//! Administrator commands for the ordinary user (`org.enzim.Phone1.Admin`). The apps, Terminal
+//! Administrator commands for the ordinary user (`dev.enzim.Phone1.Admin`). The apps, Terminal
 //! included, run as `enzui` (enzui-app-launch); `sudo` can't work in the chroot (`/data` is
 //! mounted `nosuid`), so `enzui-sudo` (installed as `sudo`) asks here instead: the user sees the
 //! command and who asks in the system UI's prompt, every time (never remembered; never while
@@ -114,7 +114,7 @@ pub async fn owner_gone(sender: &str) {
 
 pub struct AdminIface;
 
-#[zbus::interface(name = "org.enzim.Phone1.Admin")]
+#[zbus::interface(name = "dev.enzim.Phone1.Admin")]
 impl AdminIface {
     /// Run `argv` as root in `cwd` with the caller's stdin / stdout / stderr, after the user
     /// allows it. `env`: "NAME=value" (only the terminal's: TERM, LANG, LC_*…). → job id
@@ -235,6 +235,6 @@ mod tests {
     #[test]
     fn shells_and_sudo_are_go_betweens() {
         assert!(go_between("/usr/bin/bash") && go_between("/usr/local/bin/enzui-sudo") && go_between("/usr/bin/zsh"));
-        assert!(!go_between("/usr/local/bin/terminal-emulator"));
+        assert!(!go_between("/usr/local/bin/enzim-terminal"));
     }
 }

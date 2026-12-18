@@ -1,5 +1,5 @@
-//! 1.9: texts sent later (`org.enzim.Phone1.TextsLater`: an exact Android alarm sends each one,
-//! also while nothing on the Linux side runs) and blocking a number (`org.enzim.Phone1.Blocking`:
+//! 1.9: texts sent later (`dev.enzim.Phone1.TextsLater`: an exact Android alarm sends each one,
+//! also while nothing on the Linux side runs) and blocking a number (`dev.enzim.Phone1.Blocking`:
 //! Android's blocked numbers, no more calls or texts from it).
 
 use std::time::Duration;
@@ -24,7 +24,7 @@ fn now_ms() -> i64 {
 
 pub struct TextsLaterIface;
 
-#[zbus::interface(name = "org.enzim.Phone1.TextsLater")]
+#[zbus::interface(name = "dev.enzim.Phone1.TextsLater")]
 impl TextsLaterIface {
     async fn schedule(&self, address: &str, body: &str, sim: i32, at_ms: i64, #[zbus(header)] h: Header<'_>) -> fdo::Result<i64> {
         gate(&h, "messages").await?;
@@ -69,7 +69,7 @@ impl TextsLaterIface {
 
 pub struct BlockingIface;
 
-#[zbus::interface(name = "org.enzim.Phone1.Blocking")]
+#[zbus::interface(name = "dev.enzim.Phone1.Blocking")]
 impl BlockingIface {
     async fn block(&self, number: &str, #[zbus(header)] h: Header<'_>) -> fdo::Result<()> {
         gate(&h, "messages").await?;

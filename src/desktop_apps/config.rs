@@ -416,7 +416,7 @@ impl Default for ShellConfig {
                 "org.gnome.Weather.desktop".to_owned(),
                 "org.gnome.Calculator.desktop".to_owned(),
                 "org.gnome.Calendar.desktop".to_owned(),
-                "io.github.enzui.Text.desktop".to_owned(),
+                "dev.enzim.Text.desktop".to_owned(),
                 "builtin:settings".to_owned(),
             ],
             dock_ids: vec![
@@ -524,7 +524,7 @@ impl Default for ShellConfig {
     }
 }
 
-/// `$XDG_CONFIG_HOME/enzui-mobile/settings.json` (desktop parity: `enzui-shell/settings.json`)
+/// `$XDG_CONFIG_HOME/enzui-mobile/settings.json` (desktop parity: `enzimos-shell/settings.json`)
 fn default_keyboard_languages() -> Vec<String> {
     vec!["en".to_owned()]
 }

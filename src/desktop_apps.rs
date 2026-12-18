@@ -212,21 +212,21 @@ pub fn apps_stamp() -> u128 {
 /// move over to the replacement.
 pub const REPLACED_APPS: &[(&str, &str)] = &[
     ("org.gnome.clocks.desktop", "builtin:clock"),
-    ("org.kde.dolphin.desktop", "io.github.enzui.Files.desktop"),
-    ("org.kde.elisa.desktop", "io.github.enzui.Music.desktop"),
-    ("org.kde.vvave.desktop", "io.github.enzui.Music.desktop"),
-    ("org.gnome.Loupe.desktop", "io.github.enzui.Photos.desktop"),
-    ("org.kde.kwrite.desktop", "io.github.enzui.Text.desktop"),
-    ("org.kde.kate.desktop", "io.github.enzui.Text.desktop"),
-    ("org.gnome.TextEditor.desktop", "io.github.enzui.Text.desktop"),
-    ("org.gnome.SystemMonitor.desktop", "io.github.enzui.TaskManager.desktop"),
-    ("org.gnome.Calculator.desktop", "org.enzimos.Calculator.desktop"),
-    ("org.gnome.Calendar.desktop", "io.github.enzui.Calendar.desktop"),
-    ("org.kde.okular.desktop", "io.github.enzui.Reader.desktop"),
+    ("org.kde.dolphin.desktop", "dev.enzim.Files.desktop"),
+    ("org.kde.elisa.desktop", "dev.enzim.Music.desktop"),
+    ("org.kde.vvave.desktop", "dev.enzim.Music.desktop"),
+    ("org.gnome.Loupe.desktop", "dev.enzim.Photos.desktop"),
+    ("org.kde.kwrite.desktop", "dev.enzim.Text.desktop"),
+    ("org.kde.kate.desktop", "dev.enzim.Text.desktop"),
+    ("org.gnome.TextEditor.desktop", "dev.enzim.Text.desktop"),
+    ("org.gnome.SystemMonitor.desktop", "dev.enzim.TaskManager.desktop"),
+    ("org.gnome.Calculator.desktop", "dev.enzim.Calculator.desktop"),
+    ("org.gnome.Calendar.desktop", "dev.enzim.Calendar.desktop"),
+    ("org.kde.okular.desktop", "dev.enzim.Reader.desktop"),
     // the desktop build of Terminal installed before it had a phone layout
-    ("enzui-terminal.desktop", "io.github.enzui.Terminal.desktop"),
+    ("enzui-terminal.desktop", "dev.enzim.Terminal.desktop"),
     // enzim Chats is the texting app (an old Home / dock Messages icon is Chats)
-    ("builtin:messages", "io.github.enzui.Messages.desktop"),
+    ("builtin:messages", "dev.enzim.Messages.desktop"),
 ];
 
 /// The replacement for `id`, if it has one that is installed
@@ -742,11 +742,11 @@ mod exec_program_tests {
     use super::exec_program;
     #[test]
     fn skips_env_variables_and_the_app_launcher() {
-        assert_eq!(exec_program("/usr/local/bin/files-app %U"), "/usr/local/bin/files-app");
+        assert_eq!(exec_program("/usr/local/bin/enzim-files %U"), "/usr/local/bin/enzim-files");
         assert_eq!(exec_program("env FOO=1 /usr/bin/pavucontrol %U"), "/usr/bin/pavucontrol");
         assert_eq!(
-            exec_program("/usr/local/bin/enzui-app-launch /usr/local/bin/enz-photos %f"),
-            "/usr/local/bin/enz-photos"
+            exec_program("/usr/local/bin/enzui-app-launch /usr/local/bin/enzim-photos %f"),
+            "/usr/local/bin/enzim-photos"
         );
         assert_eq!(exec_program("/usr/local/bin/enzim-browser-launch"), "/usr/local/bin/enzim-browser-launch");
         assert_eq!(exec_program(""), "");
@@ -800,7 +800,7 @@ pub fn launch_desktop_app(app: &DesktopApp) {
     let flatpak = Path::new(prog).file_name().is_some_and(|n| n == "flatpak");
     let demo = crate::notifications::demo_mode();
     // Store manages the user's Flatpak installation: demo mode leaves it as the user too
-    let store = args.first().is_some_and(|a| Path::new(a).file_name().is_some_and(|n| n == "store-app"));
+    let store = args.first().is_some_and(|a| Path::new(a).file_name().is_some_and(|n| n == "enzim-store"));
     let mut cmd = if flatpak {
         let mut c = Command::new("/usr/local/bin/enzui-app-launch");
         c.arg(prog);

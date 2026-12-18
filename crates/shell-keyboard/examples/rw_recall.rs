@@ -1,6 +1,6 @@
 //! Real-word recall: each known word of correct text replaced by a known word one adjacent key away
 //! (qwerty), typed with its context; counts how often autocorrect restores it. `rw_recall LANGS FILE...`
-use enz_keyboard::{Context, Engine, Field, Input};
+use shell_keyboard::{Context, Engine, Field, Input};
 use std::path::Path;
 const ROWS: [&str; 3] = ["qwertyuiop", "asdfghjkl", "zxcvbnm"];
 fn pos(c: char) -> Option<(f32, f32)> {

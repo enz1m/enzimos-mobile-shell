@@ -4,7 +4,7 @@
 //! bus and the phone services. This socket is the one thing it can ask the system for: "open this
 //! link". One line in (the link), one line out (`ok` / `no`). Only the apps' users (and root) may
 //! ask. Calls, texts, mail and web links go to the shell's Phone, Messages and the default apps; any
-//! other link to the Android app that takes it (phone service `org.enzim.Phone1.AndroidApps`).
+//! other link to the Android app that takes it (phone service `dev.enzim.Phone1.AndroidApps`).
 //! The line `keep-screen-on` instead keeps the screen on for as long as that connection stays open
 //! (the browser's ScreenSaver relay, while a video plays; closed, or the browser gone, it ends).
 //! The line `share-text <text>` opens the share sheet with that text (the browser's Share page:
@@ -59,9 +59,9 @@ async fn open_in_android_app(uri: &str) -> bool {
     let Ok(conn) = zbus::Connection::session().await else { return false };
     let reply = conn
         .call_method(
-            Some("org.enzim.Phone"),
-            "/org/enzim/Phone",
-            Some("org.enzim.Phone1.AndroidApps"),
+            Some("dev.enzim.Phone1"),
+            "/dev/enzim/Phone1",
+            Some("dev.enzim.Phone1.AndroidApps"),
             "Open",
             &(uri,),
         )

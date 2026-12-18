@@ -31,7 +31,7 @@ if [ "$offline" != "--offline" ]; then
 fi
 
 cd "$here/../.."
-cargo build --release -p enz-keyboard --example build_dict
+cargo build --release -p shell-keyboard --example build_dict
 for l in $langs; do
     c=$(echo "$l" | cut -d: -f1)
     a=$(echo "$l" | cut -d: -f2)

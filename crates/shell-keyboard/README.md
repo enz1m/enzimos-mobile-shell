@@ -1,14 +1,14 @@
-# enz-keyboard
+# shell-keyboard
 
 Text prediction for the enzUI on-screen keyboard: word lists for 24 languages,
 a touch model, typo correction, autocorrect decisions, next-word prediction,
 learning from the user, and glide typing. Pure Rust; the only dependency is
-`miniz_oxide`. Code comments and docs: `cargo doc -p enz-keyboard --open`.
+`miniz_oxide`. Code comments and docs: `cargo doc -p shell-keyboard --open`.
 
 ## Using it
 
 ```rust
-use enz_keyboard::{strip, Context, Engine, Field, Input, Key, Layout, Rect};
+use shell_keyboard::{strip, Context, Engine, Field, Input, Key, Layout, Rect};
 
 let mut engine = Engine::new("/usr/share/enzui/keyboard");   // holds <lang>.dict
 engine.set_languages(&["en", "de"])?;                        // ~40-60 ms per language
@@ -114,14 +114,14 @@ are thin).
 Regenerate (downloads into the given work directory, then rebuilds all files):
 
 ```sh
-crates/enz-keyboard/build-dicts.sh ~/.cache/enz-keyboard-src
+crates/shell-keyboard/build-dicts.sh ~/.cache/shell-keyboard-src
 ```
 
 One language by hand:
 
 ```sh
-cargo run --release -p enz-keyboard --example build_dict -- \
-    --wordlist en_wordlist.combined.gz --locale en --out crates/enz-keyboard/data/en.dict \
+cargo run --release -p shell-keyboard --example build_dict -- \
+    --wordlist en_wordlist.combined.gz --locale en --out crates/shell-keyboard/data/en.dict \
     --sentences eng_sentences.tsv [--max-words 200000]
 ```
 
@@ -131,10 +131,10 @@ statistics, CC BY 2.0 FR (attribution in `NOTICE`; only counts are shipped).
 ## Checking
 
 ```sh
-cargo test -p enz-keyboard                                    # unit + behaviour tests
-cargo test -p enz-keyboard --release --test quality -- --nocapture   # hit rates
-cargo run --release -p enz-keyboard --example bench -- --langs en,de [--noise 0.35] [--learn] [--slowest]
-cargo run --release -p enz-keyboard --example demo -- en,de "see you tomorow" "I love "
+cargo test -p shell-keyboard                                    # unit + behaviour tests
+cargo test -p shell-keyboard --release --test quality -- --nocapture   # hit rates
+cargo run --release -p shell-keyboard --example bench -- --langs en,de [--noise 0.35] [--learn] [--slowest]
+cargo run --release -p shell-keyboard --example demo -- en,de "see you tomorow" "I love "
 ```
 
 Host numbers (x86-64 desktop, release build):

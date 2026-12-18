@@ -7,13 +7,13 @@
 //! noisy glide gestures.
 //!
 //! ```text
-//! cargo run --release -p enz-keyboard --example bench -- [--langs en,de] [--noise 0.25] [--rounds 3] [--learn]
+//! cargo run --release -p shell-keyboard --example bench -- [--langs en,de] [--noise 0.25] [--rounds 3] [--learn]
 //! ```
 
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use enz_keyboard::{Context, Engine, Field, Input, Key, Layout, Rect, ideal_path};
+use shell_keyboard::{Context, Engine, Field, Input, Key, Layout, Rect, ideal_path};
 
 const EN: &str = "Hey, are you coming to the party tonight? I think it starts at eight. \
 Thanks for your message, I will call you back as soon as possible. \
@@ -120,7 +120,7 @@ fn main() {
     let codes: Vec<&str> = langs.split(',').collect();
     for c in &codes {
         let t = Instant::now();
-        let d = enz_keyboard::Dictionary::load(&data.join(format!("{c}.dict"))).expect("load");
+        let d = shell_keyboard::Dictionary::load(&data.join(format!("{c}.dict"))).expect("load");
         println!(
             "load {c}: {:?} ({} words, {:.1} MB in memory)",
             t.elapsed(),

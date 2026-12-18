@@ -310,7 +310,7 @@ mod tests {
     #[test]
     fn checks_work() {
         let ok = json!({ "job": "copy-1", "label": "Copying files", "state": "running", "progress": { "done": 1, "total": 4, "unit": "items" } });
-        assert_eq!(work("io.github.enzui.Files", &ok).map(|j| j.1.progress), Some(Some((1, 4))));
+        assert_eq!(work("dev.enzim.Files", &ok).map(|j| j.1.progress), Some(Some((1, 4))));
         assert!(work("a.b", &json!({ "job": "x", "label": "L", "state": "done" })).is_none());
         assert!(work("a.b", &json!({ "job": "bad key!", "label": "L", "state": "running" })).is_none());
         assert!(work("a.b", &json!({ "job": "x", "label": "L", "state": "running", "progress": { "done": 5, "total": 4 } })).is_none());

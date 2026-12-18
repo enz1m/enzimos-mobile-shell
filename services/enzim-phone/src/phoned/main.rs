@@ -1,7 +1,7 @@
-//! enzim-phoned: provides `org.enzim.Phone` (API v1, see the `enzim_phone` library) on the
+//! enzim-phoned: provides `dev.enzim.Phone1` (API v1, see the `enzim_phone` library) on the
 //! session bus, on top of the Android side (`android` module).
 //!
-//! Started on demand by D-Bus (`org.enzim.Phone.service`). Costs nothing while nobody uses
+//! Started on demand by D-Bus (`dev.enzim.Phone1.service`). Costs nothing while nobody uses
 //! it; once running it waits on two sockets (D-Bus, the bridge's "phone" topic) and wakes
 //! only for an app's call, a change of call state or a new text. Lists are cached and
 //! refreshed only when the phone side says they changed.
@@ -88,13 +88,13 @@ macro_rules! cached {
     }};
 }
 
-// ── org.enzim.Phone1 ──
+// ── dev.enzim.Phone1 ──
 
 struct Root {
     available: bool,
 }
 
-#[zbus::interface(name = "org.enzim.Phone1")]
+#[zbus::interface(name = "dev.enzim.Phone1")]
 impl Root {
     #[zbus(property)]
     fn version(&self) -> u32 {
@@ -112,13 +112,13 @@ impl Root {
     }
 }
 
-// ── org.enzim.Phone1.Messages ──
+// ── dev.enzim.Phone1.Messages ──
 
 struct Messages {
     caches: Shared,
 }
 
-#[zbus::interface(name = "org.enzim.Phone1.Messages")]
+#[zbus::interface(name = "dev.enzim.Phone1.Messages")]
 impl Messages {
     async fn list(&self, #[zbus(header)] gate_h: Header<'_>) -> fdo::Result<Vec<TextMessage>> {
         gate(&gate_h, "messages").await?;
@@ -147,7 +147,7 @@ impl Messages {
     async fn changed(emitter: &SignalEmitter<'_>) -> zbus::Result<()>;
 }
 
-// ── org.enzim.Phone1.Calls ──
+// ── dev.enzim.Phone1.Calls ──
 
 struct Calls {
     caches: Shared,
@@ -161,7 +161,7 @@ impl Calls {
     }
 }
 
-#[zbus::interface(name = "org.enzim.Phone1.Calls")]
+#[zbus::interface(name = "dev.enzim.Phone1.Calls")]
 impl Calls {
     async fn dial(&self, number: &str, sim: i32, #[zbus(header)] gate_h: Header<'_>) -> fdo::Result<()> {
         gate(&gate_h, "calls").await?;
@@ -233,13 +233,13 @@ impl Calls {
     }
 }
 
-// ── org.enzim.Phone1.Contacts / Sims ──
+// ── dev.enzim.Phone1.Contacts / Sims ──
 
 struct Contacts {
     caches: Shared,
 }
 
-#[zbus::interface(name = "org.enzim.Phone1.Contacts")]
+#[zbus::interface(name = "dev.enzim.Phone1.Contacts")]
 impl Contacts {
     async fn list(&self, #[zbus(header)] gate_h: Header<'_>) -> fdo::Result<Vec<Contact>> {
         gate(&gate_h, "contacts").await?;
@@ -265,18 +265,18 @@ struct Sims {
     caches: Shared,
 }
 
-#[zbus::interface(name = "org.enzim.Phone1.Sims")]
+#[zbus::interface(name = "dev.enzim.Phone1.Sims")]
 impl Sims {
     async fn list(&self) -> fdo::Result<Vec<Sim>> {
         cached!(self.caches, sims, Some(SLOW_TTL), android::sims())
     }
 }
 
-// ── org.enzim.Phone1.SimStatus ──
+// ── dev.enzim.Phone1.SimStatus ──
 
 struct SimStatusIface;
 
-#[zbus::interface(name = "org.enzim.Phone1.SimStatus")]
+#[zbus::interface(name = "dev.enzim.Phone1.SimStatus")]
 impl SimStatusIface {
     /// Live (signal changes constantly): asked for, not cached
     async fn status(&self) -> fdo::Result<Vec<SimStatus>> {
@@ -284,13 +284,13 @@ impl SimStatusIface {
     }
 }
 
-// ── org.enzim.Phone1.Device ──
+// ── dev.enzim.Phone1.Device ──
 
 struct Device {
     now: android::DeviceState,
 }
 
-#[zbus::interface(name = "org.enzim.Phone1.Device")]
+#[zbus::interface(name = "dev.enzim.Phone1.Device")]
 impl Device {
     async fn vibrate(&self, ms: u32) -> fdo::Result<()> {
         android::vibrate(ms).await.map_err(err)
@@ -391,13 +391,13 @@ fn online(d: &android::DeviceState) -> bool {
     !d.airplane && (d.wifi_connected || d.mobile_data)
 }
 
-// ── org.enzim.Phone1.Notifications ──
+// ── dev.enzim.Phone1.Notifications ──
 
 struct NotificationsIface {
     now: Vec<AndroidNotification>,
 }
 
-#[zbus::interface(name = "org.enzim.Phone1.Notifications")]
+#[zbus::interface(name = "dev.enzim.Phone1.Notifications")]
 impl NotificationsIface {
     async fn list(&self, #[zbus(header)] gate_h: Header<'_>) -> fdo::Result<Vec<AndroidNotification>> {
         gate(&gate_h, "notifications").await?;

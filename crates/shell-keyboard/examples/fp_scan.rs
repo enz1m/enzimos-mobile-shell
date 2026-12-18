@@ -1,6 +1,6 @@
 //! Real-word false positives on correct text: every word typed with its preceding context; prints
 //! the ones autocorrect would change. `fp_scan LANGS FILE...`
-use enz_keyboard::{Context, Engine, Field, Input};
+use shell_keyboard::{Context, Engine, Field, Input};
 use std::path::Path;
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();

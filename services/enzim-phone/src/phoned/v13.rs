@@ -26,7 +26,7 @@ async fn set(h: &Header<'_>, cmd: Value) -> fdo::Result<()> {
     android::system_command(cmd).await.map_err(err)
 }
 
-#[zbus::interface(name = "org.enzim.Phone1.SystemSettings")]
+#[zbus::interface(name = "dev.enzim.Phone1.SystemSettings")]
 impl SystemSettingsIface {
     async fn request_access(&self, #[zbus(header)] h: Header<'_>) -> bool {
         gate(&h, "settings").await.is_ok()

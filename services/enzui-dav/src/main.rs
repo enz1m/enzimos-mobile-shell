@@ -1,6 +1,6 @@
 //! enzui-dav: contacts and calendars from CalDAV / CardDAV servers (Nextcloud, Fastmail, iCloud
 //! with an app password, Radicale, Baïkal…) into the phone's address book and calendar, both
-//! ways. Android's stores hold them (under an account of type org.enzim.dav: Phone, Messages and
+//! ways. Android's stores hold them (under an account of type dev.enzim.dav: Phone, Messages and
 //! Android apps see them); the shell keeps this service running and shows it in Settings →
 //! Accounts. Passwords stay in the Linux keyring. A failure here costs syncing only.
 //!

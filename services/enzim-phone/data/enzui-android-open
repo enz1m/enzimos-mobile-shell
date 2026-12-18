@@ -1,9 +1,9 @@
 #!/bin/sh
 # enzui-android-open <link>: open a link in the Android app that takes it (an app's own scheme,
 # an app link, intent: / market: links), in the shell's Android frame. Fails when no Android app
-# takes it. Through the phone service: org.enzim.Phone1.AndroidApps.Open.
+# takes it. Through the phone service: dev.enzim.Phone1.AndroidApps.Open.
 [ $# = 1 ] && [ -n "$1" ] || { echo "usage: enzui-android-open <link>" >&2; exit 2; }
-reply=$(busctl --user call org.enzim.Phone /org/enzim/Phone org.enzim.Phone1.AndroidApps Open s "$1" 2>&1) || {
+reply=$(busctl --user call dev.enzim.Phone1 /dev/enzim/Phone1 dev.enzim.Phone1.AndroidApps Open s "$1" 2>&1) || {
   echo "enzui-android-open: $reply" >&2
   exit 1
 }

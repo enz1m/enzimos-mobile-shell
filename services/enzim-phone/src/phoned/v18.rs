@@ -1,4 +1,4 @@
-//! org.enzim.Phone1.Calendars (1.8): the phone's calendars (Android's calendar store: the accounts
+//! dev.enzim.Phone1.Calendars (1.8): the phone's calendars (Android's calendar store: the accounts
 //! synced by enzui-dav, Android apps' own) for Linux apps, as iCalendar. A change is marked for
 //! its account's sync on the Android side, and the sync is started at once.
 
@@ -49,7 +49,7 @@ fn sync_soon() {
 
 pub struct CalendarsIface;
 
-#[zbus::interface(name = "org.enzim.Phone1.Calendars")]
+#[zbus::interface(name = "dev.enzim.Phone1.Calendars")]
 impl CalendarsIface {
     async fn list(&self, #[zbus(header)] h: Header<'_>) -> fdo::Result<Vec<PhoneCalendar>> {
         gate(&h, "calendar").await?;

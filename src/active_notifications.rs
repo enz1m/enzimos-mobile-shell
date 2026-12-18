@@ -198,7 +198,7 @@ mod tests {
                 },
                 LinuxNotification {
                     app_name: "Files".into(),
-                    desktop_entry: Some("org.enzim.Files".into()),
+                    desktop_entry: Some("dev.enzim.Files".into()),
                     category: Some("transfer.complete".into()),
                     actions: vec![("default".into(), "Open".into())],
                     ..card(42)

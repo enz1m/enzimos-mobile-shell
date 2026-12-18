@@ -461,7 +461,7 @@ impl Default for HardwareState {
 }
 
 /// The system UI's private channel to the compositor and Android. Apps don't use this: texts,
-/// calls, contacts and SIMs go through the phone service API (`phone_api`, org.enzim.Phone).
+/// calls, contacts and SIMs go through the phone service API (`phone_api`, dev.enzim.Phone1).
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
 pub enum BridgeCommand {

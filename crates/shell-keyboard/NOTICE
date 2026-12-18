@@ -1,4 +1,4 @@
-enz-keyboard
+shell-keyboard
 ============
 
 The code of this crate is covered by the repository's licence (MIT).
@@ -24,7 +24,7 @@ The dictionary files in data/ are generated from third-party data:
    limitations under the License.
 
    Modifications: words, frequencies, flags and whitelisted shortcuts were
-   converted to the enz-keyboard format; frequencies were turned into
+   converted to the shell-keyboard format; frequencies were turned into
    rank-based costs and mixed with sentence frequencies (below); lists were
    capped at 200,000 words; German ae/oe/ue spellings were added as shortcuts.
 

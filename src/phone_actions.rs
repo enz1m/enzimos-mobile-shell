@@ -36,9 +36,9 @@ impl PhoneShell {
                         async move {
                             let Ok(conn) = zbus::Connection::session().await else { return false };
                             conn.call_method(
-                                Some("org.enzim.Phone"),
-                                "/org/enzim/Phone",
-                                Some("org.enzim.Phone1.AndroidApps"),
+                                Some("dev.enzim.Phone1"),
+                                "/dev/enzim/Phone1",
+                                Some("dev.enzim.Phone1.AndroidApps"),
                                 "CallBack",
                                 &(package.as_str(), number.as_str(), name.as_str()),
                             )

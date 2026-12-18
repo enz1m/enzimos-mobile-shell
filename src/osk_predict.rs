@@ -1,4 +1,4 @@
-//! The keyboard's predictions (the `enz-keyboard` engine): loaded off the UI thread at start, asked
+//! The keyboard's predictions (the `shell-keyboard` engine): loaded off the UI thread at start, asked
 //! on every key (a millisecond or two; answered off the UI thread too), taught the words committed
 //! in ordinary fields and saved to the user's model now and then.
 
@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, OnceLock, RwLock};
 use std::time::{Duration, Instant};
 
-use enz_keyboard::{Candidate, Context, Engine, Field, Input, Key, Layout, Rect};
+use shell_keyboard::{Candidate, Context, Engine, Field, Input, Key, Layout, Rect};
 
 /// The dictionaries (`<lang>.dict`), installed beside the shell
 const DATA_DIR: &str = "/usr/local/share/enzui-keyboard";
@@ -34,7 +34,7 @@ pub(crate) fn corrects(lang: &str) -> bool {
 /// Whether `typed` may be autocorrected to `to` in `lang`: always where `corrects`, and in the
 /// other languages when only accents differ ("koszonom" → köszönöm: never a wrong word form)
 pub(crate) fn may_correct(lang: &str, typed: &str, to: &str) -> bool {
-    corrects(lang) || enz_keyboard::fold(typed).to_lowercase() == enz_keyboard::fold(to).to_lowercase()
+    corrects(lang) || shell_keyboard::fold(typed).to_lowercase() == shell_keyboard::fold(to).to_lowercase()
 }
 
 #[cfg(test)]

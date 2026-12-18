@@ -1,22 +1,22 @@
 //! # enzim phone services — API v1
 //!
 //! The stable way for apps on an enzim phone to use the phone's telephony: text messages,
-//! calls, contacts, call history and SIMs. Apps talk to the `org.enzim.Phone` service on the
+//! calls, contacts, call history and SIMs. Apps talk to the `dev.enzim.Phone1` service on the
 //! session D-Bus; they never deal with Android (which actually runs the modem) or with the
 //! compositor's private bridge. The service (`enzim-phoned`) is started on demand by D-Bus the
 //! first time an app uses it.
 //!
-//! Versioning: every interface carries its major version (`org.enzim.Phone1.*`). Within a
+//! Versioning: every interface carries its major version (`dev.enzim.Phone1.*`). Within a
 //! version, methods and signals are only ever *added*. A breaking change ships as
-//! `org.enzim.Phone2.*` next to v1, so apps written today keep working. When Android changes
+//! `dev.enzim.Phone2.*` next to v1, so apps written today keep working. When Android changes
 //! underneath, only the service's adapter (`enzim-phoned`, `android` module) is updated.
 //!
 //! From Rust, use the typed proxies below ([`MessagesProxy`], [`CallsProxy`], …). From any other
 //! language, any D-Bus binding works, e.g.:
 //!
 //! ```text
-//! gdbus call --session --dest org.enzim.Phone --object-path /org/enzim/Phone \
-//!     --method org.enzim.Phone1.Messages.List
+//! gdbus call --session --dest dev.enzim.Phone1 --object-path /dev/enzim/Phone1 \
+//!     --method dev.enzim.Phone1.Messages.List
 //! ```
 //!
 //! See `README.md` next to this crate for the full reference.
@@ -26,10 +26,10 @@ use zbus::proxy;
 use zbus::zvariant::Type;
 
 /// Well-known bus name of the service
-pub const BUS_NAME: &str = "org.enzim.Phone";
+pub const BUS_NAME: &str = "dev.enzim.Phone1";
 /// The one object every interface lives on
-pub const OBJECT_PATH: &str = "/org/enzim/Phone";
-/// API major version (the `1` in `org.enzim.Phone1.*`)
+pub const OBJECT_PATH: &str = "/dev/enzim/Phone1";
+/// API major version (the `1` in `dev.enzim.Phone1.*`)
 pub const API_VERSION: u32 = 1;
 /// Additions within the major version: 0 = 1.0 (Messages, Calls, Contacts, Sims),
 /// 1 = 1.1 (Device, Notifications, SimStatus), 2 = 1.2 (Location, Sensors, Camera,
@@ -111,9 +111,9 @@ pub struct Sim {
 
 /// Root interface: what the service offers
 #[proxy(
-    interface = "org.enzim.Phone1",
-    default_service = "org.enzim.Phone",
-    default_path = "/org/enzim/Phone"
+    interface = "dev.enzim.Phone1",
+    default_service = "dev.enzim.Phone1",
+    default_path = "/dev/enzim/Phone1"
 )]
 pub trait Phone {
     /// API major version, 1
@@ -131,9 +131,9 @@ pub trait Phone {
 
 /// Text messages (SMS)
 #[proxy(
-    interface = "org.enzim.Phone1.Messages",
-    default_service = "org.enzim.Phone",
-    default_path = "/org/enzim/Phone"
+    interface = "dev.enzim.Phone1.Messages",
+    default_service = "dev.enzim.Phone1",
+    default_path = "/dev/enzim/Phone1"
 )]
 pub trait Messages {
     /// Recent messages, newest first
@@ -156,9 +156,9 @@ pub trait Messages {
 
 /// Phone calls
 #[proxy(
-    interface = "org.enzim.Phone1.Calls",
-    default_service = "org.enzim.Phone",
-    default_path = "/org/enzim/Phone"
+    interface = "dev.enzim.Phone1.Calls",
+    default_service = "dev.enzim.Phone1",
+    default_path = "/dev/enzim/Phone1"
 )]
 pub trait Calls {
     /// Call `number`. `sim`: a [`Sim::id`] or [`DEFAULT_SIM`]. The system shows its call screen.
@@ -203,9 +203,9 @@ pub trait Calls {
 
 /// The address book
 #[proxy(
-    interface = "org.enzim.Phone1.Contacts",
-    default_service = "org.enzim.Phone",
-    default_path = "/org/enzim/Phone"
+    interface = "dev.enzim.Phone1.Contacts",
+    default_service = "dev.enzim.Phone1",
+    default_path = "/dev/enzim/Phone1"
 )]
 pub trait Contacts {
     /// Contacts with a phone number, by name
@@ -218,9 +218,9 @@ pub trait Contacts {
 
 /// SIM cards
 #[proxy(
-    interface = "org.enzim.Phone1.Sims",
-    default_service = "org.enzim.Phone",
-    default_path = "/org/enzim/Phone"
+    interface = "dev.enzim.Phone1.Sims",
+    default_service = "dev.enzim.Phone1",
+    default_path = "/dev/enzim/Phone1"
 )]
 pub trait Sims {
     /// Active SIMs, by slot
@@ -261,9 +261,9 @@ pub struct AndroidNotification {
 
 /// SIM connection status (added in 1.1)
 #[proxy(
-    interface = "org.enzim.Phone1.SimStatus",
-    default_service = "org.enzim.Phone",
-    default_path = "/org/enzim/Phone"
+    interface = "dev.enzim.Phone1.SimStatus",
+    default_service = "dev.enzim.Phone1",
+    default_path = "/dev/enzim/Phone1"
 )]
 pub trait SimStatusInfo {
     /// Carrier, network type, signal and roaming of each active SIM, by slot
@@ -274,9 +274,9 @@ pub trait SimStatusInfo {
 /// hardware actions apps need (vibration, torch). Every property announces its changes through
 /// PropertiesChanged; nothing here needs polling.
 #[proxy(
-    interface = "org.enzim.Phone1.Device",
-    default_service = "org.enzim.Phone",
-    default_path = "/org/enzim/Phone"
+    interface = "dev.enzim.Phone1.Device",
+    default_service = "dev.enzim.Phone1",
+    default_path = "/dev/enzim/Phone1"
 )]
 pub trait Device {
     /// Vibrate for `ms` milliseconds (1–1000)
@@ -348,9 +348,9 @@ pub mod notifications {
 
     /// Notifications from Android apps (added in 1.1)
     #[proxy(
-        interface = "org.enzim.Phone1.Notifications",
-        default_service = "org.enzim.Phone",
-        default_path = "/org/enzim/Phone"
+        interface = "dev.enzim.Phone1.Notifications",
+        default_service = "dev.enzim.Phone1",
+        default_path = "/dev/enzim/Phone1"
     )]
     pub trait Notifications {
         /// What Android apps are showing now, newest first
@@ -392,9 +392,9 @@ pub struct LocationFix {
 /// Location (added in 1.2). Tracking runs only while at least one app has called `Start`
 /// and is running (a suspended app's request is paused), and stops when the app exits.
 #[proxy(
-    interface = "org.enzim.Phone1.Location",
-    default_service = "org.enzim.Phone",
-    default_path = "/org/enzim/Phone"
+    interface = "dev.enzim.Phone1.Location",
+    default_service = "dev.enzim.Phone1",
+    default_path = "/dev/enzim/Phone1"
 )]
 pub trait Location {
     /// Location is turned on and allowed: (enabled, permitted)
@@ -430,9 +430,9 @@ pub struct SensorInfo {
 /// magnetometer µT; orientation degrees (azimuth 0–360 from north, pitch, roll); light lux;
 /// proximity cm; pressure hPa; steps since boot.
 #[proxy(
-    interface = "org.enzim.Phone1.Sensors",
-    default_service = "org.enzim.Phone",
-    default_path = "/org/enzim/Phone"
+    interface = "dev.enzim.Phone1.Sensors",
+    default_service = "dev.enzim.Phone1",
+    default_path = "/dev/enzim/Phone1"
 )]
 pub trait Sensors {
     fn list(&self) -> zbus::Result<Vec<SensorInfo>>;
@@ -459,9 +459,9 @@ pub struct CameraInfo {
 
 /// Still photos (added in 1.2). The camera is opened only for the shot (~1 s).
 #[proxy(
-    interface = "org.enzim.Phone1.Camera",
-    default_service = "org.enzim.Phone",
-    default_path = "/org/enzim/Phone"
+    interface = "dev.enzim.Phone1.Camera",
+    default_service = "dev.enzim.Phone1",
+    default_path = "/dev/enzim/Phone1"
 )]
 pub trait Camera {
     fn list(&self) -> zbus::Result<Vec<CameraInfo>>;
@@ -539,9 +539,9 @@ pub struct ActiveCall {
 
 /// Several calls at once (added in 1.2): hold, swap, conference
 #[proxy(
-    interface = "org.enzim.Phone1.CallControl",
-    default_service = "org.enzim.Phone",
-    default_path = "/org/enzim/Phone"
+    interface = "dev.enzim.Phone1.CallControl",
+    default_service = "dev.enzim.Phone1",
+    default_path = "/dev/enzim/Phone1"
 )]
 pub trait CallControl {
     /// Put the live call on hold
@@ -570,9 +570,9 @@ pub struct ContactEntry {
 
 /// Editing the address book (added in 1.2)
 #[proxy(
-    interface = "org.enzim.Phone1.ContactsEditor",
-    default_service = "org.enzim.Phone",
-    default_path = "/org/enzim/Phone"
+    interface = "dev.enzim.Phone1.ContactsEditor",
+    default_service = "dev.enzim.Phone1",
+    default_path = "/dev/enzim/Phone1"
 )]
 pub trait ContactsEditor {
     /// Every number with its contact id
@@ -609,9 +609,9 @@ pub struct PhoneEvent {
 /// calendars) and Android apps' own. Changes go to the account's server on its next sync, which a
 /// change starts. Events are iCalendar both ways; a series is edited as a whole.
 #[proxy(
-    interface = "org.enzim.Phone1.Calendars",
-    default_service = "org.enzim.Phone",
-    default_path = "/org/enzim/Phone"
+    interface = "dev.enzim.Phone1.Calendars",
+    default_service = "dev.enzim.Phone1",
+    default_path = "/dev/enzim/Phone1"
 )]
 pub trait Calendars {
     fn list(&self) -> zbus::Result<Vec<PhoneCalendar>>;
@@ -650,9 +650,9 @@ pub struct Message {
 
 /// Picture and group messages (added in 1.2)
 #[proxy(
-    interface = "org.enzim.Phone1.MultimediaMessages",
-    default_service = "org.enzim.Phone",
-    default_path = "/org/enzim/Phone"
+    interface = "dev.enzim.Phone1.MultimediaMessages",
+    default_service = "dev.enzim.Phone1",
+    default_path = "/dev/enzim/Phone1"
 )]
 pub trait MultimediaMessages {
     /// Texts and picture messages together, newest first (`Messages.Changed` announces changes)
@@ -668,9 +668,9 @@ pub trait MultimediaMessages {
 
 /// Android apps, for links and sharing (added in 1.6)
 #[proxy(
-    interface = "org.enzim.Phone1.AndroidApps",
-    default_service = "org.enzim.Phone",
-    default_path = "/org/enzim/Phone"
+    interface = "dev.enzim.Phone1.AndroidApps",
+    default_service = "dev.enzim.Phone1",
+    default_path = "/dev/enzim/Phone1"
 )]
 pub trait AndroidApps {
     /// The name of the Android app that would open `uri` ("" when none would)
@@ -688,9 +688,9 @@ pub trait AndroidApps {
 /// The current values are properties (PropertiesChanged when they change), readable without
 /// asking.
 #[proxy(
-    interface = "org.enzim.Phone1.SystemSettings",
-    default_service = "org.enzim.Phone",
-    default_path = "/org/enzim/Phone"
+    interface = "dev.enzim.Phone1.SystemSettings",
+    default_service = "dev.enzim.Phone1",
+    default_path = "/dev/enzim/Phone1"
 )]
 pub trait SystemSettings {
     /// Ask now (e.g. from a "Grant access" button) instead of on the first change: true if allowed
@@ -747,9 +747,9 @@ pub struct PermissionEntry {
 /// What apps may do (added in 1.3). For the system UI (Settings) only; other callers get
 /// AccessDenied. Apps are asked the first time they use a protected interface.
 #[proxy(
-    interface = "org.enzim.Phone1.Permissions",
-    default_service = "org.enzim.Phone",
-    default_path = "/org/enzim/Phone"
+    interface = "dev.enzim.Phone1.Permissions",
+    default_service = "dev.enzim.Phone1",
+    default_path = "/dev/enzim/Phone1"
 )]
 pub trait Permissions {
     fn list(&self) -> zbus::Result<Vec<PermissionEntry>>;
@@ -764,9 +764,9 @@ pub trait Permissions {
 /// source ("android_mic", "Microphone"): the same permission prompt applies, and the phone's
 /// microphone runs only while someone records.
 #[proxy(
-    interface = "org.enzim.Phone1.Microphone",
-    default_service = "org.enzim.Phone",
-    default_path = "/org/enzim/Phone"
+    interface = "dev.enzim.Phone1.Microphone",
+    default_service = "dev.enzim.Phone1",
+    default_path = "/dev/enzim/Phone1"
 )]
 pub trait Microphone {
     /// Raw sound: a pipe delivering s16le PCM at `rate` (8000–48000) with `channels` (1 or 2)
@@ -806,9 +806,9 @@ pub struct ScheduledText {
 /// Texts sent later (added in 1.9): the phone sends each at its time (an exact alarm), whether or
 /// not the app that scheduled it still runs. Needs the "messages" permission.
 #[proxy(
-    interface = "org.enzim.Phone1.TextsLater",
-    default_service = "org.enzim.Phone",
-    default_path = "/org/enzim/Phone"
+    interface = "dev.enzim.Phone1.TextsLater",
+    default_service = "dev.enzim.Phone1",
+    default_path = "/dev/enzim/Phone1"
 )]
 pub trait TextsLater {
     /// Send `body` to `address` at `at_ms` (from `sim`, [`DEFAULT_SIM`] for the default); its id
@@ -821,9 +821,9 @@ pub trait TextsLater {
 /// Blocking a number (added in 1.9): Android's blocked numbers, no more calls or texts from it.
 /// Needs the "messages" permission.
 #[proxy(
-    interface = "org.enzim.Phone1.Blocking",
-    default_service = "org.enzim.Phone",
-    default_path = "/org/enzim/Phone"
+    interface = "dev.enzim.Phone1.Blocking",
+    default_service = "dev.enzim.Phone1",
+    default_path = "/dev/enzim/Phone1"
 )]
 pub trait Blocking {
     fn block(&self, number: &str) -> zbus::Result<()>;

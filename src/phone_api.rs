@@ -1,4 +1,4 @@
-//! The apps' (Phone, Contacts widget, search, the share sheet) way to the phone: the `org.enzim.Phone`
+//! The apps' (Phone, Contacts widget, search, the share sheet) way to the phone: the `dev.enzim.Phone1`
 //! service (crate `enzim_phone`, provided by enzim-phoned), like any third-party app would.
 //! Only the system UI (lock screen, in-call screen, Settings, Control Center) still talks
 //! to the compositor bridge directly.

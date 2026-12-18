@@ -578,7 +578,7 @@ struct PhoneShell {
     /// The suggestion strip's three words (and whether space puts the word in)
     osk_strip: Vec<(String, bool)>,
     /// The engine's last answer and the word it was for
-    osk_cands: Vec<enz_keyboard::Candidate>,
+    osk_cands: Vec<shell_keyboard::Candidate>,
     osk_cands_for: String,
     /// Bumped per request: an older answer is dropped
     osk_gen: u64,
@@ -1175,7 +1175,7 @@ impl PhoneShell {
     fn find_app(&self, id: &str) -> Option<&DesktopApp> {
         // the dock's / home's Messages is Chats while Chats is the texting app (one icon, not two)
         if id == "builtin:messages"
-            && let Some(chats) = self.all_apps.iter().find(|a| a.exec.contains("enz-messages"))
+            && let Some(chats) = self.all_apps.iter().find(|a| a.exec.contains("enzim-messages"))
         {
             return Some(chats);
         }
@@ -1265,7 +1265,7 @@ impl PhoneShell {
 
     /// The enzim Chats app, when it's the chosen texting app and installed
     fn chats_app_id(&self) -> Option<String> {
-        self.all_apps.iter().find(|a| a.exec.contains("enz-messages")).map(|a| a.id.clone())
+        self.all_apps.iter().find(|a| a.exec.contains("enzim-messages")).map(|a| a.id.clone())
     }
 
     /// The sun's times today where the weather widget looks (else the first city)

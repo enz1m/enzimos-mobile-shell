@@ -1,6 +1,6 @@
 //! Permission prompts for the phone services (enzim-phoned asks before an app first uses the
 //! camera, location, messages, contacts, calls, notifications or changes system settings).
-//! The shell serves `org.enzim.Shell` → `org.enzim.Shell1.Consent.Ask(app_id, app_name,
+//! The shell serves `dev.enzim.Shell1` → `dev.enzim.Shell1.Consent.Ask(app_id, app_name,
 //! category) → "allow" | "deny" | "later"`; the call waits for the user's answer in a full-screen
 //! dialog. Only the shell process (system UI) offers it. `AskAdmin(app_id, app_name, command)`
 //! asks before a command runs as root for the ordinary user (`sudo` in Terminal; enzim-phoned's
@@ -57,7 +57,7 @@ struct ConsentServer {
     tx: mpsc::UnboundedSender<ConsentRequest>,
 }
 
-#[zbus::interface(name = "org.enzim.Shell1.Consent")]
+#[zbus::interface(name = "dev.enzim.Shell1.Consent")]
 impl ConsentServer {
     async fn ask(&self, app_id: &str, app_name: &str, category: &str) -> String {
         // ("admin" only with its command, through AskAdmin; "portal" only from the portal)
@@ -122,7 +122,7 @@ pub fn requests() -> Subscription<ConsentRequest> {
             let _ = PROMPTS.set(tx.clone());
             let _conn = loop {
                 let built = match zbus::connection::Builder::session() {
-                    Ok(b) => match b.name("org.enzim.Shell").and_then(|b| b.serve_at("/org/enzim/Shell", ConsentServer { tx: tx.clone() })) {
+                    Ok(b) => match b.name("dev.enzim.Shell1").and_then(|b| b.serve_at("/dev/enzim/Shell1", ConsentServer { tx: tx.clone() })) {
                         Ok(b) => b.build().await.ok(),
                         Err(_) => None,
                     },

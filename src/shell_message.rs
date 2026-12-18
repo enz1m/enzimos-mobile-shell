@@ -268,7 +268,7 @@ pub(crate) enum Message {
     /// The finger moved while on a letter key (keyboard pixels): a glide, past a little way
     OskGlide(f32, f32),
     /// Suggestions arrived (request number)
-    OskSuggestions(u64, Vec<enz_keyboard::Candidate>),
+    OskSuggestions(u64, Vec<shell_keyboard::Candidate>),
     /// A suggestion tapped (its place in the strip)
     OskPick(usize),
     /// The suggestions / the tools row
