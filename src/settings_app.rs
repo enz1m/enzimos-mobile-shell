@@ -15,7 +15,7 @@
 //! (broadcast back to the shell as gestures).
 //!
 //! Requests ("deep links"): the shell starts the app with one, or, if it is already running,
-//! sends it over `/tmp/enzui-<kind>.sock` and focuses its window.
+//! sends it over `/tmp/enzimos-mobile-<kind>.sock` and focuses its window.
 //!   settings: a page name ("hub", "network", …)
 //!   phone:    "keypad" | "recents" | "contacts" | "dial:<number>"
 
@@ -77,7 +77,7 @@ impl AppKind {
     }
 
     fn socket(self) -> String {
-        format!("/tmp/enzui-{}.sock", self.name())
+        format!("/tmp/enzimos-mobile-{}.sock", self.name())
     }
 
     pub fn from_builtin_id(id: &str) -> Option<AppKind> {
