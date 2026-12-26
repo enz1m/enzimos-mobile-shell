@@ -304,16 +304,11 @@ impl PhoneShell {
         if st.list.is_empty() {
             list = list.push(container(text("Your recordings appear here, with what was said.").size(14.0).color(p.text_muted).width(Length::Fill).align_x(iced::alignment::Horizontal::Center)).padding(20).width(Length::Fill));
         }
-        let mut body = column![enz_text("Recorder").size(TextSize::Title1).into_element(), top].spacing(18);
+        let mut body = column![top].spacing(18);
         if let Some(n) = &st.note {
             body = body.push(text(n.clone()).size(13.0).color(p.danger));
         }
         body = body.push(mobile_scroll(list).height(Length::Fill));
-        container(body)
-            .padding(self.builtin_page_padding())
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .style(move |_| container::Style { background: Some(Background::Color(p.background)), ..Default::default() })
-            .into()
+        self.builtin_page("Recorder", vec![], body)
     }
 }

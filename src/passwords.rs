@@ -236,15 +236,11 @@ impl PhoneShell {
     pub(crate) fn view_passwords(&self) -> Element<'_, Message> {
         let p = self.palette();
         let st = &self.passwords;
-        let mut header = row![
-            container(enz_text(if st.draft.is_some() { "New login" } else { "Passwords" })
-                .size(TextSize::Title1).into_element()).width(Length::Fill),
-        ].align_y(Alignment::Center);
-        if st.draft.is_none() {
-            header = header.push(enz_button("Add", Message::Passwords(PwMsg::New(true)))
-                .enabled(st.loaded).kind(ButtonKind::Accent).icon("plus").into_element());
-        }
-        let mut body = column![header].spacing(12);
+        let add = st.draft.is_none().then(|| {
+            enz_button("Add", Message::Passwords(PwMsg::New(true)))
+                .enabled(st.loaded).kind(ButtonKind::Accent).icon("plus").into_element()
+        });
+        let mut body = column![].spacing(12);
         if st.unavailable {
             body = body.push(text("Keyring unavailable. Unlock the phone and try again."))
                 .push(enz_button("Retry", Message::Passwords(PwMsg::Load)).into_element());
@@ -319,12 +315,8 @@ impl PhoneShell {
             }
             body = body.push(mobile_scroll(list).height(Length::Fill));
         }
-        let page: Element<'_, Message> = container(body)
-            .padding(self.builtin_page_padding())
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .style(move |_| container::Style { background: Some(Background::Color(p.background)), ..Default::default() })
-            .into();
+        let title = if st.draft.is_some() { "New login" } else { "Passwords" };
+        let page = self.builtin_page(title, add.into_iter().collect(), body);
         crate::discard_card::discard_card(page, st.discard, "Discard this login?", "If you leave without saving, what you typed will be lost.", Message::Passwords(PwMsg::New(false)))
     }
 

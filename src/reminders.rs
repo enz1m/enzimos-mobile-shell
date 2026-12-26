@@ -238,11 +238,7 @@ impl PhoneShell {
             list = list.push(container(text("Nothing to do. Add a reminder above.").size(14.0).color(p.text_muted)).padding(20).center_x(Length::Fill));
         }
         let done_count = st.list.iter().filter(|r| r.done).count();
-        let mut body = column![
-            enz_text("Reminders").size(TextSize::Title1).into_element(),
-            add,
-        ]
-        .spacing(14);
+        let mut body = column![add].spacing(14);
         if let Some(n) = &st.note {
             body = body.push(text(n.clone()).size(13.0).color(p.danger));
         }
@@ -254,12 +250,7 @@ impl PhoneShell {
                     .into_element(),
             );
         }
-        let page: Element<'_, Message> = container(body)
-            .padding(self.builtin_page_padding())
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .style(move |_| container::Style { background: Some(Background::Color(p.background)), ..Default::default() })
-            .into();
+        let page = self.builtin_page("Reminders", vec![], body);
         crate::discard_card::discard_card(page, st.discard, "Discard this reminder?", "If you leave without adding it, what you typed will be lost.", Message::Reminders(RemMsg::Discard))
     }
 }

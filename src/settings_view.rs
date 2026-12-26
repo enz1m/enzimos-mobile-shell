@@ -79,28 +79,13 @@ impl PhoneShell {
 
         // The Settings app has no close button (apps are left with the Home gesture, like
         // every app here); inner pages keep their back arrow
-        let mut top_bar = row![].spacing(12).align_y(Alignment::Center);
-        if !(page == SettingsPage::Hub && settings_app::settings_mode()) {
-            top_bar = top_bar.push(enz_bar_icon_btn(
-                if page == SettingsPage::Hub { "x" } else { "chevron-left" },
-                back_msg,
-                &p,
-            ));
-        }
-        let title: Element<'_, Message> = if page == SettingsPage::Hub {
-            // the root: a large title (iOS / Pixel), the pages keep the compact one
-            container(
-                text(page_title)
-                    .size(32.0)
-                    .font(iced::Font { weight: iced::font::Weight::Bold, ..iced::Font::DEFAULT })
-                    .color(p.text),
-            )
-            .padding(Padding { top: 6.0, right: 0.0, bottom: 2.0, left: 4.0 })
-            .into()
+        let top_bar: Element<'_, Message> = if page != SettingsPage::Hub {
+            phone_ui::enz_page_header(page_title, Some(back_msg), vec![])
+        } else if settings_app::settings_mode() {
+            phone_ui::enz_root_header(page_title, vec![])
         } else {
-            enz_text(page_title).size(TextSize::Title2).full_width().wrap(true).lines(2).into_element()
+            phone_ui::enz_root_header(page_title, vec![enz_bar_icon_btn("x", back_msg, &p)])
         };
-        let top_bar = top_bar.push(title).width(Length::Fill);
 
         let body: Element<'_, Message> = match page {
             SettingsPage::Hub => self.view_hub_page(),
@@ -160,8 +145,7 @@ impl PhoneShell {
         // and a veil fading out below (content stays visible, the title stays apart from it).
         // The side margins sit inside the scroll area, so a drag anywhere (also beside the
         // cards) scrolls the page
-        let top_pad = if settings_app::settings_mode() { 10.0 } else { 0.0 };
-        let head_h = top_pad + if page == SettingsPage::Hub { 62.0 } else if large { 72.0 } else { 52.0 };
+        let head_h = phone_ui::bar_height();
         let pin_h = pinned.as_ref().map_or(0.0, |(_, h)| h + 10.0);
         let page_scroll = mobile_scroll(
             container(column![body, Space::new().height(Length::Fixed(32.0))])
@@ -172,9 +156,7 @@ impl PhoneShell {
         .on_scroll(|vp| Message::SettingsScrolled(vp.viewport.absolute_offset().y))
         .height(Length::Fill);
         let bar = container(top_bar)
-            .padding(Padding { top: top_pad, right: 16.0, bottom: 0.0, left: 16.0 })
-            .height(Length::Fixed(head_h))
-            .center_y(Length::Fixed(head_h));
+            .height(Length::Fixed(head_h));
         let header = match pinned {
             Some((preview, h)) => self.settings_sticky_header(
                 column![

@@ -626,15 +626,7 @@ impl PhoneShell {
             PhoneTab::Contacts => "Contacts",
             PhoneTab::Keypad => "Keypad",
         };
-        // Large title (the Phone app has no back button: the Home gesture leaves it)
-        let mut header = row![].spacing(12).align_y(Alignment::Center);
-        if !settings_app::settings_mode() {
-            header = header.push(enz_bar_icon_btn("chevron-left", Message::CloseBuiltin, &p));
-        }
-        header = header.push(enz_text(title).size(TextSize::Title1).into_element()).push(Space::new().width(Length::Fill));
-        if tab == PhoneTab::Recents {
-            header = header.push(self.recents_segments());
-        }
+        let segments = (tab == PhoneTab::Recents).then(|| self.recents_segments());
         let body: Element<'_, Message> = match tab {
             PhoneTab::Recents => self.view_phone_recents(),
             PhoneTab::Contacts => self.view_phone_contacts(),
@@ -659,11 +651,11 @@ impl PhoneShell {
         .center_x(Length::Fill)
         .align_y(iced::alignment::Vertical::Bottom);
 
-        let mut col = column![header, container(body).height(Length::Fill)].spacing(10).width(Length::Fill).height(Length::Fill);
+        let mut col = column![container(body).height(Length::Fill)].spacing(10).width(Length::Fill).height(Length::Fill);
         if let Some(ref toast) = self.status_toast {
             col = col.push(container(text(toast).size(12.0).color(p.text_muted)).width(Length::Fill).center_x(Length::Fill));
         }
-        let page = container(col).padding(self.builtin_page_padding()).width(Length::Fill).height(Length::Fill);
+        let page = self.builtin_page(title, segments.into_iter().collect(), col);
         let pad = self.builtin_page_padding();
         container(iced::widget::stack![page, container(tabs).padding(Padding { bottom: pad.bottom, ..Default::default() })])
             .width(Length::Fill)

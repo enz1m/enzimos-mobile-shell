@@ -16,29 +16,27 @@ impl PhoneShell {
             ClockTab::Timer => "Timer",
             ClockTab::Stopwatch => "Stopwatch",
         };
-        let mut head = row![
-            container(enz_text(title).size(TextSize::Title1).into_element()).width(Length::Fill)
-        ]
-        .align_y(Alignment::Center);
-        match c.tab {
+        let action = match c.tab {
             // the same bare header icon button as the other apps' "+"
-            ClockTab::Alarms => head = head.push(enz_bar_icon_btn("plus", Message::Clock(ClockMsg::New), &p)),
-            ClockTab::World => head = head.push(enz_bar_icon_btn(if c.adding_city { "x" } else { "plus" }, Message::Clock(ClockMsg::AddCity(None)), &p)),
-            _ => {}
-        }
+            ClockTab::Alarms => Some(enz_bar_icon_btn("plus", Message::Clock(ClockMsg::New), &p)),
+            ClockTab::World => Some(enz_bar_icon_btn(if c.adding_city { "x" } else { "plus" }, Message::Clock(ClockMsg::AddCity(None)), &p)),
+            _ => None,
+        };
+        let head = phone_ui::enz_root_header(title, action.into_iter().collect());
         let body: Element<'_, Message> = match c.tab {
             ClockTab::Alarms => self.view_alarm_list(),
             ClockTab::World => self.view_world(),
             ClockTab::Timer => self.view_timer(),
             ClockTab::Stopwatch => self.view_stopwatch(),
         };
-        let mut col = column![container(head).padding(Padding { top: 0.0, right: 8.0, bottom: 8.0, left: 16.0 })];
+        let mut col = column![head];
         if let Some(e) = &c.error {
             col = col.push(container(text(format!("Couldn't reach the alarm service: {e}")).size(13.0).color(p.danger)).padding([0, 20]));
         }
-        col = col.push(container(body).height(Length::Fill)).push(self.clock_tabs());
+        let body = enzui_widgets::scroll_edge::enz_scroll_edge(container(body).padding(Padding::ZERO.top(4.0)).height(Length::Fill), 0.0, c.error.is_none());
+        col = col.push(body).push(self.clock_tabs());
         container(col)
-            .padding(Padding { top: if settings_app::settings_mode() { 10.0 } else { self.status_bar_h() + 10.0 }, ..Padding::ZERO })
+            .padding(Padding { top: if settings_app::settings_mode() { 0.0 } else { self.status_bar_h() }, ..Padding::ZERO })
             .width(Length::Fill)
             .height(Length::Fill)
             .style(move |_| container::Style { background: Some(Background::Color(p.background)), ..Default::default() })

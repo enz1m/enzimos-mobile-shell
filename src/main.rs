@@ -137,6 +137,7 @@ use enzui_widgets::preferences_group::enz_preferences_group;
 use enzui_widgets::preferences_row::{PreferencesRowTokens, enz_preferences_row};
 use enzui_widgets::section_header::enz_section_header;
 use enzui_widgets::enz_icon;
+use enzui_widgets::phone as phone_ui;
 use iced::gradient::Linear;
 use iced::widget::{
     Space, button, column, container, image, mouse_area, row, scrollable, stack, svg, text,
@@ -196,7 +197,7 @@ const OSK_H: f32 = 214.0;
 /// App Library search bar (touch target)
 const DRAWER_SEARCH_H: f32 = 52.0;
 /// Settings sticky header: how far below the title its veil fades out
-const SETTINGS_HEAD_FADE: f32 = 24.0;
+const SETTINGS_HEAD_FADE: f32 = 14.0;
 
 /// The keyboard's slide (compositor `anims.osk`: spring 560 / 40, 0..1) replayed in the shell
 #[derive(Debug, Clone, Copy, Default)]
@@ -1546,6 +1547,29 @@ impl PhoneShell {
     // 7. enzUI Phone App (Non-Destructive)
     // -------------------------------------------------------------------------
 
+    /// A built-in app's page: the title bar every app has, `top_pad` status bar room over it when
+    /// the page is in the shell, and `body` under it with the page's own margins
+    pub(crate) fn builtin_page<'a>(&self, title: &str, trailing: Vec<Element<'a, Message>>, body: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
+        let pad = self.builtin_page_padding();
+        let in_shell = !settings_app::settings_mode();
+        let header = if in_shell {
+            phone_ui::enz_page_header(title, Some(Message::CloseBuiltin), trailing)
+        } else {
+            phone_ui::enz_root_header(title, trailing)
+        };
+        let body = container(body)
+            .padding(Padding { top: 4.0, ..pad })
+            .width(Length::Fill)
+            .height(Length::Fill);
+        let bg = self.palette().background;
+        container(phone_ui::enz_phone_frame(Some(header), body.into(), None))
+            .padding(Padding { top: if in_shell { self.status_bar_h() } else { 0.0 }, ..Padding::ZERO })
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .style(move |_| container::Style { background: Some(Background::Color(bg)), ..Default::default() })
+            .into()
+    }
+
     /// Padding of a Phone / Messages page: in the shell it sits under the status bar and above
     /// the nav bar; as its own app the window starts below the status bar already
     pub(crate) fn builtin_page_padding(&self) -> Padding {
@@ -1745,25 +1769,23 @@ fn enz_bar_icon_btn<'a>(
     msg: Message,
     p: &Palette,
 ) -> Element<'a, Message> {
-    // Material's top-app-bar icon button: the bare glyph in a 44 px target, a round wash only
+    // Material's top-app-bar icon button: the bare glyph in a 48 px target, a round wash only
     // while pressed (a filled circle at rest reads as one more button). Back is Android's arrow,
     // the same glyph the apps' page headers use.
     let icon = if icon == "chevron-left" { "arrow-left" } else { icon };
     let pressed = p.surface_selected;
     let ink = p.text;
     button(
-        container(enz_icon(icon).size(22.0).tint(ink).into_element())
-            .width(Length::Fixed(44.0))
-            .height(Length::Fixed(44.0))
-            .center_x(Length::Fixed(44.0))
-            .center_y(Length::Fixed(44.0)),
+        container(enz_icon(icon).size(phone_ui::bar_glyph()).tint(ink).into_element())
+            .center_x(Length::Fixed(phone_ui::TOUCH))
+            .center_y(Length::Fixed(phone_ui::TOUCH)),
     )
     .on_press(msg)
     .padding(0)
     .style(move |_, status| button::Style {
         background: matches!(status, button::Status::Pressed).then_some(Background::Color(pressed)),
         border: Border {
-            radius: 22.0.into(),
+            radius: (phone_ui::TOUCH / 2.0).into(),
             ..Default::default()
         },
         ..Default::default()
