@@ -614,51 +614,8 @@ impl PhoneShell {
                     Task::batch([t1, t2, t3])
                 }
                 Message::WmBack => {
-                    // Once the app has drawn, the fading splash no longer owns Back.
-                    if self.launch_splash.is_some() {
-                        self.launch_splash = None;
-                        let waiting = self.splash_done.take().is_none();
-                        if waiting { return Task::none(); }
-                    }
-                    if self.osk_window.is_some() {
-                        return self.dismiss_osk_window();
-                    }
-                    if self.dragging_home_icon.is_some() {
-                        self.abort_home_drag();
-                        self.sync_home_gestures();
-                        return Task::none();
-                    }
-                    if self.context_menu.is_some() {
-                        self.context_menu = None;
-                        self.sync_home_gestures();
-                        return Task::none();
-                    }
-                    if self.grabbed_app.is_some() {
-                        self.grabbed_app = None;
-                        self.sync_home_gestures();
-                        return Task::none();
-                    }
-                    if self.shade_visible {
-                        return self.close_shade_window();
-                    }
-                    if self.drawer_visible {
-                        return self.close_drawer();
-                    }
-                    match self.builtin_view {
-                        BuiltinView::Settings(page) if page != SettingsPage::Hub => {
-                            self.builtin_view = BuiltinView::Settings(self.settings_back(page).unwrap_or(SettingsPage::Hub));
-                            return Task::none();
-                        }
-                        BuiltinView::None => {}
-                        // Back belongs to the Android app (its root activity finishing leaves it)
-                        BuiltinView::Android => {
-                            return self.update_android(android_view::AndroidMsg::Back);
-                        }
-                        _ => {
-                            self.builtin_view = BuiltinView::None;
-                            self.sync_home_gestures();
-                            return Task::none();
-                        }
+                    if let Some(task) = self.back_in_shell() {
+                        return task;
                     }
                     bridge::send_command(&BridgeCommand::WmBack);
                     Task::none()
@@ -681,5 +638,56 @@ impl PhoneShell {
                 }
             _ => Task::none(),
         }
+    }
+
+    /// Back for what the shell itself shows; None if it has nothing to close (an open app's turn)
+    pub(crate) fn back_in_shell(&mut self) -> Option<Task<Message>> {
+        // Once the app has drawn, the fading splash no longer owns Back.
+        if self.launch_splash.is_some() {
+            self.launch_splash = None;
+            let waiting = self.splash_done.take().is_none();
+            if waiting { return Some(Task::none()); }
+        }
+        if self.osk_window.is_some() {
+            return Some(self.dismiss_osk_window());
+        }
+        if self.dragging_home_icon.is_some() {
+            self.abort_home_drag();
+            self.sync_home_gestures();
+            return Some(Task::none());
+        }
+        if self.context_menu.is_some() {
+            self.context_menu = None;
+            self.sync_home_gestures();
+            return Some(Task::none());
+        }
+        if self.grabbed_app.is_some() {
+            self.grabbed_app = None;
+            self.sync_home_gestures();
+            return Some(Task::none());
+        }
+        if self.shade_visible {
+            return Some(self.close_shade_window());
+        }
+        if self.drawer_visible {
+            return Some(self.close_drawer());
+        }
+        match self.builtin_view {
+            BuiltinView::Settings(page) if page != SettingsPage::Hub => {
+                self.builtin_view = BuiltinView::Settings(self.settings_back(page).unwrap_or(SettingsPage::Hub));
+                return Some(Task::none());
+            }
+            BuiltinView::None => {}
+            // Back belongs to the Android app (its root activity finishing leaves it)
+            BuiltinView::Android => {
+                return Some(self.update_android(android_view::AndroidMsg::Back));
+            }
+            _ => {
+                self.builtin_view = BuiltinView::None;
+                self.sync_home_gestures();
+                return Some(Task::none());
+            }
+        }
+        None
     }
 }

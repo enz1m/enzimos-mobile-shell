@@ -610,6 +610,7 @@ impl PhoneShell {
                             self.handle_shell_action(&a)
                         }
                         "swipe_back" => self.update(Message::WmBack),
+                        "shell_back" => self.back_in_shell().unwrap_or_else(Task::none),
                         "screenshot_ready" => {
                             let offset = self.utc_offset_sec();
                             Task::perform(
