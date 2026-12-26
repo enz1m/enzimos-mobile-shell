@@ -195,7 +195,6 @@ impl PhoneShell {
             iced::widget::scrollable(chips).direction(iced::widget::scrollable::Direction::Horizontal(iced::widget::scrollable::Scrollbar::new().width(0).scroller_width(0))),
         ]
         .spacing(10);
-        let add = add;
         let now = now_secs();
         let mut list = column![].spacing(2);
         let mut open: Vec<&Reminder> = st.list.iter().filter(|r| !r.done).collect();
