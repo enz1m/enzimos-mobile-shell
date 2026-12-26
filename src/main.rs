@@ -870,6 +870,8 @@ struct PhoneShell {
     /// An Android app's BiometricPrompt on screen, and its window
     power_menu: Option<android_prompt::PowerMenu>,
     android_prompt: Option<android_prompt::AndroidPrompt>,
+    /// A computer that wants to debug the phone
+    adb_ask: Option<android_prompt::AdbAsk>,
     prompt_window: Option<window::Id>,
     /// The last screenshot saved (its notification's Share / Delete)
     last_screenshot: Option<std::path::PathBuf>,
@@ -1142,10 +1144,12 @@ impl PhoneShell {
         let t1 = self.close_shade_window();
         let t2 = self.close_drawer();
         let t3 = self.close_osk_window();
+        // (asked again after the unlock)
+        let t4 = if self.adb_ask.take().is_some() && self.android_prompt.is_none() { self.close_android_prompt() } else { Task::none() };
         if trigger_bio && self.config.fingerprint_unlock && self.hw.biometric_available && !self.hw.android_user_locked {
             bridge::send_command(&BridgeCommand::RequestBiometricAuth);
         }
-        Task::batch([t1, t2, t3, lockscreen::lock_cards_to_top()])
+        Task::batch([t1, t2, t3, t4, lockscreen::lock_cards_to_top()])
     }
 
     fn push_screen_anim(&self) {

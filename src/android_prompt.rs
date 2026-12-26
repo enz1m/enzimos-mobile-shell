@@ -11,6 +11,8 @@ use iced::border::Radius;
 #[derive(Debug, Clone)]
 pub(crate) enum PromptMsg {
     Power(PowerMenu),
+    /// A computer that wants to debug the phone: "once", "always" or "deny"
+    Adb(&'static str),
     /// The app's own button (Cancel, "Use password"…)
     Negative,
     /// Outside the sheet / Back: the prompt is cancelled
@@ -22,6 +24,33 @@ pub(crate) enum PromptMsg {
     Digit(&'static str),
     Delete,
     Enter,
+}
+
+/// A computer asks to debug this phone (the compositor's DebugConsent holds the request)
+#[derive(Debug, Clone)]
+pub(crate) struct AdbAsk {
+    id: i64,
+    title: &'static str,
+    body: String,
+    /// The key's fingerprint, or the network
+    detail: String,
+    shown: Instant,
+}
+
+impl AdbAsk {
+    fn new(v: &serde_json::Value) -> Option<Self> {
+        let s = |k: &str| v[k].as_str().unwrap_or("").to_owned();
+        let (title, body, detail) = if v["wifi"].as_bool()? {
+            ("Allow wireless debugging?", "Paired computers will be able to control this phone on this network.".to_owned(), format!("{}\n{}", s("ssid"), s("bssid")))
+        } else {
+            let who = match s("computer") {
+                c if c.is_empty() => "A computer".to_owned(),
+                c => format!("A computer calling itself “{c}”"),
+            };
+            ("Allow USB debugging?", format!("{who} will be able to control this phone and read its data."), format!("Key fingerprint\n{}", s("fingerprint")))
+        };
+        Some(Self { id: v["id"].as_i64()?, title, body, detail, shown: Instant::now() })
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -113,6 +142,18 @@ impl PhoneShell {
                     }
                 });
                 self.open_prompt()
+            }
+            // (while locked it waits: the compositor sends it again after the unlock)
+            "adb" if !self.locked && !settings_app::settings_mode() => {
+                let Some(ask) = AdbAsk::new(&v) else { return Task::none() };
+                if self.adb_ask.as_ref().is_none_or(|a| a.id != ask.id) {
+                    self.adb_ask = Some(ask);
+                }
+                self.open_prompt()
+            }
+            "adbend" => {
+                self.adb_ask = None;
+                if self.android_prompt.is_none() { self.close_android_prompt() } else { Task::none() }
             }
             "simend" | "simerror" if self.android_prompt.as_ref().is_some_and(|p| p.sim.is_some()) => {
                 if s("event") == "simend" { return self.close_android_prompt(); }
@@ -219,7 +260,7 @@ impl PhoneShell {
 
     pub(crate) fn close_android_prompt(&mut self) -> Task<Message> {
         self.android_prompt = None;
-        if self.power_menu.is_some() { return Task::none(); }
+        if self.power_menu.is_some() || self.adb_ask.is_some() { return Task::none(); }
         if let Some(id) = self.prompt_window.take() {
             self.windows.remove(&id);
             return window::close(id);
@@ -253,6 +294,20 @@ impl PhoneShell {
             }
             return close;
         }
+        if self.android_prompt.is_none()
+            && let Some(ask) = &self.adb_ask
+        {
+            let verdict = match m {
+                PromptMsg::Adb(v) => v,
+                PromptMsg::Cancel => "deny",
+                _ => return Task::none(),
+            };
+            // (a tap meant for what was on screen before never allows a computer)
+            if ask.shown.elapsed() < Duration::from_millis(800) { return Task::none(); }
+            bridge::send_command(&BridgeCommand::AndroidPromptAnswer { answer: format!("adb {} {verdict}", ask.id) });
+            self.adb_ask = None;
+            return self.close_android_prompt();
+        }
         let Some(p) = self.android_prompt.as_mut() else { return Task::none() };
         let send = |a: String| bridge::send_command(&BridgeCommand::AndroidPromptAnswer { answer: a });
         if let Some(sim) = p.sim.as_mut() {
@@ -275,7 +330,7 @@ impl PhoneShell {
             }
         }
         match m {
-            PromptMsg::Power(_) => {}
+            PromptMsg::Power(_) | PromptMsg::Adb(_) => {}
             // (no button of the app's own: the shell's Cancel is a plain cancel)
             PromptMsg::Negative => send(if p.negative.is_empty() { "cancel" } else { "negative" }.into()),
             PromptMsg::Cancel => send("cancel".into()),
@@ -335,7 +390,7 @@ impl PhoneShell {
                 .on_release(Message::Prompt(PromptMsg::Cancel)).into();
         }
         let Some(pr) = self.android_prompt.as_ref() else {
-            return Space::new().into();
+            return self.adb_ask.as_ref().map_or_else(|| Space::new().into(), |a| self.view_adb_ask(a));
         };
         let pal = self.palette();
         let mut sheet = column![].spacing(PROMPT_GAP).width(Length::Fill).align_x(Alignment::Center);
@@ -434,6 +489,45 @@ impl PhoneShell {
         layers.into()
     }
 
+    fn view_adb_ask(&self, ask: &AdbAsk) -> Element<'_, Message> {
+        let pal = self.palette();
+        let line = |t: String, size: f32, color: Color| {
+            text(t).size(size).color(color).width(Length::Fill).align_x(iced::alignment::Horizontal::Center)
+                .wrapping(iced::widget::text::Wrapping::WordOrGlyph)
+        };
+        let answer = |label: &'static str, tone, v| self.st_button(None, label, tone, Message::Prompt(PromptMsg::Adb(v)));
+        let sheet = column![
+            line(ask.title.to_owned(), 20.0, pal.text),
+            line(ask.body.clone(), 14.0, pal.text_muted),
+            line(ask.detail.clone(), 13.0, pal.text_muted),
+            Space::new().height(Length::Fixed(6.0)),
+            answer("Allow once", StTone::Accent, "once"),
+            answer("Always allow", StTone::Normal, "always"),
+            answer("Don't allow", StTone::Normal, "deny"),
+        ]
+        .spacing(PROMPT_GAP)
+        .align_x(Alignment::Center);
+        let card = container(sheet)
+            .padding(Padding { top: 22.0, bottom: PROMPT_BOTTOM_PAD, left: 22.0, right: 22.0 })
+            .width(Length::Fill)
+            .style(move |_| container::Style {
+                background: Some(Background::Color(pal.surface)),
+                border: Border { radius: Radius { top_left: 26.0, top_right: 26.0, bottom_left: 0.0, bottom_right: 0.0 }, ..Default::default() },
+                ..Default::default()
+            });
+        // (a button: a whole tap, never the end of a touch that began elsewhere)
+        let backdrop = button(Space::new().width(Length::Fill).height(Length::Fill))
+            .on_press(Message::Prompt(PromptMsg::Cancel))
+            .padding(0)
+            .style(|_, _| button::Style { background: None, ..Default::default() });
+        container(column![backdrop, card].height(Length::Fill))
+            .style(|_| container::Style {
+                background: Some(Background::Color(Color::from_rgba(0.0, 0.0, 0.0, 0.45))),
+                ..Default::default()
+            })
+            .into()
+    }
+
     fn prompt_pin_pad(&self, pr: &AndroidPrompt) -> Element<'_, Message> {
         let pal = self.palette();
         let mut dots = row![].spacing(10).align_y(Alignment::Center);
@@ -498,4 +592,13 @@ fn puk_requires_matching_new_pins() {
     assert!(entry.enter("0000".into()).is_err());
     assert_eq!(entry.enter("5678".into()), Ok(None));
     assert_eq!(entry.enter("5678".into()), Ok(Some("sim 0 0 3 12345678 5678".into())));
+}
+
+#[test]
+fn debugging_questions_need_their_kind_and_id() {
+    let ask = AdbAsk::new(&serde_json::json!({"id": 3, "wifi": false, "fingerprint": "AA:BB", "computer": "me@pc"})).unwrap();
+    assert_eq!(ask.id, 3);
+    assert!(ask.body.contains("me@pc") && ask.detail.ends_with("AA:BB"));
+    assert!(AdbAsk::new(&serde_json::json!({"wifi": false})).is_none());
+    assert!(AdbAsk::new(&serde_json::json!({"id": 1})).is_none());
 }

@@ -314,6 +314,7 @@ impl PhoneShell {
                 toast_until: None,
                 power_menu: None,
                 android_prompt: None,
+                adb_ask: None,
                 prompt_window: None,
                 last_screenshot: None,
                 rec_state: Default::default(),
