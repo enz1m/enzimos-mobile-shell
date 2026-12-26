@@ -252,7 +252,6 @@ impl PhoneShell {
                 for gid in ghosts {
                     bridge::send_command(&BridgeCommand::WmClose { id: gid });
                 }
-                desktop_apps::launch_desktop_app(&app);
                 self.last_launched = Some(format!("Opening {}…", app.name));
                 // Immediate feedback while the app starts (it can take seconds): a launch
                 // screen grows out of the tapped icon; the compositor's zoom takes over later
@@ -281,6 +280,8 @@ impl PhoneShell {
                         b: bg.b,
                     });
                 }
+                // Get the first visual response on its way before starting the process.
+                desktop_apps::launch_desktop_app(&app);
             }
             self.builtin_view = BuiltinView::None;
             self.sync_home_gestures();

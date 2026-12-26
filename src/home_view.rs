@@ -284,7 +284,11 @@ impl PhoneShell {
         let t: f32 = if self.config.reduce_motion || self.splash_card { 1.0 } else { (age / 0.32).clamp(0.0, 1.0) };
         let e: f32 = 1.0 - (1.0 - t).powi(3);
         // the label fades in after the card hand-over
-        let label_in = if self.splash_card { ((age - card_s) / 0.2).clamp(0.0, 1.0) } else { 1.0 };
+        let label_in = if self.config.reduce_motion {
+            if age >= 0.35 { 1.0 } else { 0.0 }
+        } else {
+            ((age - 0.35) / 0.10).clamp(0.0, 1.0)
+        };
         let lerp = |a: f32, b: f32| a + (b - a) * e;
         let (x, y, w, h) = (lerp(o.x, 0.0), lerp(o.y, 0.0), lerp(o.width, crate::screen::w()), lerp(o.height, crate::screen::h()));
         let r = lerp(o.width * 0.26, 0.0);

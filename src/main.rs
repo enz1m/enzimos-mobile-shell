@@ -152,7 +152,7 @@ const DRAWER_DRAG: &str = "drawer-drag:";
 /// The notification list's bundle of silent notifications (its group name and header)
 const SILENT_GROUP: &str = "Silent";
 /// The compositor's launch card grows for this long before the shell draws its launch screen
-const SPLASH_CARD_MS: u64 = 400;
+const SPLASH_CARD_MS: u64 = 240;
 const STACK_FLIP_MS: u64 = 340;
 /// Notification stack opening / closing
 const NOTIF_EXPAND: Duration = Duration::from_millis(320);
