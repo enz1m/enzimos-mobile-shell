@@ -40,6 +40,7 @@ pub struct Scale {
     pub scale: u8,
     /// The panel's width in pixels (0: not known)
     pub panel_w: u32,
+    pub panel_h: u32,
 }
 
 /// The compositor's file (None: an older compositor, always 3×)
@@ -49,17 +50,20 @@ pub fn scale_state() -> Option<Scale> {
 
 fn parse_scale(s: &str) -> Option<Scale> {
     let get = |k: &str| s.lines().find_map(|l| l.strip_prefix(k)?.strip_prefix('=')?.trim().parse::<u8>().ok());
-    let panel_w = s
-        .lines()
-        .find_map(|l| l.strip_prefix("panel=")?.split('x').next()?.trim().parse().ok())
-        .unwrap_or(0);
-    Some(Scale { choice: get("choice").unwrap_or(0), auto: get("auto")?, scale: get("scale")?, panel_w })
+    let (panel_w, panel_h) = s.lines().find_map(|line| {
+        let (w, h) = line.strip_prefix("panel=")?.split_once('x')?;
+        Some((w.trim().parse().ok()?, h.trim().parse().ok()?))
+    }).unwrap_or_default();
+    Some(Scale { choice: get("choice").unwrap_or(0), auto: get("auto")?, scale: get("scale")?, panel_w, panel_h })
 }
 
 /// "1080 × 2400 · 3×": the panel as the shell is laid out on it
 pub fn display_fact() -> String {
-    let k = scale_state().map_or(3.0, |s| s.scale as f32);
-    format!("{} × {} · {}×", (w() * k).round(), (h() * k).round(), k)
+    match scale_state() {
+        Some(s) if s.panel_w > 0 && s.panel_h > 0 => format!("{} × {} · {}×", s.panel_w, s.panel_h, s.scale),
+        Some(s) => format!("{}× scale", s.scale),
+        None => "Unknown".into(),
+    }
 }
 
 /// What the shell's renderer really runs on, as it reports it (set once the Home window is open)
@@ -157,6 +161,7 @@ mod tests {
         let s = super::parse_scale("choice=0\nauto=3\nscale=3\ndensity=440\n").unwrap();
         assert_eq!((s.choice, s.auto, s.scale), (0, 3, 3));
         assert_eq!(super::parse_scale("choice=2\nauto=3\nscale=2\npanel=1080x2400\n").unwrap().panel_w, 1080);
+        assert_eq!(super::parse_scale("auto=3\nscale=3\npanel=1080x2412").unwrap().panel_h, 2412);
         assert!(super::parse_scale("").is_none());
     }
 
