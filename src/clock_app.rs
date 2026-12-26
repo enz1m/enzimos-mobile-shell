@@ -58,6 +58,8 @@ pub struct AlarmEntry {
     pub length_s: i64,
     #[serde(default, skip_serializing)]
     pub next_ms: i64,
+    #[serde(default, skip_serializing)]
+    pub snooze_ms: i64,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub test: bool,
 }
@@ -71,7 +73,7 @@ fn alarm_kind() -> String {
 
 impl AlarmEntry {
     fn new_alarm(hour: u32, minute: u32) -> Self {
-        AlarmEntry { id: 0, hour, minute, days: 0, label: String::new(), enabled: true, kind: alarm_kind(), at: 0, length_s: 0, next_ms: 0, test: false }
+        AlarmEntry { id: 0, hour, minute, days: 0, label: String::new(), enabled: true, kind: alarm_kind(), at: 0, length_s: 0, next_ms: 0, snooze_ms: 0, test: false }
     }
     pub fn is_timer(&self) -> bool {
         self.kind == "timer"
@@ -541,6 +543,16 @@ impl PhoneShell {
             }
             ClockMsg::RingLoaded(a) => {
                 if self.alarm_ringing.is_none() {
+                    self.abort_home_drag();
+                    self.alarm_panel = if self.locked {
+                        None
+                    } else if self.drawer_visible {
+                        Some(InterruptedPanel::Library(self.drawer_search.clone(), self.osk_window.is_some()))
+                    } else if self.shade_visible {
+                        Some(InterruptedPanel::Shade(self.shade_tab))
+                    } else {
+                        None
+                    };
                     // the ringing screen is the shell's (Home surface): in front of whatever app is open
                     self.alarm_return_to = self.hw.windows.iter().find(|w| w.active && !w.ghost).map(|w| w.id);
                     if self.alarm_return_to.is_some() {
@@ -567,7 +579,7 @@ impl PhoneShell {
             ClockMsg::RingStopped(id) => {
                 if self.alarm_ringing.as_ref().map(|a| a.id == id).unwrap_or(false) {
                     self.alarm_ringing = None;
-                    self.alarm_dismissed();
+                    return self.alarm_dismissed();
                 }
                 if settings_app::app_kind() == Some(settings_app::AppKind::Clock) {
                     return list_task();
@@ -576,12 +588,13 @@ impl PhoneShell {
             ClockMsg::Stop | ClockMsg::Snooze => {
                 let snooze = matches!(msg, ClockMsg::Snooze);
                 if let Some(a) = self.alarm_ringing.take() {
-                    self.alarm_dismissed();
-                    return op_task(if snooze {
+                    let restore = self.alarm_dismissed();
+                    let stop = op_task(if snooze {
                         serde_json::json!({ "op": "alarm.snooze", "id": a.id, "minutes": 10 })
                     } else {
                         serde_json::json!({ "op": "alarm.stop", "id": a.id })
                     });
+                    return Task::batch([stop, restore]);
                 }
             }
             ClockMsg::Tick => {
@@ -595,13 +608,23 @@ impl PhoneShell {
     }
 
     /// The ringing screen went away: back to the app it covered (unless the phone is locked)
-    fn alarm_dismissed(&mut self) {
+    fn alarm_dismissed(&mut self) -> Task<Message> {
         self.sync_home_gestures();
         if let Some(id) = self.alarm_return_to.take() {
             if !self.locked && self.hw.call_state == "idle" && self.hw.windows.iter().any(|w| w.id == id && !w.ghost) {
                 self.lifecycle.thaw_window(id, &self.hw.windows);
                 bridge::send_command(&BridgeCommand::WmFocus { id });
             }
+        }
+        let panel = self.alarm_panel.take();
+        if self.locked || self.hw.call_state != "idle" { return Task::none(); }
+        match panel {
+            Some(InterruptedPanel::Library(query, keyboard)) => {
+                self.drawer_search = query;
+                self.update(if keyboard { Message::OpenSearch } else { Message::OpenDrawer })
+            }
+            Some(InterruptedPanel::Shade(tab)) => self.open_or_switch_shade(tab),
+            None => Task::none(),
         }
     }
 
@@ -618,4 +641,26 @@ impl PhoneShell {
             Subscription::none()
         }
     }
+}
+
+pub(super) enum InterruptedPanel {
+    Library(String, bool),
+    Shade(ShadeTab),
+}
+
+// Work from the scheduled instant. Truncating the remaining duration loses a second.
+pub(super) fn scheduled_time(ms: i64, offset: i64, h24: bool) -> String {
+    let minutes = (ms.div_euclid(1000) + offset).rem_euclid(86400) as u32 / 60;
+    let mut time = home::fmt_time(minutes / 60, minutes % 60, h24);
+    if !h24 {
+        time.push_str(if minutes < 720 { " AM" } else { " PM" });
+    }
+    time
+}
+
+#[test]
+fn alarm_chip_uses_scheduled_minute() {
+    assert_eq!(scheduled_time(1798269120000, 0, true), "07:12");
+    assert_eq!(scheduled_time(59999, -3600, false), "11:00 PM");
+    assert_eq!(scheduled_time(0, 19800, true), "05:30");
 }

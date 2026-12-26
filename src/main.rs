@@ -914,6 +914,7 @@ struct PhoneShell {
     call_ended: Option<(Instant, String, String, Option<u32>)>,
     /// The app the alarm's ringing screen came in front of (back to it when stopped)
     alarm_return_to: Option<u32>,
+    alarm_panel: Option<clock_app::InterruptedPanel>,
     /// The app that was open when the screen locked; unlocking goes back to it (iOS / Android)
     lock_return_to: Option<u32>,
     /// A Lock Screen notification tapped while locked: opened once the phone is unlocked

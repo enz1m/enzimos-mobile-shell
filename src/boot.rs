@@ -339,6 +339,7 @@ impl PhoneShell {
                 android_return_to: None,
                 call_ended: None,
                 alarm_return_to: None,
+                alarm_panel: None,
                 lock_return_to: None,
                 lock_pending_open: None,
                 fp: Default::default(),

@@ -496,8 +496,8 @@ impl PhoneShell {
             .map(|d| d.as_millis() as i64)
             .unwrap_or(0);
         if let Some(t) = self.next_alarm_ms.filter(|t| *t > now_ms && *t - now_ms < 12 * 3_600_000) {
-            let at = home::local_now(self.utc_offset_sec() + (t - now_ms) / 1000);
-            glance = glance.push(capsule("alarm-clock", white, home::fmt_time(at.hour, at.minute, self.hw.time_24h)));
+            let at = clock_app::scheduled_time(t, self.utc_offset_sec(), self.hw.time_24h);
+            glance = glance.push(capsule("alarm-clock", white, at));
         }
         // a Clock timer counting down, live (Android's ongoing timer / iOS's Live Activity)
         if let Some(t) = self.timer_end_ms.filter(|t| *t > now_ms) {

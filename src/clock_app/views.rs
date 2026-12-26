@@ -118,7 +118,11 @@ impl PhoneShell {
             let ink = if a.enabled { p.text } else { p.text_muted };
             let time = home::fmt_time(a.hour, a.minute, h24);
             let ampm = if h24 { "" } else if a.hour < 12 { "AM" } else { "PM" };
-            let mut sub = days_text(a.days);
+            let mut sub = if a.enabled && a.snooze_ms > now_ms() {
+                format!("Snoozed until {}", scheduled_time(a.snooze_ms, self.utc_offset_sec(), h24))
+            } else {
+                days_text(a.days)
+            };
             if !a.label.is_empty() {
                 sub = format!("{} · {sub}", a.label);
             }
