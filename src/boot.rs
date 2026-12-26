@@ -237,7 +237,7 @@ impl PhoneShell {
                 call_sim: None,
                 android_loading: false,
                 drawer_at_top: true,
-                shade_scroll: (0.0, 0.0, 0.0),
+                shade_scroll: (0.0, 0.0),
                 config_mtime: settings_app::config_mtime(),
                 app_bars: None,
                 wifi_details: None,

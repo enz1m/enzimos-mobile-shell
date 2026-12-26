@@ -637,15 +637,10 @@ impl PhoneShell {
                 }
                 Task::none()
             }
-            Message::ShadeScrollMetrics(content, view, offset) => {
-                let was = self.shade_at_end();
-                let s = &mut self.shade_scroll;
-                if let Some(c) = content { s.0 = c; }
-                if let Some(v) = view { s.1 = v; }
-                if let Some(o) = offset { s.2 = o; }
-                if self.shade_at_end() != was {
-                    self.sync_shade_dismiss();
-                }
+            Message::ShadeScrollMetrics(content, view) => {
+                if let Some(c) = content { self.shade_scroll.0 = c; }
+                if let Some(v) = view { self.shade_scroll.1 = v; }
+                self.sync_shade_dismiss();
                 Task::none()
             }
             Message::BtDevicesLoaded(list) => {

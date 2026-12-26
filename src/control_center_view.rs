@@ -76,35 +76,31 @@ impl PhoneShell {
         });
 
         let combined = self.config.cc_notifications_below;
-        let body: Element<'_, Message> = if combined {
-            // One page: the controls, then the notifications, scrolling together
+        let page: Element<'_, Message> = if combined {
             let (header, list) = self.view_notifications_parts();
-            // (measured: at the page's end, or when it all fits, a swipe up anywhere closes the
-            // panel; before that it scrolls)
-            let page = iced::widget::sensor(
-                column![self.view_control_center(), Space::new().height(Length::Fixed(4.0)), header, list]
-                    .spacing(12)
-                    .width(Length::Fill),
-            )
-            .on_show(|s| Message::ShadeScrollMetrics(Some(s.height), None, None))
-            .on_resize(|s| Message::ShadeScrollMetrics(Some(s.height), None, None));
-            iced::widget::sensor(
-                mobile_scroll(page)
-                    .on_scroll(|vp| Message::ShadeScrollMetrics(None, None, Some(vp.viewport.absolute_offset().y)))
-                    .height(Length::Fill),
-            )
-            .on_show(|s| Message::ShadeScrollMetrics(None, Some(s.height), None))
-            .on_resize(|s| Message::ShadeScrollMetrics(None, Some(s.height), None))
-            .into()
+            column![self.view_control_center(), Space::new().height(4), header, list]
+                .spacing(12).width(Length::Fill).into()
         } else {
             match self.shade_tab {
                 ShadeTab::Controls => self.view_control_center(),
-                ShadeTab::Notifications => self.view_notifications(),
+                ShadeTab::Notifications => {
+                    let (header, list) = self.view_notifications_parts();
+                    column![header, list].spacing(10).width(Length::Fill).into()
+                }
             }
         };
+        // A resize-only sensor also reports growth when both ends are offscreen.
+        let page = iced::widget::sensor(page)
+            .on_resize(|s| Message::ShadeScrollMetrics(Some(s.height), None));
+        let body = iced::widget::sensor(mobile_scroll(page).height(Length::Shrink))
+            .on_resize(|s| Message::ShadeScrollMetrics(None, Some(s.height)));
+        // Reserve the handle row outside the scroll viewport. Short pages leave a
+        // real button on the empty backdrop, so a cancelled drag never taps through.
+        let backdrop = button(Space::new().width(Length::Fill).height(Length::Fill))
+            .padding(0).width(Length::Fill).height(Length::Fill)
+            .style(|_, _| button::Style::default()).on_press(Message::CloseShade);
+        let body = column![body, backdrop].height(Length::Fill);
 
-        // Visual drag-up handle (do NOT close on downward flick or stray tap on the scrim;
-        // swipe up anywhere in the lower area or press Back/Home to dismiss).
         let dismiss_scrim = container(
             container(Space::new())
                 .width(Length::Fixed(40.0))
@@ -128,15 +124,11 @@ impl PhoneShell {
         .height(Length::Fill)
         .center_x(Length::Fill);
 
-        let mut shade_col = if combined {
-            column![body, dismiss_scrim.height(Length::Fixed(18.0))]
-        } else {
-            column![
-                container(seg_bar).width(Length::Fill).center_x(Length::Fill),
-                body,
-                dismiss_scrim,
-            ]
-        };
+        let mut shade_col = column![];
+        if !combined {
+            shade_col = shade_col.push(container(seg_bar).width(Length::Fill).center_x(Length::Fill));
+        }
+        shade_col = shade_col.push(body).push(dismiss_scrim.height(Length::Fixed(18.0)));
         // an Android notification's reply being written: the field at the bottom, above the
         // keyboard (the cards would be under it)
         if let Some((key, _, _, draft)) = &self.notif_reply {

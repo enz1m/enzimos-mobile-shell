@@ -730,9 +730,8 @@ struct PhoneShell {
     android_loading: bool,
     /// App Library list at its very top (told to the compositor: only then a pull down closes it)
     drawer_at_top: bool,
-    /// The Control Center page's content height, visible height and scroll offset: at its end
-    /// (or fitting) a swipe up anywhere closes it (`sync_shade_dismiss`)
-    shade_scroll: (f32, f32, f32),
+    /// Control Center content and viewport heights.
+    shade_scroll: (f32, f32),
     /// settings.json mtime last seen (the shell and the Settings app both write it)
     config_mtime: Option<std::time::SystemTime>,
     /// Foreground app's edges under the bars: (status bar bg light, nav bar bg light)
@@ -1491,14 +1490,6 @@ impl PhoneShell {
             }
             _ => 1.0,
         }
-    }
-
-    fn view_notifications(&self) -> Element<'_, Message> {
-        let (header, list) = self.view_notifications_parts();
-        column![header, mobile_scroll(list).height(Length::Shrink)]
-            .spacing(10)
-            .width(Length::Fill)
-            .into()
     }
 
     // -------------------------------------------------------------------------

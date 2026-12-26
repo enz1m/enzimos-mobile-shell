@@ -191,34 +191,14 @@ impl PhoneShell {
         Task::none()
     }
 
-    /// The Control Center page is scrolled to its end, or fits without scrolling
-    pub(crate) fn shade_at_end(&self) -> bool {
-        let (content, view, offset) = self.shade_scroll;
-        // (the page's content has a 1 px probe under it: `mobile_scroll`)
-        view <= 0.0 || content + 1.0 <= view + 2.0 || offset + view >= content + 1.0 - 2.0
-    }
-
-    /// Where a drag up starts closing the shade: anywhere low on the plain Control Center; only
-    /// the bottom strip while the content scrolls (notifications), so it can scroll. With the
-    /// notifications under the controls that strip is just the handle row under the list (the
-    /// list ends `NAV_BAR_H` + 8 + 18 + 14 dp above the bottom, `view_shade`), so a swipe up on
-    /// the lowest card scrolls instead of closing the panel; once the page is at its end, a swipe
-    /// up anywhere closes it
     pub(crate) fn sync_shade_dismiss(&self) {
         if settings_app::settings_mode() {
             return;
         }
-        let y = if self.config.cc_notifications_below {
-            if self.shade_at_end() {
-                // nothing more to scroll: a swipe up anywhere closes it
-                0.0
-            } else {
-                crate::screen::h() - (NAV_BAR_H + 8.0 + 18.0 + 14.0)
-            }
-        } else if self.shade_tab == ShadeTab::Notifications {
-            crate::screen::h() - 120.0
+        let y = if page_fits(self.shade_scroll) {
+            0.0
         } else {
-            440.0
+            crate::screen::h() - (NAV_BAR_H + 8.0 + 18.0 + 14.0)
         };
         bridge::send_command(&BridgeCommand::SetShadeDismissFrom { y, tabs: !self.config.cc_notifications_below });
     }
@@ -407,4 +387,17 @@ impl PhoneShell {
         .center_y(Length::Fill)
         .into()
     }
+}
+
+// mobile_scroll adds a one-pixel frame probe. Until measured, protect the list.
+fn page_fits((content, viewport): (f32, f32)) -> bool {
+    content > 0.0 && content + 1.0 <= viewport
+}
+
+#[test]
+fn dismissal_depends_on_layout_only() {
+    assert!(!page_fits((0.0, 0.0)));
+    assert!(page_fits((399.0, 400.0)));
+    assert!(!page_fits((401.0, 400.0)));
+    assert!(page_fits((180.0, 181.0)));
 }

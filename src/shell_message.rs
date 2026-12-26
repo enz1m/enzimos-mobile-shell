@@ -394,8 +394,8 @@ pub(crate) enum Message {
     /// App Library list scrolled: is it at the very top?
     DrawerScrolled(bool),
     /// The Control Center's page (controls + notifications): its content height, its visible
-    /// height, its scroll offset (whichever changed; the others None)
-    ShadeScrollMetrics(Option<f32>, Option<f32>, Option<f32>),
+    /// height (whichever changed)
+    ShadeScrollMetrics(Option<f32>, Option<f32>),
     DrawerKbTick(Instant),
     OskLeft(window::Id),
     /// Settings app: show this page (deep link from the shell)
