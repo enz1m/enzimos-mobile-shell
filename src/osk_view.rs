@@ -213,18 +213,26 @@ impl PhoneShell {
             clip_btn,
             pw_btn,
             ai_btn,
-            aux_btn("Esc", 1, false),
-            aux_btn("Tab", 15, false),
-            aux_btn("/", 53, false),
-            aux_btn("-", 12, false),
-            aux_btn("|", 43, true),
-            aux_btn("←", 105, false),
-            aux_btn("↓", 108, false),
-            aux_btn("↑", 103, false),
-            aux_btn("→", 106, false),
         ]
         .spacing(4)
         .width(Length::Fill);
+        // the command keys: in a terminal, where the app says nothing about its field, and where
+        // the tools were asked for
+        let commands = !self.osk_ctx.active || self.osk_tools || self.osk_field() == shell_keyboard::Field::Terminal;
+        let aux_row = if commands {
+            aux_row
+                .push(aux_btn("Esc", 1, false))
+                .push(aux_btn("Tab", 15, false))
+                .push(aux_btn("/", 53, false))
+                .push(aux_btn("-", 12, false))
+                .push(aux_btn("|", 43, true))
+                .push(aux_btn("←", 105, false))
+                .push(aux_btn("↓", 108, false))
+                .push(aux_btn("↑", 103, false))
+                .push(aux_btn("→", 106, false))
+        } else {
+            aux_row
+        };
         // voice typing here too (the row the suggestions don't use: a search field's, a terminal's)
         let aux_row = if self.dictation_ok && self.config.keyboard_voice && !self.osk_ctx.sensitive() {
             aux_row.push(
@@ -599,7 +607,17 @@ impl PhoneShell {
             aux_row.into()
         };
         // the emoji panel: the strip's and the letter rows' place (the keyboard keeps its height)
-        let body = if emoji_mode && self.osk_emoji_search.is_some() {
+        let body = if let Some(pad) = self.osk_pad_shown() {
+            // (the letters' height: switching between them moves nothing in the app)
+            const ROWS: f32 = OSK_H - 6.0 - 4.0 - 3.0 * 6.0;
+            // a code or a copied text to put in, over the digits
+            if self.dictation.busy() || self.osk_clip_offer().is_some() {
+                let row_h = (ROWS - 25.0 - 6.0) / 4.0;
+                column![self.osk_strip_view(), crate::key_grid::grid(self.view_osk_pad(pad, row_h))].spacing(6).width(Length::Fill)
+            } else {
+                column![crate::key_grid::grid(self.view_osk_pad(pad, ROWS / 4.0))].width(Length::Fill)
+            }
+        } else if emoji_mode && self.osk_emoji_search.is_some() {
             // the emoji search: what's typed, what matches, and letters of its own
             let q = self.osk_emoji_search.clone().unwrap_or_default();
             let hits = osk_emoji::search(&q, 24);
@@ -1284,7 +1302,7 @@ impl PhoneShell {
                         Some(since) if since == chain && since.elapsed() < Duration::from_secs(10) => {
                             // held on: after 1.5 s whole words go (iOS, Gboard), when the field
                             // tells its text
-                            let words = since.elapsed() >= Duration::from_millis(1500) && self.osk_ctx.has_text;
+                            let words = since.elapsed() >= Duration::from_millis(1500) && self.osk_ctx.has_text && self.osk_pad_shown().is_none();
                             let n = if words { last_word_len(&self.osk_ctx.before) } else { 1 };
                             for _ in 0..n {
                                 bridge::send_command(&BridgeCommand::InputKey { keycode: 14, shift: false });
@@ -1354,6 +1372,7 @@ impl PhoneShell {
                 }
                 Message::OskToggleSymbols => {
                     self.osk_symbols = !self.osk_symbols;
+                    self.osk_pressed = None;
                     self.osk_symbols2 = false;
                     self.osk_extra = None;
                     self.osk_shift = false;
@@ -1496,7 +1515,7 @@ impl PhoneShell {
     /// The keyboard opens: the engine gets its languages (the current one first) and the keys
     pub(crate) fn osk_prepare(&mut self) {
         self.reset_osk_press();
-        self.osk_symbols = self.osk_ctx.active && matches!(self.osk_field(), shell_keyboard::Field::Number);
+        self.osk_symbols = self.osk_pad().is_some();
         self.osk_symbols2 = false;
         self.osk_extra = None;
         self.osk_emoji_search = None;
@@ -1783,7 +1802,7 @@ impl PhoneShell {
         // The context can arrive after the keyboard opens. Do not reset a manual
         // switch to letters on every surrounding-text update.
         if new_field {
-            self.osk_symbols = matches!(self.osk_field(), shell_keyboard::Field::Number);
+            self.osk_symbols = self.osk_pad().is_some();
             self.osk_symbols2 = false;
             self.osk_sync_layout();
         }
