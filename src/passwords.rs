@@ -236,14 +236,15 @@ impl PhoneShell {
     pub(crate) fn view_passwords(&self) -> Element<'_, Message> {
         let p = self.palette();
         let st = &self.passwords;
-        let mut body = column![
-            row![
-                container(enz_text("Passwords").size(TextSize::Title1).into_element()).width(Length::Fill),
-                enz_button("Add", Message::Passwords(PwMsg::New(true))).enabled(st.loaded && st.draft.is_none()).kind(ButtonKind::Accent).icon("plus").into_element(),
-            ]
-            .align_y(Alignment::Center),
-        ]
-        .spacing(12);
+        let mut header = row![
+            container(enz_text(if st.draft.is_some() { "New login" } else { "Passwords" })
+                .size(TextSize::Title1).into_element()).width(Length::Fill),
+        ].align_y(Alignment::Center);
+        if st.draft.is_none() {
+            header = header.push(enz_button("Add", Message::Passwords(PwMsg::New(true)))
+                .enabled(st.loaded).kind(ButtonKind::Accent).icon("plus").into_element());
+        }
+        let mut body = column![header].spacing(12);
         if st.unavailable {
             body = body.push(text("Keyring unavailable. Unlock the phone and try again."))
                 .push(enz_button("Retry", Message::Passwords(PwMsg::Load)).into_element());
@@ -282,43 +283,47 @@ impl PhoneShell {
         if let Some(n) = &st.note {
             body = body.push(text(n.clone()).size(13.0).color(p.danger));
         }
-        body = body.push(text_input("Search", &st.query).on_input(|s| Message::Passwords(PwMsg::Query(s))).padding([12, 14]).size(15.0).style(self.st_input_style()));
-        let mut list = column![].spacing(2);
-        for (i, l) in self.pw_matches() {
-            let open = st.open == Some(i);
-            let mut cell = column![
-                button(column![text(l.site.clone()).size(16.0).color(p.text), text(l.user.clone()).size(13.0).color(p.text_muted)].spacing(2))
-                    .on_press(Message::Passwords(PwMsg::Open(if open { None } else { Some(i) })))
-                    .padding([10, 8])
-                    .width(Length::Fill)
-                    .style(|_, _| button::Style::default()),
-            ];
-            if open {
-                let shown = if st.reveal { l.secret.clone() } else { "•".repeat(l.secret.chars().count().min(16)) };
-                cell = cell.push(
-                    column![
-                        text(shown).size(15.0).color(p.text),
-                        row![
-                            enz_button(if st.reveal { "Hide" } else { "Show" }, Message::Passwords(PwMsg::Reveal(!st.reveal))).kind(ButtonKind::Secondary).into_element(),
-                            enz_button("Copy password", Message::Passwords(PwMsg::Copy(l.secret.clone()))).kind(ButtonKind::Secondary).icon("copy").into_element(),
-                        ]
-                        .spacing(8),
-                        row![
-                            enz_button("Copy username", Message::Passwords(PwMsg::Copy(l.user.clone()))).kind(ButtonKind::Secondary).into_element(),
-                            enz_button(if st.confirm_delete == Some(i) { "Delete?" } else { "Delete" }, Message::Passwords(PwMsg::Delete(i))).kind(ButtonKind::Secondary).icon("trash-2").into_element(),
-                        ]
-                        .spacing(8),
-                    ]
-                    .spacing(8)
-                    .padding(Padding { left: 8.0, right: 8.0, bottom: 12.0, top: 0.0 }),
-                );
+        if st.draft.is_none() {
+            if !st.list.is_empty() {
+                body = body.push(text_input("Search", &st.query).on_input(|s| Message::Passwords(PwMsg::Query(s))).padding([12, 14]).size(15.0).style(self.st_input_style()));
             }
-            list = list.push(cell);
+            let mut list = column![].spacing(2);
+            for (i, l) in self.pw_matches() {
+                let open = st.open == Some(i);
+                let mut cell = column![
+                    button(column![text(l.site.clone()).size(16.0).color(p.text), text(l.user.clone()).size(13.0).color(p.text_muted)].spacing(2))
+                        .on_press(Message::Passwords(PwMsg::Open(if open { None } else { Some(i) })))
+                        .padding([10, 8])
+                        .width(Length::Fill)
+                        .style(|_, _| button::Style::default()),
+                ];
+                if open {
+                    let shown = if st.reveal { l.secret.clone() } else { "•".repeat(l.secret.chars().count().min(16)) };
+                    cell = cell.push(
+                        column![
+                            text(shown).size(15.0).color(p.text),
+                            row![
+                                enz_button(if st.reveal { "Hide" } else { "Show" }, Message::Passwords(PwMsg::Reveal(!st.reveal))).kind(ButtonKind::Secondary).into_element(),
+                                enz_button("Copy password", Message::Passwords(PwMsg::Copy(l.secret.clone()))).kind(ButtonKind::Secondary).icon("copy").into_element(),
+                            ]
+                            .spacing(8),
+                            row![
+                                enz_button("Copy username", Message::Passwords(PwMsg::Copy(l.user.clone()))).kind(ButtonKind::Secondary).into_element(),
+                                enz_button(if st.confirm_delete == Some(i) { "Delete?" } else { "Delete" }, Message::Passwords(PwMsg::Delete(i))).kind(ButtonKind::Secondary).icon("trash-2").into_element(),
+                            ]
+                            .spacing(8),
+                        ]
+                        .spacing(8)
+                        .padding(Padding { left: 8.0, right: 8.0, bottom: 12.0, top: 0.0 }),
+                    );
+                }
+                list = list.push(cell);
+            }
+            if st.loaded && st.list.is_empty() {
+                list = list.push(container(text("No passwords yet. They're kept encrypted in the phone's keyring, and the keyboard's key button types them.").size(14.0).color(p.text_muted).width(Length::Fill).align_x(iced::alignment::Horizontal::Center)).padding(20).width(Length::Fill));
+            }
+            body = body.push(mobile_scroll(list).height(Length::Fill));
         }
-        if st.loaded && st.list.is_empty() {
-            list = list.push(container(text("No passwords yet. They're kept encrypted in the phone's keyring, and the keyboard's key button types them.").size(14.0).color(p.text_muted).width(Length::Fill).align_x(iced::alignment::Horizontal::Center)).padding(20).width(Length::Fill));
-        }
-        body = body.push(mobile_scroll(list).height(Length::Fill));
         container(body)
             .padding(self.builtin_page_padding())
             .width(Length::Fill)
