@@ -18,7 +18,8 @@ const SCALE_CHOICES: [(&str, f32); 6] = [
 
 /// Wayland app_id we expect for a desktop entry (GNOME/KDE apps use the desktop file id)
 pub fn app_id_for(app: &DesktopApp) -> String {
-    app.id.trim_end_matches(".desktop").to_owned()
+    crate::settings_app::AppKind::from_builtin_id(&app.id)
+        .map_or_else(|| app.id.trim_end_matches(".desktop").to_owned(), |kind| kind.app_id().to_owned())
 }
 
 impl PhoneShell {
@@ -498,7 +499,7 @@ impl PhoneShell {
                 self.hub_tile(icon, rgb, 26.0),
                 column![
                     text(title).size(15.5).color(p.text),
-                    text(subtitle).size(12.5).color(p.text_muted).wrapping(iced::widget::text::Wrapping::None),
+                    text(subtitle).size(12.5).color(p.text_muted).width(Length::Fill).wrapping(iced::widget::text::Wrapping::WordOrGlyph),
                 ]
                 .spacing(1)
                 .width(Length::Fill),
