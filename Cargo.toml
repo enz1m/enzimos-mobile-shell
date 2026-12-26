@@ -23,10 +23,10 @@ iced = { git = "https://github.com/enz1m/enzim-iced.git", rev = "c809382e2c828ef
     "wayland-dlopen",
     "a11y",
 ] }
-enzui-core = { git = "https://github.com/enz1m/enzui.git", rev = "9211ba6a1f12d1630afae78a21779567f9c4d927" }
-enzui-theme = { git = "https://github.com/enz1m/enzui.git", rev = "9211ba6a1f12d1630afae78a21779567f9c4d927" }
-enzui-icons = { git = "https://github.com/enz1m/enzui.git", rev = "9211ba6a1f12d1630afae78a21779567f9c4d927" }
-enzui-widgets = { git = "https://github.com/enz1m/enzui.git", rev = "9211ba6a1f12d1630afae78a21779567f9c4d927", default-features = false, features = ["wayland"] }
+enzui-core = { git = "https://github.com/enz1m/enzui.git", rev = "577ee9bf0d94ae1f86ec672c2b7d83df7813ef3a" }
+enzui-theme = { git = "https://github.com/enz1m/enzui.git", rev = "577ee9bf0d94ae1f86ec672c2b7d83df7813ef3a" }
+enzui-icons = { git = "https://github.com/enz1m/enzui.git", rev = "577ee9bf0d94ae1f86ec672c2b7d83df7813ef3a" }
+enzui-widgets = { git = "https://github.com/enz1m/enzui.git", rev = "577ee9bf0d94ae1f86ec672c2b7d83df7813ef3a", default-features = false, features = ["wayland"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["net", "io-util", "time", "sync", "macros"] }

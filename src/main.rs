@@ -86,6 +86,7 @@ mod key_grid;
 mod lock_view;
 mod call_view;
 mod notifications_view;
+mod discard_card;
 mod drawer_view;
 mod control_center_view;
 mod bars_view;

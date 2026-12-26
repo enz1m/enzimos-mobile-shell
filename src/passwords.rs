@@ -325,27 +325,7 @@ impl PhoneShell {
             .height(Length::Fill)
             .style(move |_| container::Style { background: Some(Background::Color(p.background)), ..Default::default() })
             .into();
-        if st.discard {
-            static STATE: std::sync::LazyLock<enzui_core::confirm::ConfirmState> =
-                std::sync::LazyLock::new(|| enzui_core::confirm::ConfirmState::new(None));
-            enzui_widgets::confirm_dialog::enz_confirm_dialog(
-                "Discard this login?",
-                "If you leave without saving, what you typed will be lost.",
-                &STATE,
-                |ev| match ev {
-                    enzui_widgets::confirm_dialog::ConfirmDialogEvent::Resolved(enzui_core::modal::DismissCause::DefaultAction) => {
-                        Message::Passwords(PwMsg::New(false))
-                    }
-                    _ => Message::SettingsKeyBack,
-                },
-            )
-            .destructive(true)
-            .confirm_label("Discard")
-            .cancel_label("Keep editing")
-            .into_host(page)
-        } else {
-            page
-        }
+        crate::discard_card::discard_card(page, st.discard, "Discard this login?", "If you leave without saving, what you typed will be lost.", Message::Passwords(PwMsg::New(false)))
     }
 
     /// The keyboard's passwords panel: a login's username or password typed into the field
