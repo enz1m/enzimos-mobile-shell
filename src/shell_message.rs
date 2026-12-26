@@ -161,6 +161,8 @@ pub(crate) enum Message {
     Focus(crate::focus::FocusMsg),
     /// The apps' work in progress, looked at again
     ActivityTick,
+    /// Stop an app's job (false) or run a failed one again (true)
+    ActivityRequest((u64, String), bool),
     /// The first-start screens
     Welcome(crate::welcome::WelcomeMsg),
     /// Recorder and Reminders

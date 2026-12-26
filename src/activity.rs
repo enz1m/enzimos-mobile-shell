@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
@@ -20,6 +20,13 @@ const MAX_FRAME: usize = 32768;
 const MAX_JOBS: usize = 64;
 const LEASE: Duration = Duration::from_secs(90);
 const LINGER: Duration = Duration::from_secs(4);
+/// How long a failure the app can run again stays offered (as long as the app keeps it)
+const RETRY_HOLD: Duration = Duration::from_secs(600);
+/// Quick work stays quiet: a job shows once it has run this long and isn't about to end…
+const REVEAL_AFTER: Duration = Duration::from_millis(2500);
+const REVEAL_REMAINING: f64 = 1.5;
+/// …and in any case after this long (the desktop shell's rules; the apps leave them to the shell)
+const REVEAL_ANYWAY: Duration = Duration::from_millis(7500);
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Job {
@@ -31,10 +38,46 @@ pub struct Job {
     pub progress: Option<(u64, u64)>,
     /// how it ended ("succeeded", "failed", "cancelled"), for a moment
     pub outcome: Option<String>,
+    /// the app can stop it / run it again after a failure
+    pub cancellable: bool,
+    pub retryable: bool,
+    /// asked to stop, not ended yet
+    pub stopping: bool,
+    /// the publisher's connection and its name for the job (for `request`)
+    pub id: (u64, String),
+    /// shown at once (a timer, a recording), not only when it takes a while
+    always: bool,
+    revealed: bool,
+    since: Instant,
     renewed: Instant,
 }
 
+impl Job {
+    /// Whether to show it now
+    fn reveal(&self) -> bool {
+        if self.revealed || self.always || self.outcome.as_deref() == Some("failed") {
+            return true;
+        }
+        let ran = self.since.elapsed();
+        if self.outcome.is_some() || ran < REVEAL_AFTER {
+            return false;
+        }
+        ran >= REVEAL_ANYWAY
+            || match self.progress {
+                Some((done, total)) if done >= total => false,
+                Some((done, total)) if done > 0 => ran.as_secs_f64() * (total - done) as f64 / done as f64 >= REVEAL_REMAINING,
+                _ => true,
+            }
+    }
+
+    fn can_retry(&self) -> bool {
+        self.retryable && self.outcome.as_deref() == Some("failed")
+    }
+}
+
 static JOBS: Mutex<BTreeMap<(u64, String), Job>> = Mutex::new(BTreeMap::new());
+/// The publishers' connections (requests go to them)
+static CLIENTS: Mutex<BTreeMap<u64, Arc<Mutex<UnixStream>>>> = Mutex::new(BTreeMap::new());
 static REVISION: AtomicU64 = AtomicU64::new(1);
 static NEXT_CONN: AtomicU64 = AtomicU64::new(1);
 
@@ -42,10 +85,35 @@ static NEXT_CONN: AtomicU64 = AtomicU64::new(1);
 pub fn jobs() -> Vec<Job> {
     let mut map = JOBS.lock().unwrap_or_else(PoisonError::into_inner);
     map.retain(|_, j| match &j.outcome {
+        Some(_) if j.can_retry() => j.renewed.elapsed() < RETRY_HOLD,
         Some(_) => j.renewed.elapsed() < LINGER,
         None => j.renewed.elapsed() < LEASE,
     });
-    map.values().cloned().collect()
+    for j in map.values_mut() {
+        j.revealed = j.reveal();
+    }
+    map.values().filter(|j| j.revealed).cloned().collect()
+}
+
+/// Whether any job runs, shown or not yet (the shell looks again in a second)
+pub fn any() -> bool {
+    !JOBS.lock().unwrap_or_else(PoisonError::into_inner).is_empty()
+}
+
+/// Ask the app to stop a job, or to run a failed one again; it reports what came of it itself
+pub fn request(id: &(u64, String), retry: bool) {
+    {
+        let mut map = JOBS.lock().unwrap_or_else(PoisonError::into_inner);
+        match map.get_mut(id) {
+            Some(j) if retry && j.can_retry() => j.retryable = false,
+            Some(j) if !retry && j.cancellable && j.outcome.is_none() && !j.stopping => j.stopping = true,
+            _ => return,
+        }
+    }
+    let Some(client) = CLIENTS.lock().unwrap_or_else(PoisonError::into_inner).get(&id.0).cloned() else { return };
+    let frame = json!({ "op": if retry { "retry" } else { "cancel" }, "job": id.1 });
+    // (a write may wait up to its deadline: not on the shell's thread)
+    let _ = std::thread::Builder::new().name("activity-request".into()).spawn(move || send(&client, &frame));
 }
 
 /// Serve the socket (a thread; once)
@@ -89,23 +157,23 @@ fn serve() {
     }
 }
 
-fn send(s: &mut UnixStream, v: &Value) -> bool {
+fn send(s: &Mutex<UnixStream>, v: &Value) -> bool {
     let mut line = v.to_string();
     line.push('\n');
-    s.write_all(line.as_bytes()).is_ok()
+    s.lock().unwrap_or_else(PoisonError::into_inner).write_all(line.as_bytes()).is_ok()
 }
 
-fn ack(s: &mut UnixStream, changed: bool) -> bool {
+fn ack(s: &Mutex<UnixStream>, changed: bool) -> bool {
     let revision = if changed { REVISION.fetch_add(1, Ordering::Relaxed) + 1 } else { REVISION.load(Ordering::Relaxed) };
     send(s, &json!({ "op": "ack", "revision": revision, "changed": changed }))
 }
 
-fn error(s: &mut UnixStream, code: &str) -> bool {
+fn error(s: &Mutex<UnixStream>, code: &str) -> bool {
     send(s, &json!({ "op": "error", "code": code }))
 }
 
 /// A work record from a publisher (the protocol's validation, kept to what matters here)
-fn work(app_id: &str, w: &Value) -> Option<(String, Job)> {
+fn work(conn: u64, app_id: &str, w: &Value) -> Option<(String, Job)> {
     let key = w["job"].as_str()?;
     if key.is_empty() || key.len() > 64 || !key.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b)) {
         return None;
@@ -132,15 +200,32 @@ fn work(app_id: &str, w: &Value) -> Option<(String, Job)> {
     };
     Some((
         key.to_owned(),
-        Job { app_id: app_id.to_owned(), label: label.to_owned(), detail: detail.to_owned(), paused, progress, outcome: None, renewed: Instant::now() },
+        Job {
+            app_id: app_id.to_owned(),
+            label: label.to_owned(),
+            detail: detail.to_owned(),
+            paused,
+            progress,
+            outcome: None,
+            cancellable: w["cancellable"] == true,
+            retryable: w["retryable"] == true,
+            stopping: false,
+            id: (conn, key.to_owned()),
+            always: w["visibility"] == "always",
+            revealed: false,
+            since: Instant::now(),
+            renewed: Instant::now(),
+        },
     ))
 }
 
-fn client(mut s: UnixStream) {
+fn client(s: UnixStream) {
     let _ = s.set_write_timeout(Some(Duration::from_secs(2)));
     let _ = s.set_read_timeout(Some(LEASE + Duration::from_secs(30)));
     let conn = NEXT_CONN.fetch_add(1, Ordering::Relaxed);
     let Ok(read) = s.try_clone() else { return };
+    let s = Arc::new(Mutex::new(s));
+    CLIENTS.lock().unwrap_or_else(PoisonError::into_inner).insert(conn, s.clone());
     let mut lines = BufReader::new(read.take(1 << 26));
     let mut app_id = String::new();
     let mut line = String::new();
@@ -152,22 +237,22 @@ fn client(mut s: UnixStream) {
             Ok(_) => {}
         }
         let Ok(v) = serde_json::from_str::<Value>(line.trim_end()) else {
-            let _ = error(&mut s, "invalid_command");
+            let _ = error(&s, "invalid_command");
             break;
         };
         let ok = match v["op"].as_str().unwrap_or("") {
             "publish" if app_id.is_empty() => {
                 let id = v["app_id"].as_str().unwrap_or("");
                 if v["version"] != 1 || id.is_empty() || id.len() > 128 || !id.contains('.') {
-                    let _ = error(&mut s, "invalid_hello");
+                    let _ = error(&s, "invalid_hello");
                     break;
                 }
                 app_id = id.to_owned();
-                send(&mut s, &json!({ "op": "ready", "version": 1, "lease_ms": 90000, "heartbeat_ms": 30000, "rate_per_second": 4, "burst": 8 }))
+                send(&s, &json!({ "op": "ready", "version": 1, "lease_ms": 90000, "heartbeat_ms": 30000, "rate_per_second": 4, "burst": 8 }))
             }
             // (watching from the shell itself needs no socket: nothing to subscribe to here)
             _ if app_id.is_empty() => {
-                let _ = error(&mut s, "invalid_hello");
+                let _ = error(&s, "invalid_hello");
                 break;
             }
             "upsert" | "batch" => {
@@ -175,26 +260,29 @@ fn client(mut s: UnixStream) {
                     Some("batch") => v["works"].as_array().map(|a| a.iter().take(16).collect()).unwrap_or_default(),
                     _ => vec![&v["work"]],
                 };
-                let parsed: Option<Vec<(String, Job)>> = works.iter().map(|w| work(&app_id, w)).collect();
+                let parsed: Option<Vec<(String, Job)>> = works.iter().map(|w| work(conn, &app_id, w)).collect();
                 match parsed {
-                    None => error(&mut s, "invalid_work"),
+                    None => error(&s, "invalid_work"),
                     Some(list) => {
                         let mut map = JOBS.lock().unwrap_or_else(PoisonError::into_inner);
                         if map.len() + list.len() > MAX_JOBS && list.iter().any(|(k, _)| !map.contains_key(&(conn, k.clone()))) {
                             drop(map);
-                            error(&mut s, "job_limit")
+                            error(&s, "job_limit")
                         } else {
                             let mut changed = false;
-                            for (k, j) in list {
+                            for (k, mut j) in list {
                                 let old = map.get(&(conn, k.clone()));
+                                if let Some(o) = old {
+                                    (j.since, j.revealed, j.stopping) = (o.since, o.revealed, o.stopping);
+                                }
                                 if old.is_some_and(|o| o.outcome.is_some()) {
                                     continue;
                                 }
-                                changed |= old.is_none_or(|o| o.label != j.label || o.detail != j.detail || o.paused != j.paused || o.progress != j.progress);
+                                changed |= old.is_none_or(|o| o.label != j.label || o.detail != j.detail || o.paused != j.paused || o.progress != j.progress || o.cancellable != j.cancellable);
                                 map.insert((conn, k), j);
                             }
                             drop(map);
-                            ack(&mut s, changed)
+                            ack(&s, changed)
                         }
                     }
                 }
@@ -207,7 +295,7 @@ fn client(mut s: UnixStream) {
                     }
                 }
                 drop(map);
-                ack(&mut s, false)
+                ack(&s, false)
             }
             "finish" => {
                 let key = v["job"].as_str().unwrap_or("").to_owned();
@@ -222,15 +310,15 @@ fn client(mut s: UnixStream) {
                     None => false,
                 };
                 drop(map);
-                if found { ack(&mut s, true) } else { error(&mut s, "unknown_job") }
+                if found { ack(&s, true) } else { error(&s, "unknown_job") }
             }
             "remove" => {
                 let key = v["job"].as_str().unwrap_or("").to_owned();
                 let removed = JOBS.lock().unwrap_or_else(PoisonError::into_inner).remove(&(conn, key)).is_some();
-                ack(&mut s, removed)
+                ack(&s, removed)
             }
             _ => {
-                let _ = error(&mut s, "invalid_command");
+                let _ = error(&s, "invalid_command");
                 break;
             }
         };
@@ -239,6 +327,7 @@ fn client(mut s: UnixStream) {
         }
     }
     // a publisher gone: its jobs go with it
+    CLIENTS.lock().unwrap_or_else(PoisonError::into_inner).remove(&conn);
     JOBS.lock().unwrap_or_else(PoisonError::into_inner).retain(|(c, _), _| *c != conn);
 }
 
@@ -262,6 +351,7 @@ impl crate::PhoneShell {
                 (Some(o), _, _) if o == "succeeded" => "Done".to_owned(),
                 (Some(o), _, _) if o == "failed" => "Failed".to_owned(),
                 (Some(_), _, _) => "Cancelled".to_owned(),
+                (None, _, _) if j.stopping => "Stopping".to_owned(),
                 (None, true, _) => "Paused".to_owned(),
                 (None, false, Some((d, t))) => format!("{}%", d * 100 / t.max(1)),
                 (None, false, None) => "In progress".to_owned(),
@@ -292,6 +382,14 @@ impl crate::PhoneShell {
                 card = card.push(text(j.detail.clone()).size(12.5).color(p.text_muted));
             }
             card = card.push(bar);
+            let ask = if j.can_retry() {
+                Some(("Try again", true))
+            } else {
+                (j.cancellable && j.outcome.is_none() && !j.stopping).then_some(("Cancel", false))
+            };
+            if let Some((label, retry)) = ask {
+                card = card.push(enz_button(label, Message::ActivityRequest(j.id.clone(), retry)).kind(ButtonKind::Quiet).size(ButtonSize::Sm).into_element());
+            }
             let bg = p.surface_elevated;
             col = col.push(container(card).padding([12, 14]).width(Length::Fill).style(move |_| container::Style {
                 background: Some(Background::Color(bg)),
@@ -310,9 +408,57 @@ mod tests {
     #[test]
     fn checks_work() {
         let ok = json!({ "job": "copy-1", "label": "Copying files", "state": "running", "progress": { "done": 1, "total": 4, "unit": "items" } });
-        assert_eq!(work("dev.enzim.Files", &ok).map(|j| j.1.progress), Some(Some((1, 4))));
-        assert!(work("a.b", &json!({ "job": "x", "label": "L", "state": "done" })).is_none());
-        assert!(work("a.b", &json!({ "job": "bad key!", "label": "L", "state": "running" })).is_none());
-        assert!(work("a.b", &json!({ "job": "x", "label": "L", "state": "running", "progress": { "done": 5, "total": 4 } })).is_none());
+        assert_eq!(work(1, "dev.enzim.Files", &ok).map(|j| j.1.progress), Some(Some((1, 4))));
+        assert!(work(1, "a.b", &json!({ "job": "x", "label": "L", "state": "done" })).is_none());
+        assert!(work(1, "a.b", &json!({ "job": "bad key!", "label": "L", "state": "running" })).is_none());
+        assert!(work(1, "a.b", &json!({ "job": "x", "label": "L", "state": "running", "progress": { "done": 5, "total": 4 } })).is_none());
+    }
+
+    #[test]
+    fn quick_work_stays_quiet() {
+        let w = json!({ "job": "x", "label": "L", "state": "running" });
+        let ago = |ms| Instant::now().checked_sub(Duration::from_millis(ms)).unwrap();
+        let mut j = work(1, "a.b", &w).unwrap().1;
+        assert!(!j.reveal());
+        j.since = ago(3000);
+        assert!(j.reveal());
+        // nearly done: not worth showing, unless it hangs there
+        j.progress = Some((95, 100));
+        assert!(!j.reveal());
+        j.progress = Some((100, 100));
+        assert!(!j.reveal());
+        j.since = ago(8000);
+        assert!(j.reveal());
+        // ended before it was ever shown: only a failure shows
+        j.outcome = Some("succeeded".into());
+        assert!(!j.reveal());
+        j.outcome = Some("failed".into());
+        assert!(j.reveal());
+        let timer = json!({ "job": "x", "label": "L", "state": "running", "visibility": "always" });
+        assert!(work(1, "a.b", &timer).unwrap().1.reveal());
+    }
+
+    #[test]
+    fn requests_reach_the_app() {
+        let (app, shell) = UnixStream::pair().unwrap();
+        app.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        std::thread::spawn(move || client(shell));
+        let mut lines = BufReader::new(app.try_clone().unwrap());
+        let mut say = |v: Value| {
+            (&app).write_all(format!("{v}\n").as_bytes()).unwrap();
+            let mut l = String::new();
+            lines.read_line(&mut l).unwrap();
+            serde_json::from_str::<Value>(&l).unwrap()
+        };
+        assert_eq!(say(json!({ "op": "publish", "version": 1, "app_id": "a.requests" }))["op"], "ready");
+        let job = json!({ "job": "x", "label": "L", "state": "running", "visibility": "always", "cancellable": true, "retryable": true });
+        assert_eq!(say(json!({ "op": "batch", "works": [job] }))["op"], "ack");
+        let shown = || jobs().into_iter().find(|j| j.app_id == "a.requests").unwrap();
+        request(&shown().id, false);
+        assert!(shown().stopping);
+        // the pushed frame comes first, then the heartbeat's ack
+        std::thread::sleep(Duration::from_millis(200));
+        assert_eq!(say(json!({ "op": "heartbeat" })), json!({ "op": "cancel", "job": "x" }));
+        assert_eq!(say(json!({ "op": "finish", "job": "x", "outcome": "failed" }))["op"], "ack");
     }
 }

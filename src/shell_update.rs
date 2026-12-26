@@ -404,6 +404,11 @@ impl PhoneShell {
                 self.launch_by_id(&id)
             }
             Message::Reminders(m) => self.update_reminders(m),
+            Message::ActivityRequest(id, retry) => {
+                crate::activity::request(&id, retry);
+                self.activity = crate::activity::jobs();
+                Task::none()
+            }
             Message::ActivityTick => {
                 let now = crate::activity::jobs();
                 if now != self.activity {

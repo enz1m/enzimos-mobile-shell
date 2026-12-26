@@ -54,7 +54,7 @@ impl PhoneShell {
         if self.recorder.live.is_some() {
             subs.push(iced::time::every(Duration::from_millis(150)).map(|_| Message::Recorder(crate::recorder::RecMsg::Tick)));
         }
-        if !self.activity.is_empty() {
+        if !self.activity.is_empty() || crate::activity::any() {
             subs.push(iced::time::every(Duration::from_secs(1)).map(|_| Message::ActivityTick));
         }
         if self.ai_downloading {
