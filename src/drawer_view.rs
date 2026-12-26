@@ -303,11 +303,6 @@ impl PhoneShell {
 
     pub(crate) fn drawer_tile<'a>(&'a self, app: &'a DesktopApp) -> Element<'a, Message> {
         let p = self.palette();
-        let short_name: String = if app.name.chars().count() > 11 {
-            format!("{}…", app.name.chars().take(10).collect::<String>())
-        } else {
-            app.name.clone()
-        };
         let target = PressTarget::DrawerIcon(app.id.clone());
         mouse_area(
             container(
@@ -317,13 +312,21 @@ impl PhoneShell {
                         &app.id,
                         self.config.drawer_icon_size.clamp(40.0, 72.0),
                     ),
-                    text(short_name).size(11.0).color(p.text),
+                    text(app.name.as_str())
+                        .size(11.0)
+                        .color(p.text)
+                        .width(Length::Fill)
+                        .align_x(Alignment::Center)
+                        .wrapping(iced::widget::text::Wrapping::WordOrGlyph)
+                        .line_height(iced::widget::text::LineHeight::Absolute(iced::Pixels(14.0)))
+                        .height(Length::Shrink.max(28.0))
+                        .ellipsis(iced::widget::text::Ellipsis::End),
                 ]
                 .spacing(5)
                 .align_x(Alignment::Center)
                 .width(Length::Fill),
             )
-            .padding(4)
+            .padding([4, 0])
             .width(Length::Fill)
             .center_x(Length::Fill),
         )

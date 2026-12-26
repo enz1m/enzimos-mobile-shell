@@ -1458,7 +1458,9 @@ impl PhoneShell {
         let app = self.find_app(id);
         let title = app.map(|a| a.name.clone()).unwrap_or_else(|| "App".to_owned());
         let desc = app.map(|a| a.comment.clone()).unwrap_or_default();
-        let mut names = column![text(title).size(15.0).color(p.text).wrapping(iced::widget::text::Wrapping::None)].spacing(1);
+        let mut names = column![text(title).size(15.0).color(p.text).wrapping(iced::widget::text::Wrapping::WordOrGlyph)]
+            .width(Length::Fill)
+            .spacing(1);
         if !desc.is_empty() {
             let short: String = if desc.chars().count() > 30 { format!("{}…", desc.chars().take(29).collect::<String>()) } else { desc };
             names = names.push(text(short).size(11.5).color(p.text_muted).wrapping(iced::widget::text::Wrapping::None));

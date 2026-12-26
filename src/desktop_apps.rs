@@ -509,6 +509,8 @@ fn parse_desktop_file(
         || id == "qv4l2.desktop"
         || id == "qvidcap.desktop"
         || id == "lstopo.desktop"
+        // vulkan-tools installs two graphics test launchers.
+        || matches!(id, "vkcube.desktop" | "vkcubepp.desktop")
         || id.contains("pinentry")
         // Nautilus refuses to run as root (the chroot session is root); Dolphin is the file manager
         || id == "org.gnome.Nautilus.desktop"
