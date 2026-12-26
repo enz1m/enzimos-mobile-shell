@@ -242,6 +242,8 @@ impl PhoneShell {
             | Message::EnterHomeEdit
             | Message::ExitHomeEdit
             | Message::ToggleEditMenu
+            | Message::UndoRemoval(_)
+            | Message::ExpireRemoval(_)
             | Message::RemoveHomeItem(_)
             | Message::SetIconSize(_)
             | Message::SetIconShape(_)

@@ -3,8 +3,23 @@
 use super::*;
 
 impl PhoneShell {
+    pub(super) fn offer_undo(&mut self, before: HomeLayout) -> Task<Message> {
+        let at = Instant::now();
+        self.home_undo = Some(Removal { before, after: self.home_layout(), at });
+        Task::perform(async { tokio::time::sleep(Duration::from_secs(5)).await }, move |_| Message::ExpireRemoval(at))
+    }
+
     pub(crate) fn handle_home(&mut self, message: Message) -> Task<Message> {
         match message {
+            Message::UndoRemoval(at) | Message::ExpireRemoval(at) => {
+                if self.home_undo.as_ref().is_some_and(|u| u.at == at)
+                    && let Some(u) = self.home_undo.take()
+                    && matches!(message, Message::UndoRemoval(_)) && u.available(self)
+                {
+                    self.restore_home_layout(u.before);
+                }
+                Task::none()
+            }
             Message::PageTick => {
                 if self.page_drag.is_some() { return Task::none(); }
                 let dt = self.page_anim_tick.elapsed().as_secs_f32().clamp(0.001, 0.034);
@@ -109,21 +124,16 @@ impl PhoneShell {
                 Task::none()
             }
             Message::RemoveWidget(uid) => {
-                let page = self
-                    .config
-                    .home_pages
-                    .iter()
-                    .position(|pg| pg.iter().any(|it| matches!(it, HomeItem::Widget(w) if w.uid == uid)));
+                let before = self.home_layout();
                 for pg in self.config.home_pages.iter_mut() {
                     pg.retain(|it| !matches!(it, HomeItem::Widget(w) if w.uid == uid));
                 }
-                let _ = page;
                 self.context_menu = None;
                 self.home_sheet = None;
                 // the widget's cells stay empty (Android): nothing else moves
                 self.normalize_home();
                 self.sync_home_gestures();
-                Task::none()
+                self.offer_undo(before)
             }
             Message::WidgetResizeStart(uid, rect) => {
                 self.widget_resize = Some((uid, rect, None, Point::ORIGIN));
@@ -242,17 +252,16 @@ impl PhoneShell {
                 Task::none()
             }
             Message::RemoveHomeItem(key) => {
+                let before = self.home_layout();
                 // from the app's menu: closes it; a dock icon leaves the dock
                 self.context_menu = None;
                 self.config.dock_ids.retain(|d| *d != key);
-                let page = self.config.home_pages.iter().position(|pg| pg.iter().any(|it| it.key() == key));
-                let _ = page;
                 for pg in self.config.home_pages.iter_mut() {
                     pg.retain(|it| it.key() != key);
                 }
                 bridge::send_command(&BridgeCommand::Haptic { ms: 14 });
                 self.normalize_home();
-                Task::none()
+                self.offer_undo(before)
             }
             Message::EditHomeScreen => {
                 self.context_menu = None;

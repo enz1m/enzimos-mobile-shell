@@ -393,7 +393,8 @@ impl PhoneShell {
                 bridge::send_command(&BridgeCommand::Haptic { ms: 10 });
             }
         }
-        self.drag_session = None;
+        let removed = self.drag_session.take()
+            .filter(|s| self.drag_over_remove && s.origin != DropAt::Nowhere);
         self.dragging_home_icon = None;
         self.drag_pos = None;
         self.drag_over_remove = false;
@@ -408,7 +409,7 @@ impl PhoneShell {
             }
         }
         self.sync_home_gestures();
-        Task::none()
+        removed.map_or_else(Task::none, |s| self.offer_undo(s.original))
     }
 
     /// Put the app picked in the App Library on `page`, in the free cell nearest `near` (or on

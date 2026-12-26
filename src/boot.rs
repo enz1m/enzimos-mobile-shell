@@ -184,6 +184,7 @@ impl PhoneShell {
                 long_press_fired: false,
                 dragging_home_icon: None,
                 drag_pos: None,
+                home_undo: None,
                 drag_session: None,
                 home_slide: HashMap::new(),
                 jiggle_phase: 0.0,

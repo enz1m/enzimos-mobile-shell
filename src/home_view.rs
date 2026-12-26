@@ -738,6 +738,12 @@ impl PhoneShell {
             }
         }
 
+        if let Some(undo) = self.home_undo.as_ref().filter(|u| u.available(self)) {
+            let action = enz_button("Undo removal", Message::UndoRemoval(undo.at))
+                .kind(ButtonKind::Accent).into_element();
+            layers = layers.push(pin(container(action).center_x(Length::Fill))
+                .y(crate::screen::h() - self.nav_inset() - 196.));
+        }
         if let Some(splash) = self.view_launch_splash() {
             layers = layers.push(splash);
         }
@@ -847,6 +853,22 @@ pub(crate) fn wallpaper_label<'a, M: 'a>(s: String, size: f32) -> Element<'a, M>
         layer(Color::WHITE, 0.8, 0.2),
     ]
     .into()
+}
+
+pub(crate) struct Removal {
+    before: HomeLayout,
+    after: HomeLayout,
+    at: Instant,
+}
+
+impl Removal {
+    fn available(&self, shell: &PhoneShell) -> bool {
+        self.at.elapsed() < Duration::from_secs(5)
+            && shell.drag_session.is_none()
+            && self.after.pages == shell.config.home_pages
+            && self.after.cells == shell.config.home_cells
+            && self.after.dock == shell.config.dock_ids
+    }
 }
 
 pub(crate) struct HomeLayout {

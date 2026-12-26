@@ -568,6 +568,7 @@ impl PhoneShell {
                     | Message::BannerHeight(_) | Message::BannerFrame) => self.banner_input(m),
                 Message::DeleteWebShortcut(id) => {
                     let removed = self.update(Message::RemoveHomeItem(id.clone()));
+                    self.home_undo = None; // the shortcut itself was deleted
                     web_shortcuts::remove(&id);
                     self.config.recent_apps.retain(|a| *a != id);
                     self.config.home_cells.remove(&id);

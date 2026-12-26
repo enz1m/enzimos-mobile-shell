@@ -445,6 +445,8 @@ pub(crate) enum Message {
     ExitHomeEdit,
     ToggleEditMenu,
     RemoveHomeItem(String),
+    UndoRemoval(Instant),
+    ExpireRemoval(Instant),
     /// A website shortcut (`enzim-web-…`): removed from Home and deleted
     DeleteWebShortcut(String),
     // Appearance
