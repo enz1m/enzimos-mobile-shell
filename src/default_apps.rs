@@ -307,7 +307,7 @@ impl PhoneShell {
             list = list.push(
                 button(
                     row![
-                        text(c.name.clone()).size(14.5).color(p.text).width(Length::Fill),
+                        text(c.name.clone()).size(enzui_theme::text_scale::ui_px(14.5)).color(p.text).width(Length::Fill),
                         if on { enz_icon("check").size(16.0).tint(p.accent).into_element() } else { Space::new().into() },
                     ]
                     .align_y(Alignment::Center),

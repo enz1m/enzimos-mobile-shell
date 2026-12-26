@@ -44,8 +44,8 @@ impl PhoneShell {
     pub(crate) fn fact_row<'a>(&self, label: &'a str, value: String) -> Element<'a, Message> {
         let p = self.palette();
         row![
-            text(label).size(14.5).color(p.text).width(Length::Fill),
-            text(value).size(14.0).color(p.text_muted),
+            text(label).size(enzui_theme::text_scale::ui_px(14.5)).color(p.text).width(Length::Fill),
+            text(value).size(enzui_theme::text_scale::ui_px(14.0)).color(p.text_muted),
         ]
         .align_y(Alignment::Center)
         .padding([11, 14])
@@ -68,9 +68,9 @@ impl PhoneShell {
                 self.enzimos_mark(84.0),
                 Space::new().height(Length::Fixed(4.0)),
                 image(brand_handle(!self.is_dark(), Brand::Lockup)).width(Length::Fixed(150.0)),
-                text("Mobile").size(14.0).color(p.text_muted),
+                text("Mobile").size(enzui_theme::text_scale::ui_px(14.0)).color(p.text_muted),
                 Space::new().height(Length::Fixed(6.0)),
-                text(format!("{model} · Android {}", self.hw.android_version)).size(13.0).color(p.text_muted),
+                text(format!("{model} · Android {}", self.hw.android_version)).size(enzui_theme::text_scale::ui_px(13.0)).color(p.text_muted),
             ]
             .spacing(6)
             .align_x(Alignment::Center),
@@ -138,10 +138,10 @@ impl PhoneShell {
                     Some(Ok(path)) => {
                         let shown = crate::paths::for_apps(path);
                         let folder = shown.parent().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default();
-                        c = c.push(text(format!("Saved: Documents › enzimOS logs › {}", path.file_name().and_then(|n| n.to_str()).unwrap_or(""))).size(13.0).color(p.text));
+                        c = c.push(text(format!("Saved: Documents › enzimOS logs › {}", path.file_name().and_then(|n| n.to_str()).unwrap_or(""))).size(enzui_theme::text_scale::ui_px(13.0)).color(p.text));
                         c = c.push(self.st_button(Some("folder-open"), "Show in Files", StTone::Normal, Message::OpenFromAndroid(folder, None)));
                     }
-                    Some(Err(e)) => c = c.push(text(e.clone()).size(13.0).color(p.danger)),
+                    Some(Err(e)) => c = c.push(text(e.clone()).size(enzui_theme::text_scale::ui_px(13.0)).color(p.danger)),
                     None => {}
                 }
                 Element::<Message>::from(c)

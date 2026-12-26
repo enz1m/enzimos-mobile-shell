@@ -1699,7 +1699,7 @@ impl PhoneShell {
                 "usb",
             ),
             Some(self.fact_row("ADB over TCP", tcp)),
-            Some(self.fact_row("Wireless pairing", wireless)),
+            Some(self.fact_row("Paired Wi-Fi ADB", wireless)),
         ]) {
             col = col.push(self.st_section("Debugging")).push(card);
         }

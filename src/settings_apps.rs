@@ -69,8 +69,8 @@ impl PhoneShell {
                     row![
                         self.render_app_badge(app, 30.0, false),
                         column![
-                            text(app.name.clone()).size(14.5).color(p.text),
-                            text(sub).size(12.0).color(p.text_muted),
+                            text(app.name.clone()).size(enzui_theme::text_scale::ui_px(14.5)).color(p.text),
+                            text(sub).size(enzui_theme::text_scale::ui_px(12.0)).color(p.text_muted),
                         ]
                         .spacing(1)
                         .width(Length::Fill),
@@ -120,8 +120,8 @@ impl PhoneShell {
         let header = row![
             self.render_app_badge(app, 56.0, false),
             column![
-                text(app.name.clone()).size(20.0).color(p.text),
-                text(state).size(13.0).color(state_col),
+                text(app.name.clone()).size(enzui_theme::text_scale::ui_px(20.0)).color(p.text),
+                text(state).size(enzui_theme::text_scale::ui_px(13.0)).color(state_col),
                 text(if app.comment.is_empty() { app_id.clone() } else { app.comment.clone() })
                     .size(12.0)
                     .color(p.text_muted),
@@ -427,7 +427,7 @@ impl PhoneShell {
             ));
         }
         if rows.is_empty() {
-            return container(text(format!("No results for “{}”", self.settings_query.trim())).size(14.0).color(p.text_muted))
+            return container(text(format!("No results for “{}”", self.settings_query.trim())).size(enzui_theme::text_scale::ui_px(14.0)).color(p.text_muted))
                 .padding(Padding { top: 8.0, right: 0.0, bottom: 0.0, left: 16.0 })
                 .into();
         }
@@ -498,8 +498,8 @@ impl PhoneShell {
             row![
                 self.hub_tile(icon, rgb, 26.0),
                 column![
-                    text(title).size(15.5).color(p.text),
-                    text(subtitle).size(12.5).color(p.text_muted).width(Length::Fill).wrapping(iced::widget::text::Wrapping::WordOrGlyph),
+                    text(title).size(enzui_theme::text_scale::ui_px(15.5)).color(p.text),
+                    text(subtitle).size(enzui_theme::text_scale::ui_px(12.5)).color(p.text_muted).width(Length::Fill).wrapping(iced::widget::text::Wrapping::WordOrGlyph),
                 ]
                 .spacing(1)
                 .width(Length::Fill),
@@ -544,7 +544,7 @@ impl PhoneShell {
         let c = self.palette().text_muted;
         container(
             text(title)
-                .size(13.5)
+                .size(enzui_theme::text_scale::ui_px(13.5))
                 .font(iced::Font { weight: iced::font::Weight::Semibold, ..iced::Font::DEFAULT })
                 .color(c),
         )
@@ -638,7 +638,7 @@ impl PhoneShell {
         let fact = |icon: &'static str, s: String| -> Element<'a, Message> {
             row![
                 enz_icon(icon).size(14.0).tint(p.text_muted).into_element(),
-                text(s).size(13.0).color(p.text_muted).wrapping(iced::widget::text::Wrapping::None),
+                text(s).size(enzui_theme::text_scale::ui_px(13.0)).color(p.text_muted).width(Length::Fill),
             ]
             .spacing(6)
             .align_y(Alignment::Center)
@@ -668,7 +668,7 @@ impl PhoneShell {
                             .size(20.0)
                             .font(iced::Font { weight: iced::font::Weight::Semibold, ..iced::Font::DEFAULT })
                             .color(p.text),
-                        text(format!("{model} · Android {}", self.hw.android_version)).size(13.0).color(p.text_muted),
+                        text(format!("{model} · Android {}", self.hw.android_version)).size(enzui_theme::text_scale::ui_px(13.0)).color(p.text_muted),
                     ]
                     .spacing(2)
                     .width(Length::Fill),

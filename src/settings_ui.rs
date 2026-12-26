@@ -16,7 +16,7 @@ impl PhoneShell {
         let c = self.palette().text_muted;
         container(
             text(title.into())
-                .size(13.5)
+                .size(enzui_theme::text_scale::ui_px(13.5))
                 .font(iced::Font { weight: iced::font::Weight::Semibold, ..iced::Font::DEFAULT })
                 .color(c),
         )
@@ -32,7 +32,7 @@ impl PhoneShell {
     /// Explanation under a card
     pub(crate) fn st_note<'a>(&self, s: impl Into<String>) -> Element<'a, Message> {
         let c = self.palette().text_muted;
-        container(text(s.into()).size(12.5).color(c))
+        container(text(s.into()).size(enzui_theme::text_scale::ui_px(12.5)).color(c))
             .padding(Padding { top: 0.0, right: 6.0, bottom: 0.0, left: 6.0 })
             .into()
     }
@@ -77,9 +77,9 @@ impl PhoneShell {
         content: impl Into<Element<'a, Message>>,
     ) -> Element<'a, Message> {
         let p = self.palette();
-        let mut head = row![text(label.into()).size(14.0).color(p.text)].align_y(Alignment::Center);
+        let mut head = row![text(label.into()).size(enzui_theme::text_scale::ui_px(14.0)).color(p.text)].align_y(Alignment::Center);
         if let Some(v) = value {
-            head = head.push(Space::new().width(Length::Fill)).push(text(v).size(13.0).color(p.text_muted));
+            head = head.push(Space::new().width(Length::Fill)).push(text(v).size(enzui_theme::text_scale::ui_px(13.0)).color(p.text_muted));
         }
         container(column![head, content.into()].spacing(8))
             .padding(Padding { top: 6.0, right: 4.0, bottom: 6.0, left: 4.0 })
@@ -140,12 +140,12 @@ impl PhoneShell {
         let p = self.palette();
         let track = mix(p.surface_elevated, p.text, 0.08);
         let with_icons = items.iter().any(|i| i.0.is_some());
-        let h = if with_icons { 58.0 } else { 36.0 };
+        let h = enzui_theme::text_scale::ui_px(if with_icons { 58.0 } else { 36.0 }).max(36.0);
         let mut r = row![].spacing(4);
         for (icon, label, sel, msg) in items {
             let fill = if sel { p.accent } else { Color::TRANSPARENT };
             let ink = if sel { ink_on(p.accent) } else { p.text };
-            let label_el = text(label).size(13.0).color(ink);
+            let label_el = text(label).size(enzui_theme::text_scale::ui_px(13.0)).color(ink).center();
             let inner: Element<'a, Message> = match icon {
                 Some(ic) => column![enz_icon(ic).size(18.0).tint(ink).into_element(), label_el]
                     .spacing(4)
@@ -199,7 +199,7 @@ impl PhoneShell {
         let mut ticks = row![].width(Length::Fill);
         for (i, l) in labels.iter().enumerate() {
             let col = if i == idx { p.text } else { p.text_subtle };
-            let t = text(l.clone()).size(11.0).color(col);
+            let t = text(l.clone()).size(enzui_theme::text_scale::ui_px(11.0)).color(col);
             let cell = container(t).width(Length::Fill);
             ticks = ticks.push(if i == 0 {
                 cell.align_x(iced::alignment::Horizontal::Left)
@@ -246,7 +246,7 @@ impl PhoneShell {
                     border: Border { color: ring, width, radius: 15.0.into() },
                     ..Default::default()
                 }),
-                container(text(label).size(12.5).color(ink)).center_x(Length::Fill),
+                container(text(label).size(enzui_theme::text_scale::ui_px(12.5)).color(ink)).center_x(Length::Fill),
             ]
             .spacing(6);
             r = r.push(
@@ -297,9 +297,9 @@ impl PhoneShell {
             StTone::Accent => p.accent,
             StTone::Destructive => p.danger,
         };
-        let mut words = column![text(title.into()).size(15.0).color(ink)].spacing(2).width(Length::Fill);
+        let mut words = column![text(title.into()).size(enzui_theme::text_scale::ui_px(15.0)).color(ink)].spacing(2).width(Length::Fill);
         if let Some(sub) = subtitle {
-            words = words.push(text(sub).size(12.0).color(p.text_muted));
+            words = words.push(text(sub).size(enzui_theme::text_scale::ui_px(12.0)).color(p.text_muted));
         }
         let pressed = Color { a: 0.08, ..p.text };
         button(
@@ -340,7 +340,7 @@ impl PhoneShell {
         if let Some(ic) = icon {
             content = content.push(enz_icon(ic).size(17.0).tint(ink).into_element());
         }
-        content = content.push(text(label.into()).size(15.0).color(ink));
+        content = content.push(text(label.into()).size(enzui_theme::text_scale::ui_px(15.0)).color(ink));
         button(container(content).center_x(Length::Fill).center_y(Length::Fixed(48.0)))
             .on_press(msg)
             .padding(0)

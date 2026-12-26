@@ -9,25 +9,33 @@ impl PhoneShell {
     pub(crate) fn view_settings(&self, page: SettingsPage) -> Element<'_, Message> {
         let p = self.palette();
 
+        let large = theme::current_text_scale(self.mtheme.theme()) > 1.1;
         let page_title = match page {
             SettingsPage::Hub => "Settings",
             SettingsPage::Network => "Network & Internet",
+            SettingsPage::Mobile if large => "Mobile network",
             SettingsPage::Mobile => "SIMs & mobile network",
             SettingsPage::PhoneLink => "Phone Link",
+            SettingsPage::Accounts if large => "Sync accounts",
             SettingsPage::Accounts => "Contacts & calendars",
             SettingsPage::Ai => "AI",
+            SettingsPage::Apns if large => "Access points",
             SettingsPage::Apns => "Access Point Names",
             SettingsPage::ApnEditor => "Access point",
             SettingsPage::SimDetail => self.sim(self.sim_detail).map(|s| s.name.as_str()).unwrap_or("SIM"),
+            SettingsPage::Bluetooth if large => "Devices",
             SettingsPage::Bluetooth => "Connected Devices",
+            SettingsPage::Display if large => "Display",
             SettingsPage::Display => "Display & Wallpaper",
-            SettingsPage::Appearance => "Appearance & Home",
+            SettingsPage::Appearance => "Appearance",
             SettingsPage::Sound => self
                 .sound_picker
                 .and_then(|k| sound_view::SOUND_KINDS.iter().find(|x| x.0 == k))
                 .map(|x| x.1)
                 .unwrap_or("Sound & Vibration"),
+            SettingsPage::Battery if large => "Battery",
             SettingsPage::Battery => "Battery & Hardware",
+            SettingsPage::Security if large => "Security & lock",
             SettingsPage::Security => "Security & Lockscreen",
             SettingsPage::About => "About Phone",
             SettingsPage::Apps => self
@@ -40,6 +48,7 @@ impl PhoneShell {
             SettingsPage::ScreenTime => "Screen Time",
             SettingsPage::Android => "Android apps",
             SettingsPage::Notifications => "Notifications",
+            SettingsPage::NotificationHistory if large => "History",
             SettingsPage::NotificationHistory => "Notification history",
             SettingsPage::NotificationApp => "Notifications",
             SettingsPage::AppearanceTheme => "Theme",
@@ -58,6 +67,7 @@ impl PhoneShell {
             SettingsPage::Backup => "Backup",
             SettingsPage::Updates => "System update",
             SettingsPage::Reset => "Reset options",
+            SettingsPage::Developer if large => "Developer",
             SettingsPage::Developer => "Developer options",
         };
 
@@ -92,11 +102,9 @@ impl PhoneShell {
             .padding(Padding { top: 6.0, right: 0.0, bottom: 2.0, left: 4.0 })
             .into()
         } else {
-            enz_text(page_title).size(TextSize::Title2).into_element()
+            enz_text(page_title).size(TextSize::Title2).full_width().wrap(true).lines(2).into_element()
         };
-        let top_bar = top_bar
-            .push(title)
-            .push(Space::new().width(Length::Fill));
+        let top_bar = top_bar.push(title).width(Length::Fill);
 
         let body: Element<'_, Message> = match page {
             SettingsPage::Hub => self.view_hub_page(),
@@ -157,7 +165,7 @@ impl PhoneShell {
         // The side margins sit inside the scroll area, so a drag anywhere (also beside the
         // cards) scrolls the page
         let top_pad = if settings_app::settings_mode() { 10.0 } else { 0.0 };
-        let head_h = top_pad + if page == SettingsPage::Hub { 62.0 } else { 52.0 };
+        let head_h = top_pad + if page == SettingsPage::Hub { 62.0 } else if large { 72.0 } else { 52.0 };
         let pin_h = pinned.as_ref().map_or(0.0, |(_, h)| h + 10.0);
         let page_scroll = mobile_scroll(
             container(column![body, Space::new().height(Length::Fixed(32.0))])

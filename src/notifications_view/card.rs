@@ -24,6 +24,7 @@ pub(crate) struct Card {
 }
 
 fn copy<'a>(value: String, size: f32, ink: Color, lines: u8, bold: bool) -> iced::widget::Text<'a> {
+    let size = enzui_theme::text_scale::ui_px(size);
     let line = size + 5.;
     let value = if lines == 0 {
         value
@@ -79,7 +80,7 @@ impl PhoneShell {
         };
         let show_app = !data.app.trim().eq_ignore_ascii_case(title.trim());
         let mut head = row![
-            copy(title, 16., p.text, if data.expanded { 0 } else { 1 }, true),
+            copy(title, 16., p.text, if data.expanded { 0 } else { 2 }, true),
             text(data.time).size(12.).color(muted),
         ]
         .spacing(6);

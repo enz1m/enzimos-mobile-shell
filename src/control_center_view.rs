@@ -393,24 +393,26 @@ impl PhoneShell {
         let icon_circle_bg = if active { accent } else { p.surface_hover };
         let icon_tint = legible(icon_circle_bg, if active { Color::WHITE } else { p.text });
 
+        let large = theme::current_text_scale(self.mtheme.theme()) > 1.1;
+        let circle = if large { 36.0 } else { 46.0 };
         let tile_content = row![
             container(enz_icon(icon_name).size(20.0).tint(icon_tint).into_element())
-                .width(Length::Fixed(46.0))
-                .height(Length::Fixed(46.0))
-                .center_x(Length::Fixed(46.0))
-                .center_y(Length::Fixed(46.0))
+                .width(Length::Fixed(circle))
+                .height(Length::Fixed(circle))
+                .center_x(Length::Fixed(circle))
+                .center_y(Length::Fixed(circle))
                 .style(move |_| container::Style {
                     background: Some(Background::Color(icon_circle_bg)),
                     border: Border { radius: 23.0.into(), ..Default::default() },
                     ..Default::default()
                 }),
             column![
-                text(title).size(14.5).color(title_col),
-                text(subtitle).size(12.0).color(sub_col).wrapping(iced::widget::text::Wrapping::None),
+                text(title).size(enzui_theme::text_scale::ui_px(14.5)).color(title_col).width(Length::Fill).wrapping(iced::widget::text::Wrapping::None).ellipsis(iced::widget::text::Ellipsis::End),
+                text(subtitle).size(enzui_theme::text_scale::ui_px(12.0)).color(sub_col).width(Length::Fill).wrapping(iced::widget::text::Wrapping::None).ellipsis(iced::widget::text::Ellipsis::End),
             ]
-            .spacing(1),
+            .spacing(1).width(Length::Fill),
         ]
-        .spacing(10)
+        .spacing(if large { 6 } else { 10 })
         .align_y(Alignment::Center)
         .width(Length::Fill);
 
@@ -418,7 +420,7 @@ impl PhoneShell {
             (self.cc_glass_face(None, false, 31.0), self.cc_glass_face(None, true, 31.0))
         });
         let btn = button(container(tile_content).height(Length::Fixed(46.0)).center_y(Length::Fixed(46.0)))
-            .padding(Padding { top: 8.0, right: 14.0, bottom: 8.0, left: 8.0 })
+            .padding(Padding { top: 8.0, right: if large { 8.0 } else { 14.0 }, bottom: 8.0, left: 8.0 })
             .width(Length::Fill)
             .style(move |_, status| {
                 if let Some(((bg, border), (pbg, pborder))) = glass.clone() {
@@ -555,9 +557,9 @@ impl PhoneShell {
         tile.target(column![
             pill,
             text(label)
-                .size(11.0)
+                .size(enzui_theme::text_scale::ui_px(11.0))
                 .color(if active { p.text } else { p.text_muted })
-                .wrapping(iced::widget::text::Wrapping::None),
+                .center().width(Length::Fill),
         ]
         .spacing(5)
         .align_x(Alignment::Center)

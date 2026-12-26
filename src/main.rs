@@ -1668,9 +1668,9 @@ fn mobile_pref_row_tokens() -> PreferencesRowTokens {
     t.icon_size = 18.0;
     t.icon_slot = 24.0;
     t.chevron_size = 14.0;
-    t.title_size = 14.0;
-    t.subtitle_size = 12.0;
-    t.value_size = 13.0;
+    t.title_size = enzui_theme::text_scale::ui_px(14.0);
+    t.subtitle_size = enzui_theme::text_scale::ui_px(12.0);
+    t.value_size = enzui_theme::text_scale::ui_px(13.0);
     t.switch_width = 44.0;
     t.switch_height = 26.0;
     t.switch_thumb = 22.0;

@@ -274,7 +274,7 @@ impl PhoneShell {
                         .tint(if current { p.accent } else if weak { p.text_subtle } else { p.text_muted })
                         .into_element(),
                     column![
-                        text(n.ssid.clone()).size(14.5).color(p.text),
+                        text(n.ssid.clone()).size(enzui_theme::text_scale::ui_px(14.5)).color(p.text),
                         text(if current {
                             "Connected".to_owned()
                         } else if n.secured {
@@ -319,15 +319,15 @@ impl PhoneShell {
                     if let Some(ref details) = self.wifi_details {
                         let mut d = column![].spacing(6).padding(Padding { top: 2.0, right: 14.0, bottom: 10.0, left: 44.0 });
                         if details.is_empty() {
-                            d = d.push(text("Loading…").size(12.5).color(p.text_muted));
+                            d = d.push(text("Loading…").size(enzui_theme::text_scale::ui_px(12.5)).color(p.text_muted));
                         }
                         for e in details {
                             if e.label == "Privacy" {
                                 continue;
                             }
                             d = d.push(row![
-                                text(e.label.clone()).size(13.0).color(p.text_muted).width(Length::Fill),
-                                text(e.value.clone()).size(13.0).color(p.text),
+                                text(e.label.clone()).size(enzui_theme::text_scale::ui_px(13.0)).color(p.text_muted).width(Length::Fill),
+                                text(e.value.clone()).size(enzui_theme::text_scale::ui_px(13.0)).color(p.text),
                             ]);
                         }
                         // MAC address privacy (Android's Wi-Fi network → Privacy): a random MAC for
@@ -348,7 +348,7 @@ impl PhoneShell {
                                     .into_element(),
                             );
                             d = d.push(
-                                text("Changing it reconnects to this network.").size(11.5).color(p.text_subtle),
+                                text("Changing it reconnects to this network.").size(enzui_theme::text_scale::ui_px(11.5)).color(p.text_subtle),
                             );
                         }
                         nets = nets.push(d);
@@ -410,7 +410,7 @@ impl PhoneShell {
                 container(
                     row![
                         enz_icon(icon).size(18.0).tint(if d.connected { p.accent } else { p.text_muted }).into_element(),
-                        text(d.name.clone()).size(14.5).color(p.text).width(Length::Fill),
+                        text(d.name.clone()).size(enzui_theme::text_scale::ui_px(14.5)).color(p.text).width(Length::Fill),
                         text(if d.connected { "Connected" } else { "Not connected" })
                             .size(12.5)
                             .color(if d.connected { p.accent } else { p.text_muted }),
@@ -583,7 +583,7 @@ impl PhoneShell {
                             Space::new().height(Length::Fill),
                             container(
                                 row![
-                                    text(spec.name).size(11.5).color(Color::WHITE),
+                                    text(spec.name).size(enzui_theme::text_scale::ui_px(11.5)).color(Color::WHITE),
                                     Space::new().width(Length::Fill),
                                 ]
                                 .align_y(Alignment::Center),
@@ -850,7 +850,7 @@ impl PhoneShell {
                 .into()
             };
             let ink = p.text;
-            let d_btn = |d: &'static str| key(text(d).size(26.0).color(ink).into(), Message::PinSetupDigit(d));
+            let d_btn = |d: &'static str| key(text(d).size(enzui_theme::text_scale::ui_px(26.0)).color(ink).into(), Message::PinSetupDigit(d));
             use crate::pin_sync::PinStage;
             let prompt_title = match &self.pin_stage {
                 _ if self.pin_wait.is_some() => "Checking…",
@@ -875,14 +875,14 @@ impl PhoneShell {
             .padding([8, 4]);
             if let Some(ref err) = self.pin_setup_error {
                 setup_col = setup_col.push(
-                    container(text(err).size(12.0).color(p.danger))
+                    container(text(err).size(enzui_theme::text_scale::ui_px(12.0)).color(p.danger))
                         .width(Length::Fill)
                         .center_x(Length::Fill),
                 );
             }
             let plain = |label: &'static str, msg: Message| -> Element<'_, Message> {
                 container(
-                    button(container(text(label).size(15.0).color(ink)).center_x(Length::Fixed(64.0)).center_y(Length::Fixed(64.0)))
+                    button(container(text(label).size(enzui_theme::text_scale::ui_px(15.0)).color(ink)).center_x(Length::Fixed(64.0)).center_y(Length::Fixed(64.0)))
                         .on_press(msg)
                         .padding(0)
                         .style(|_, _| button::Style { background: None, ..Default::default() }),

@@ -131,7 +131,7 @@ impl PhoneShell {
         }
 
         let mut header = row![
-            text("Notifications").size(14.).color(p.text),
+            text("Notifications").size(enzui_theme::text_scale::ui_px(14.)).color(p.text),
             Space::new().width(Length::Fill),
         ]
         .align_y(Alignment::Center)
@@ -139,7 +139,7 @@ impl PhoneShell {
 
         if !items.is_empty() {
             header = header.push(
-                button(text("Clear All").size(13.).color(p.text))
+                button(text("Clear All").size(enzui_theme::text_scale::ui_px(13.)).color(p.text))
                     .on_press(Message::ClearAllNotifications).padding([13, 10])
                     .style(|_, _| button::Style::default()),
             );
@@ -293,7 +293,7 @@ impl PhoneShell {
                     } else {
                         format!("{} more from {}", n - 1, app)
                     };
-                    let more = button(text(label).size(12.0).color(p.text_muted))
+                    let more = button(text(label).size(enzui_theme::text_scale::ui_px(12.0)).color(p.text_muted))
                         .on_press(Message::ToggleNotifGroup(app.to_owned()))
                         .padding([4, 10])
                         .style(|_, _| button::Style { background: None, ..Default::default() });
@@ -303,9 +303,9 @@ impl PhoneShell {
                 if self.expanded_notif_groups.contains(&app) {
                     let t = self.notif_group_progress(&app);
                     let header: Element<'_, Message> = row![
-                        text(app.clone()).size(15.0).color(p.text),
+                        text(app.clone()).size(enzui_theme::text_scale::ui_px(15.0)).color(p.text),
                         Space::new().width(Length::Fill),
-                        button(text("Show less").size(13.).color(p.text))
+                        button(text("Show less").size(enzui_theme::text_scale::ui_px(13.)).color(p.text))
                             .on_press(Message::ToggleNotifGroup(app.clone())).padding([12, 8])
                             .style(|_, _| button::Style::default()),
                         enz_circle_icon_btn("x", Message::ClearNotifGroup(keys), &p),
