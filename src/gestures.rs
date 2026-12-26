@@ -131,7 +131,8 @@ impl PhoneShell {
                         }
                     }
                     if on_home && self.page_drag.is_none() && self.widget_drag_candidate.is_none() {
-                        self.page_drag = Some((Point::new(-1.0, -1.0), self.page_pos, false));
+                        self.page_drag = Some((self.last_press_pos.unwrap_or(Point::new(-1.0, -1.0)), self.page_pos, false));
+                        self.page_last = Some((Instant::now(), self.page_pos));
                     }
                     self.press_hold = Some((target, Instant::now()));
                     self.press_origin = None;
@@ -141,6 +142,9 @@ impl PhoneShell {
                 }
                 Message::PointerDown(pos) => {
                     self.last_press_pos = Some(pos);
+                    if let Some((origin, _, false)) = &mut self.page_drag {
+                        *origin = pos;
+                    }
                     if matches!(self.press_hold, Some((PressTarget::QsTile(_), _))) {
                         self.press_origin = Some(pos);
                     }
@@ -221,7 +225,13 @@ impl PhoneShell {
                             self.page_drag = Some((pos, start, locked));
                         } else {
                             let dx = pos.x - origin.x;
-                            if locked {
+                            if locked || (dx.abs() > 8.0 && dx.abs() > (pos.y - origin.y).abs() * 1.2) {
+                                if !locked {
+                                    self.page_drag = Some((origin, start, true));
+                                    self.slide_gen = self.slide_gen.wrapping_add(1);
+                                    self.press_hold = None;
+                                    self.press_slop_exceeded = true;
+                                }
                                 let max = (self.config.home_pages.len().max(1) - 1) as f32;
                                 let raw = start - dx / crate::screen::w();
                                 // past the first / last page: a rubber band that stiffens the
@@ -243,19 +253,12 @@ impl PhoneShell {
                                 if let Some((t, p)) = self.page_last {
                                     let dt = now.duration_since(t).as_secs_f32();
                                     if dt > 0.002 {
-                                        let v = (pos - p) / dt;
+                                        let v = ((pos - p) / dt).clamp(-6.0, 6.0);
                                         self.page_vel = self.page_vel * 0.4 + v * 0.6;
                                     }
                                 }
                                 self.page_last = Some((now, pos));
                                 self.page_pos = pos;
-                            } else if dx.abs() > 12.0 && dx.abs() > (pos.y - origin.y).abs() * 1.2 {
-                                self.page_drag = Some((origin, start, true));
-                                self.slide_gen = self.slide_gen.wrapping_add(1);
-                                self.page_vel = 0.0;
-                                self.page_last = None;
-                                self.press_hold = None;
-                                self.press_slop_exceeded = true;
                             } else if (pos.y - origin.y).abs() > 14.0 {
                                 self.page_drag = None;
                             }

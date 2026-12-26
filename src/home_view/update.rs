@@ -6,13 +6,14 @@ impl PhoneShell {
     pub(crate) fn handle_home(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::PageTick => {
+                if self.page_drag.is_some() { return Task::none(); }
                 let dt = self.page_anim_tick.elapsed().as_secs_f32().clamp(0.001, 0.034);
                 self.page_anim_tick = Instant::now();
                 let target = self.page_target as f32;
-                // a critically damped spring from the release velocity (settles in ~300 ms);
+                // Carry release velocity into a nearly critically damped spring;
                 // sub-stepped so a late frame can't overshoot
-                const K: f32 = 260.0;
-                let c = 2.0 * K.sqrt();
+                const K: f32 = 520.0;
+                let c = 1.8 * K.sqrt();
                 let steps = (dt / 0.004).ceil().max(1.0) as usize;
                 let h = dt / steps as f32;
                 for _ in 0..steps {
@@ -41,30 +42,14 @@ impl PhoneShell {
                 }
                 // A lifted finger ends any pending long-press → drag transition
                 self.widget_drag_candidate = None;
-                let drag = self.page_drag.take();
-                // a finger that stopped before lifting has no velocity left
-                let stale = self.page_last.is_none_or(|(t, _)| t.elapsed() > std::time::Duration::from_millis(80));
-                self.page_last = None;
-                if stale {
+                // Both the pressed control and the global lift listener may report this up.
+                let Some((_, start, true)) = self.page_drag.take() else { return Task::none() };
+                if self.page_last.take().is_none_or(|(t, _)| t.elapsed() > Duration::from_millis(80)) {
                     self.page_vel = 0.0;
                 }
-                let off_page = (self.page_pos - self.page_target as f32).abs() > 0.002;
-                if (matches!(drag, Some((_, _, true))) || off_page) && self.dragging_home_icon.is_none() {
-                    let base = drag.map(|(_, s, _)| s.round()).unwrap_or(self.page_target as f32);
-                    let delta = self.page_pos - base;
-                    // a fling turns the page even when it moved little (Android: 0.5 page / s)
-                    let dest = if delta > 0.12 || (self.page_vel > 0.9 && delta > 0.02) {
-                        base + 1.0
-                    } else if delta < -0.12 || (self.page_vel < -0.9 && delta < -0.02) {
-                        base - 1.0
-                    } else {
-                        base
-                    };
-                    let max = (self.config.home_pages.len().max(1) - 1) as f32;
-                    self.press_hold = None;
-                    return self.go_to_page(dest.clamp(0.0, max) as usize);
-                }
-                Task::none()
+                self.press_hold = None;
+                let dest = page_destination(start, self.page_pos, self.page_vel);
+                self.go_to_page(dest)
             }
             Message::OpenWidgetGallery => {
                 self.edit_menu_open = false;
@@ -449,9 +434,35 @@ impl PhoneShell {
     pub(crate) fn go_to_page(&mut self, page: usize) -> Task<Message> {
         let max = self.config.home_pages.len().saturating_sub(1);
         self.page_target = page.min(max);
+        if self.config.reduce_motion {
+            self.page_pos = self.page_target as f32;
+            self.page_vel = 0.0;
+        }
         self.page_anim_tick = Instant::now();
         // (the velocity stays: the spring starts from the finger's motion)
         self.sync_home_gestures();
         Task::none()
     }
+}
+
+fn page_destination(start: f32, position: f32, velocity: f32) -> usize {
+    let base = start.round();
+    let delta = position - base;
+    let step = if velocity.abs() >= 0.65 {
+        velocity.signum()
+    } else if delta.abs() >= 0.25 {
+        delta.signum()
+    } else {
+        0.0
+    };
+    (base + step) as usize
+}
+
+#[test]
+fn page_distance_and_flick_are_independent() {
+    assert_eq!(page_destination(1.0, 0.76, 0.0), 1);
+    assert_eq!(page_destination(1.0, 0.75, 0.0), 0);
+    assert_eq!(page_destination(0.0, 0.06, 0.65), 1);
+    assert_eq!(page_destination(1.0, 0.94, -0.65), 0);
+    assert_eq!(page_destination(0.0, -0.1, -3.0), 0);
 }
