@@ -38,7 +38,14 @@ impl PhoneShell {
 
         let search = self.view_drawer_search();
 
-        let cols = self.config.drawer_columns.clamp(3, 5) as usize;
+        let base_cols = self.config.drawer_columns.clamp(3, 5) as usize;
+        // At Larger text, cap at 4 columns so single-word app names (Calculator, Passwords,
+        // Recorder, Reminders) fit without mid-word breaks while keeping uniform row height.
+        let cols = if enzui_theme::text_scale::ui_px(1.0) > 1.12 {
+            base_cols.min(4)
+        } else {
+            base_cols
+        };
         let mut grid = column![].spacing(16).width(Length::Fill);
         // Suggestions (iOS App Library / Pixel drawer): open + recently launched apps
         if query.is_empty() {
@@ -70,7 +77,11 @@ impl PhoneShell {
                 }
                 let hair = Color { a: 0.12, ..p.text };
                 grid = grid
-                    .push(text("Suggestions").size(12.5).color(p.text_muted))
+                    .push(
+                        text("Suggestions")
+                            .size(enzui_theme::text_scale::ui_px(12.5))
+                            .color(p.text_muted),
+                    )
                     .push(r)
                     .push(container(Space::new()).width(Length::Fill).height(Length::Fixed(1.0)).style(
                         move |_| container::Style {
@@ -304,6 +315,7 @@ impl PhoneShell {
     pub(crate) fn drawer_tile<'a>(&'a self, app: &'a DesktopApp) -> Element<'a, Message> {
         let p = self.palette();
         let target = PressTarget::DrawerIcon(app.id.clone());
+        let (label_size, line_h, label_h) = Self::drawer_label_metrics();
         mouse_area(
             container(
                 column![
@@ -313,13 +325,14 @@ impl PhoneShell {
                         self.config.drawer_icon_size.clamp(40.0, 72.0),
                     ),
                     text(app.name.as_str())
-                        .size(11.0)
+                        .size(label_size)
                         .color(p.text)
                         .width(Length::Fill)
                         .align_x(Alignment::Center)
+                        .align_y(iced::alignment::Vertical::Top)
                         .wrapping(iced::widget::text::Wrapping::WordOrGlyph)
-                        .line_height(iced::widget::text::LineHeight::Absolute(iced::Pixels(14.0)))
-                        .height(Length::Shrink.max(28.0))
+                        .line_height(iced::widget::text::LineHeight::Absolute(iced::Pixels(line_h)))
+                        .height(Length::Fixed(label_h))
                         .ellipsis(iced::widget::text::Ellipsis::End),
                 ]
                 .spacing(5)
@@ -333,6 +346,18 @@ impl PhoneShell {
         .on_press(Message::PressStart(target.clone()))
         .on_release(Message::PressRelease(target))
         .into()
+    }
+
+    /// Scaled font size, line height, and uniform two-line box height for App Library labels
+    /// so every row has identical height at every text size and labels never clip.
+    pub(crate) fn drawer_label_metrics_for(scale: f32) -> (f32, f32, f32) {
+        let label_size = 11.0 * scale;
+        let line_h = (14.5 * scale).ceil();
+        (label_size, line_h, line_h * 2.0)
+    }
+
+    pub(crate) fn drawer_label_metrics() -> (f32, f32, f32) {
+        Self::drawer_label_metrics_for(enzui_theme::text_scale::ui_px(1.0))
     }
 
     /// The App Library's long-press popup (moving the finger instead drags the app onto Home)
@@ -411,5 +436,22 @@ impl PhoneShell {
                 }
             _ => Task::none(),
         }
+    }
+}
+
+#[cfg(test)]
+mod drawer_metrics_tests {
+    use super::*;
+
+    #[test]
+    fn drawer_label_box_is_two_full_lines_and_grows_with_text_scale() {
+        let (sz_small, lh_small, h_small) = PhoneShell::drawer_label_metrics_for(1.0);
+        assert_eq!(h_small, lh_small * 2.0);
+        assert!(lh_small > sz_small);
+
+        let (sz_large, lh_large, h_large) = PhoneShell::drawer_label_metrics_for(1.25);
+        assert_eq!(h_large, lh_large * 2.0);
+        assert!(sz_large > sz_small);
+        assert!(h_large > h_small);
     }
 }
