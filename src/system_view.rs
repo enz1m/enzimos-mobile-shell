@@ -1690,7 +1690,7 @@ impl PhoneShell {
         if !enabled {
             return col.into();
         }
-        let port = self.sys_get("prop/service.adb.tcp.port").filter(|p| *p != "-1" && *p != "0");
+        let (tcp, wireless) = adb_status(&self.system.android);
         if let Some(card) = self.sys_card(vec![
             self.sys_flag(
                 "global/adb_enabled",
@@ -1698,7 +1698,8 @@ impl PhoneShell {
                 "adb from a computer (turning it off also ends network debugging)",
                 "usb",
             ),
-            Some(self.fact_row("Network debugging", port.map_or("Off".to_owned(), |p| format!("On, port {p}")))),
+            Some(self.fact_row("ADB over TCP", tcp)),
+            Some(self.fact_row("Wireless pairing", wireless)),
         ]) {
             col = col.push(self.st_section("Debugging")).push(card);
         }
@@ -1776,4 +1777,40 @@ mod tests {
         assert_eq!(c.dock_ids, ["a"]);
         assert!(!c.battery_saver && c.keyboard_haptics);
     }
+}
+
+/// Android has independent classic TCP and paired wireless ADB transports.
+fn adb_status(values: &HashMap<String, String>) -> (String, String) {
+    let get = |key: &str| values.get(key).map(String::as_str).filter(|v| !v.is_empty());
+    let listeners = values.get("adb_listeners");
+    let status = |raw: Option<&str>| {
+        let port = raw?.parse::<u16>().ok().filter(|p| *p > 0)?;
+        Some(match listeners {
+            Some(ports) if ports.split_whitespace().any(|p| p.parse() == Ok(port)) => format!("On · {port}"),
+            Some(_) => "Off".to_owned(),
+            None => format!("Port {port} configured"),
+        })
+    };
+    let tcp = get("prop/service.adb.tcp.port").or_else(|| get("prop/persist.adb.tcp.port"));
+    let paired = status(get("adb_tls_port")).unwrap_or_else(|| match get("global/adb_wifi_enabled") {
+        Some("1") => "Enabled".into(),
+        Some("0") => "Off".into(),
+        _ => "Unknown".into(),
+    });
+    (status(tcp).unwrap_or_else(|| "Off".into()), paired)
+}
+
+#[test]
+fn debugging_transports_are_independent() {
+    let mut values = HashMap::from([
+        ("prop/persist.adb.tcp.port".into(), "5555".into()),
+        ("prop/service.adb.tcp.port".into(), String::new()),
+        ("adb_listeners".into(), "37955 5555".into()),
+        ("adb_tls_port".into(), "37955".into()),
+    ]);
+    assert_eq!(adb_status(&values), ("On · 5555".into(), "On · 37955".into()));
+    values.insert("prop/service.adb.tcp.port".into(), "-1".into());
+    assert_eq!(adb_status(&values).0, "Off");
+    values.insert("adb_listeners".into(), String::new());
+    assert_eq!(adb_status(&values).1, "Off");
 }
