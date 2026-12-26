@@ -325,36 +325,7 @@ impl PhoneShell {
     }
 
     pub(crate) fn find_app_for_window(&self, app_id: &str, title: &str) -> Option<&DesktopApp> {
-        let aid = app_id.to_lowercase();
-        let ttl = title.to_lowercase();
-        // enzim apps whose window id differs from their desktop entry (the fuzzy match below
-        // would take Chats' "Messages" window for the built-in Messages)
-        const ALIASES: &[(&str, &str)] = &[
-            ("dev.enzim.messages", "dev.enzim.Messages.desktop"),
-            ("dev.enzim.photos", "dev.enzim.Photos.desktop"),
-        ];
-        if let Some((_, desktop)) = ALIASES.iter().find(|(wid, _)| *wid == aid)
-            && let Some(app) = self.find_app(desktop)
-        {
-            return Some(app);
-        }
-        // an exact desktop id first ("org.gnome.clocks" is GNOME Clocks, not the built-in Clock
-        // whose name it happens to contain)
-        if !aid.is_empty()
-            && let Some(app) = self
-                .all_apps
-                .iter()
-                .find(|a| !a.builtin && a.id.to_lowercase().trim_end_matches(".desktop") == aid)
-        {
-            return Some(app);
-        }
-        self.all_apps.iter().find(|a| {
-            let id_l = a.id.to_lowercase();
-            let name_l = a.name.to_lowercase();
-            let exec_l = a.exec.to_lowercase();
-            (!aid.is_empty() && (id_l.contains(&aid) || exec_l.contains(&aid) || aid.contains(&name_l)))
-                || (!ttl.is_empty() && (ttl.contains(&name_l) || name_l.contains(&ttl)))
-        })
+        desktop_apps::window_app(&self.all_apps, app_id, title)
     }
 
     /// Suspend apps that have been in the background long enough (unless allowed to run)

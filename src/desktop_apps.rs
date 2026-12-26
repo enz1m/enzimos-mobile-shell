@@ -41,6 +41,56 @@ pub struct DesktopApp {
     pub actions: Vec<(String, String)>,
 }
 
+pub fn window_app<'a>(apps: &'a [DesktopApp], app_id: &str, title: &str) -> Option<&'a DesktopApp> {
+    let aid = app_id.to_lowercase();
+    let ttl = title.to_lowercase();
+    // enzim apps whose window id differs from their desktop entry (the fuzzy match below
+    // would take Chats' "Messages" window for the built-in Messages)
+    const ALIASES: &[(&str, &str)] = &[
+        ("dev.enzim.messages", "dev.enzim.Messages.desktop"),
+        ("dev.enzim.photos", "dev.enzim.Photos.desktop"),
+    ];
+    if let Some((_, desktop)) = ALIASES.iter().find(|(wid, _)| *wid == aid)
+        && let Some(app) = apps.iter().find(|a| a.id == *desktop)
+    {
+        return Some(app);
+    }
+    // Built-ins advertise Wayland ids, while their launcher entries use builtin:… .
+    if !aid.is_empty()
+        && let Some(app) = apps.iter().find(|app| {
+            let kind = crate::settings_app::AppKind::from_builtin_id(&app.id);
+            let id = kind.map_or_else(|| app.id.trim_end_matches(".desktop"), |k| k.app_id());
+            id.eq_ignore_ascii_case(&aid)
+        })
+    {
+        return Some(app);
+    }
+    if !ttl.is_empty() && let Some(app) = apps.iter().find(|a| a.name.to_lowercase() == ttl) {
+        return Some(app);
+    }
+    apps.iter().find(|a| {
+        let id_l = a.id.to_lowercase();
+        let name_l = a.name.to_lowercase();
+        let exec_l = a.exec.to_lowercase();
+        (!aid.is_empty() && (id_l.contains(&aid) || exec_l.contains(&aid) || aid.contains(&name_l)))
+            || (!ttl.is_empty() && (ttl.contains(&name_l) || name_l.contains(&ttl)))
+    })
+}
+
+#[test]
+fn window_identity_precedes_shared_words_and_titles() {
+    let mut apps = builtin_apps();
+    let mut other = apps.iter().find(|a| a.id == "builtin:settings").unwrap().clone();
+    other.id = "org.microg.Settings.desktop".into();
+    other.name = "microG Settings".into();
+    other.builtin = false;
+    apps.insert(0, other);
+    let resolve = |id, title| &window_app(&apps, id, title).unwrap().id;
+    assert_eq!(resolve("dev.enzim.Settings", "microG Settings"), "builtin:settings");
+    assert_eq!(resolve("org.microg.Settings", "Settings"), "org.microg.Settings.desktop");
+    assert_eq!(resolve("", "Settings"), "builtin:settings");
+}
+
 /// Launchers an entry's Exec may start with before the app itself (`enzimos-app-launch`: an enzim app
 /// run as the ordinary user, installer/apps.tsv)
 const EXEC_WRAPPERS: [&str; 1] = ["enzimos-app-launch"];
