@@ -157,7 +157,8 @@ impl PhoneShell {
         }
         let mut p = if f.light { Palette::light() } else { Palette::dark() };
         p.accent = theme.accent;
-        p.accent_soft = theme.accent_soft;
+        // A pastel from the opposite mode can carry the same brightness as panel text.
+        p.accent_soft = mix(p.surface, theme.accent, 0.22);
         Some(p)
     }
 

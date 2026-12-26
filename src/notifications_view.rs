@@ -53,6 +53,7 @@ impl PhoneShell {
 
     /// The notifications header and list, unscrolled.
     pub(crate) fn view_notifications_parts(&self) -> (Element<'_, Message>, Element<'_, Message>) {
+        let empty_fill = self.cc_fill();
         let p = self.palette();
 
         // Unified notification list: Linux org.freedesktop.Notifications first, then visible Android
@@ -130,7 +131,7 @@ impl PhoneShell {
         }
 
         let mut header = row![
-            enz_section_header("Notifications").into_element(),
+            text("Notifications").size(14.).color(p.text),
             Space::new().width(Length::Fill),
         ]
         .align_y(Alignment::Center)
@@ -138,10 +139,9 @@ impl PhoneShell {
 
         if !items.is_empty() {
             header = header.push(
-                enz_button("Clear All", Message::ClearAllNotifications)
-                    .kind(ButtonKind::Quiet)
-                    .size(ButtonSize::Sm)
-                    .into_element(),
+                button(text("Clear All").size(13.).color(p.text))
+                    .on_press(Message::ClearAllNotifications).padding([13, 10])
+                    .style(|_, _| button::Style::default()),
             );
         }
 
@@ -171,7 +171,7 @@ impl PhoneShell {
                 .width(Length::Fill)
                 .center_x(Length::Fill)
                 .style(move |_| container::Style {
-                    background: Some(Background::Color(self.cc_fill())),
+                    background: Some(Background::Color(empty_fill)),
                     border: Border { radius: NOTIF_RADIUS.into(), ..Default::default() },
                     ..Default::default()
                 }),
@@ -305,10 +305,9 @@ impl PhoneShell {
                     let header: Element<'_, Message> = row![
                         text(app.clone()).size(15.0).color(p.text),
                         Space::new().width(Length::Fill),
-                        enz_button("Show less", Message::ToggleNotifGroup(app.clone()))
-                            .kind(ButtonKind::Quiet)
-                            .size(ButtonSize::Sm)
-                            .into_element(),
+                        button(text("Show less").size(13.).color(p.text))
+                            .on_press(Message::ToggleNotifGroup(app.clone())).padding([12, 8])
+                            .style(|_, _| button::Style::default()),
                         enz_circle_icon_btn("x", Message::ClearNotifGroup(keys), &p),
                     ]
                     .spacing(6)

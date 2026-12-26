@@ -382,6 +382,7 @@ impl PhoneShell {
     pub(crate) fn view_app_scale_card(&self) -> Option<Element<'_, Message>> {
         let w = self.hw.windows.iter().find(|w| w.active && !w.ghost)?;
         let p = self.palette();
+        let fill = self.cc_fill();
         let app = self.find_app_for_window(&w.app_id, &w.title);
         let name = app.map(|a| a.name.clone()).unwrap_or_else(|| w.title.clone());
         let app_id = w.app_id.clone();
@@ -399,7 +400,7 @@ impl PhoneShell {
             };
             let accent = p.accent;
             let idle = p.surface_hover;
-            let ink = if on { Color::WHITE } else { p.text };
+            let ink = if on { chrome_style::legible(accent, Color::WHITE) } else { p.text };
             chips = chips.push(
                 button(
                     container(text(label).size(11.5).color(ink))
@@ -446,7 +447,7 @@ impl PhoneShell {
             .padding([12, 14])
             .width(Length::Fill)
             .style(move |_| container::Style {
-                background: Some(Background::Color(self.cc_fill())),
+                background: Some(Background::Color(fill)),
                 border: Border { color: card_border, width: 1.0, radius: 14.0.into() },
                 ..Default::default()
             })

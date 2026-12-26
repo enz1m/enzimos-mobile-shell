@@ -463,25 +463,18 @@ impl PhoneShell {
                 );
             }
         }
-        // the pill's glass shows the wallpaper through it: its ink follows what is behind it (the
-        // wallpaper's bottom band under the glass's tint), not the theme
-        let ink = {
-            let wall = wallpapers::wallpaper_spec(self.config.wallpaper_id).bottom;
-            let t = if self.panel_material().is_some() { self.panel_fx().tint.clamp(0.0, 1.0) } else { 1.0 };
-            let bg = p.background;
-            let lum = |c: Color| 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
-            let behind = lum(wall) * (1.0 - t) + lum(bg) * t;
-            if behind < 0.45 { Color::WHITE } else { Color::from_rgb(0.06, 0.06, 0.08) }
-        };
+        let fill = p.surface_elevated;
+        let ink = chrome_style::legible(fill, p.text);
         let pill_inner = row![
             enz_icon("search").size(13.0).tint(ink).into_element(),
             text("Search").size(12.5).color(ink),
         ]
         .spacing(5)
         .align_y(Alignment::Center);
-        self.static_glass.set(self.home_backdrop_key());
-        let pill_glass = self.glass_unclipped(container(pill_inner).padding([6, 14]), [16.0; 4], Length::Shrink);
-        self.static_glass.set(0);
+        let pill_glass = container(pill_inner).padding([6, 14]).style(move |_| container::Style {
+            background: Some(Background::Color(fill)),
+            border: Border { radius: 16.into(), ..Default::default() }, ..Default::default()
+        });
         let pill: Element<'a, Message> = button(pill_glass)
         .on_press(Message::OpenSearch)
         .padding(0)

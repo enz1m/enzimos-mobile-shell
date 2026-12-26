@@ -44,9 +44,9 @@ impl PhoneShell {
                 Message::ToggleAirplane,
             ),
             "dark" => self.view_compact_qs_tile(
-                if self.is_dark() { "moon" } else { "sun" },
-                if self.is_dark() { "Dark" } else { "Light" },
-                self.is_dark(),
+                if self.mtheme.is_dark() { "moon" } else { "sun" },
+                if self.mtheme.is_dark() { "Dark" } else { "Light" },
+                self.mtheme.is_dark(),
                 Color::from_rgb8(0x8B, 0x5C, 0xF6),
                 Message::ToggleTheme,
             ),

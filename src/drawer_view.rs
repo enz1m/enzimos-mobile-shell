@@ -204,14 +204,10 @@ impl PhoneShell {
     pub(crate) fn view_drawer_search(&self) -> Element<'_, Message> {
         use iced::widget::text_input;
         let p = self.palette();
-        let glass = self.glass_on();
-        let dark = self.is_dark();
-        // on clear glass the theme's muted ink gets lost in the backdrop
-        let (ink, muted) = if glass && dark {
-            (Color::WHITE, Color::from_rgba(1.0, 1.0, 1.0, 0.66))
-        } else {
-            (p.text, p.text_muted)
-        };
+        // A stable fill keeps the hint readable over both icons and empty space.
+        let fill = Color { a: 1., ..mix(p.surface_elevated, p.text, 0.08) };
+        let ink = chrome_style::legible(fill, p.text);
+        let muted = chrome_style::legible(fill, p.text_muted);
         let accent = p.accent;
         let field = text_input("Search apps, settings, people", &self.drawer_search)
             .id(iced::widget::Id::new("drawer-search"))
@@ -236,7 +232,7 @@ impl PhoneShell {
         .align_y(Alignment::Center)
         .height(Length::Fixed(DRAWER_SEARCH_H));
         if !self.drawer_search.is_empty() {
-            let wash = Color { a: if glass { 0.16 } else { 0.08 }, ..ink };
+            let wash = Color { a: 0.12, ..ink };
             inner = inner.push(
                 button(
                     container(enz_icon("x").size(14.0).tint(ink).into_element())
@@ -256,15 +252,9 @@ impl PhoneShell {
         }
         let body = container(inner).padding(Padding { top: 0.0, right: 8.0, bottom: 0.0, left: 18.0 }).width(Length::Fill);
         let r = DRAWER_SEARCH_H / 2.0;
-        if !glass {
-            return self.glass(body, [r; 4], Length::Fill);
-        }
-        // Liquid glass: the Control Center's clear-glass face (a sheen falling from the top, a
-        // white rim) over the drawer's live blur, lifted by a soft shadow
-        let (bg, border) = self.cc_glass_face(None, false, r);
         body.style(move |_| container::Style {
-            background: Some(bg),
-            border,
+            background: Some(Background::Color(fill)),
+            border: Border { radius: r.into(), width: 1., color: Color { a: 0.12, ..ink } },
             shadow: Shadow {
                 color: Color::from_rgba(0.0, 0.0, 0.0, 0.22),
                 offset: Vector::new(0.0, 4.0),

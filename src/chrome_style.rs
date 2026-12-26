@@ -106,3 +106,26 @@ impl PhoneShell {
         Color { a: alpha, ..p.background }
     }
 }
+
+/// Resolve ink against the actual fill, including accents imported from a
+/// different theme than the frame. Use the preferred shade when it passes.
+pub(crate) fn legible(fill: Color, preferred: Color) -> Color {
+    use theme_palette::contrast_ratio;
+    if contrast_ratio(fill, preferred) >= 4.5 {
+        preferred
+    } else if contrast_ratio(fill, Color::WHITE) > contrast_ratio(fill, Color::BLACK) {
+        Color::WHITE
+    } else {
+        Color::BLACK
+    }
+}
+
+#[test]
+fn ink_survives_light_and_dark_accents() {
+    for step in 0..=100 {
+        let v = step as f32 / 100.;
+        for fill in [Color::from_rgb(v, v, v), Color::from_rgb(v, 0.6, 1.)] {
+            assert!(theme_palette::contrast_ratio(fill, legible(fill, Color::WHITE)) >= 4.5);
+        }
+    }
+}

@@ -1,6 +1,7 @@
 //! Control Center (the shade): tiles, media card, round buttons
 
 use super::*;
+use crate::chrome_style::legible;
 use iced::widget::column;
 
 impl PhoneShell {
@@ -11,7 +12,7 @@ impl PhoneShell {
         let seg_btn = |label: String, selected: bool, tab: ShadeTab| -> Element<'_, Message> {
             // glass: the selected tab is a bright glass lozenge (iOS 26 segmented control)
             let sel_bg = if glass { Color::from_rgba(1.0, 1.0, 1.0, if self.is_dark() { 0.26 } else { 0.70 }) } else { p.accent_soft };
-            let sel_ink = p.text;
+            let sel_ink = if glass { p.text } else { legible(sel_bg, p.text) };
             let idle_ink = p.text_muted;
             button(
                 container(
@@ -355,17 +356,11 @@ impl PhoneShell {
         let active_fill = p.accent_soft;
         let inactive_fill = self.cc_fill();
         let pressed_fill = p.surface_hover;
-        let title_col = p.text;
-        // on clear glass the accent text loses contrast: soft white / ink instead
-        let sub_col = if self.cc_glass() {
-            if self.is_dark() { Color::from_rgba(1.0, 1.0, 1.0, 0.78) } else { p.text_muted }
-        } else if active {
-            p.accent
-        } else {
-            p.text_muted
-        };
+        let face = if active && !self.cc_glass() { active_fill } else { inactive_fill };
+        let title_col = legible(face, p.text);
+        let sub_col = legible(face, p.text_muted);
         let icon_circle_bg = if active { accent } else { p.surface_hover };
-        let icon_tint = if active { Color::WHITE } else { p.text };
+        let icon_tint = legible(icon_circle_bg, if active { Color::WHITE } else { p.text });
 
         let tile_content = row![
             container(enz_icon(icon_name).size(20.0).tint(icon_tint).into_element())
@@ -507,7 +502,7 @@ impl PhoneShell {
             (self.cc_glass_face(on, false, 29.0), self.cc_glass_face(on, true, 29.0))
         });
         let pill = button(
-            container(enz_icon(icon_name).size(22.0).tint(if active { Color::WHITE } else { p.text }).into_element())
+            container(enz_icon(icon_name).size(22.0).tint(if active { legible(on_fill, Color::WHITE) } else { p.text }).into_element())
                 .width(Length::Fill)
                 .height(Length::Fixed(58.0))
                 .center_x(Length::Fill)
@@ -550,7 +545,7 @@ impl PhoneShell {
         let np = self.now_playing.as_ref().filter(|n| !n.title.is_empty())?;
         let p = self.palette();
         let accent = p.accent;
-        let on_accent = Color::WHITE;
+        let on_accent = legible(accent, Color::WHITE);
         let text_c = p.text;
         let pressed_c = p.overlay_pressed();
         let ctl = move |icon: &'static str, filled: bool, cmd: music::MediaCmd| -> Element<'_, Message> {
@@ -579,7 +574,7 @@ impl PhoneShell {
         };
         let a = p.accent;
         let b = p.accent_pressed;
-        let art = container(enz_icon(if np.bus_address.is_some() { "globe" } else { "music" }).size(22.0).tint(Color::WHITE).into_element())
+        let art = container(enz_icon(if np.bus_address.is_some() { "globe" } else { "music" }).size(22.0).tint(on_accent).into_element())
             .width(Length::Fixed(48.0))
             .height(Length::Fixed(48.0))
             .center_x(Length::Fixed(48.0))
@@ -634,7 +629,7 @@ impl PhoneShell {
         let fill = if active { p.accent } else { self.cc_fill() };
         let pressed = if active { p.accent_pressed } else { p.surface_hover };
         let hairline = Color { a: if active { 0.0 } else { 0.08 }, ..p.border };
-        let ink = if active { Color::WHITE } else { p.text };
+        let ink = legible(fill, if active { Color::WHITE } else { p.text });
         let glass = self.cc_glass().then(|| {
             let on = active.then_some(p.accent);
             (self.cc_glass_face(on, false, d / 2.0), self.cc_glass_face(on, true, d / 2.0))
@@ -691,7 +686,7 @@ impl PhoneShell {
                 Color::from_rgb(0.12, 0.12, 0.14),
             )
         } else {
-            (track, p.accent, Color::WHITE)
+            (track, p.accent, legible(p.accent, Color::WHITE))
         };
         let mut slider = pill_slider::pill_slider(value, on_change).width(w).height(h).colors(track, fill);
         if vertical {
