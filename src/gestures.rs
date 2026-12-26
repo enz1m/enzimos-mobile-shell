@@ -95,9 +95,8 @@ impl PhoneShell {
                                 self.widget_drag_candidate = Some((format!("widget:{uid}"), self.press_origin));
                                 self.sync_home_gestures();
                             }
-                            PressTarget::QsTile(page) => {
-                                return self.open_builtin_view(BuiltinView::Settings(page));
-                            }
+                            // Arm the shortcut. A slip or cancellation before lift still wins.
+                            PressTarget::QsTile(_) => {}
                         }
                     }
                     Task::none()
@@ -142,6 +141,9 @@ impl PhoneShell {
                 }
                 Message::PointerDown(pos) => {
                     self.last_press_pos = Some(pos);
+                    if matches!(self.press_hold, Some((PressTarget::QsTile(_), _))) {
+                        self.press_origin = Some(pos);
+                    }
                     Task::none()
                 }
                 Message::PointerMotion(pos)
@@ -259,7 +261,7 @@ impl PhoneShell {
                             }
                         }
                     }
-                    if self.press_hold.is_some() && !self.long_press_fired {
+                    if self.press_hold.is_some() && (!self.long_press_fired || matches!(self.press_hold, Some((PressTarget::QsTile(_), _)))) {
                         if let Some(origin) = self.press_origin {
                             if pos.distance(origin) > 8.0 {
                                 // Moved past Android 8dp touch slop: cancel pending tap & long-press!
@@ -305,7 +307,8 @@ impl PhoneShell {
                         .as_ref()
                         .map(|(held_target, _)| held_target == &target)
                         .unwrap_or(false);
-                    let was_long = self.long_press_fired;
+                    let was_long = self.long_press_fired || self.press_hold.as_ref().is_some_and(|(t, start)|
+                        matches!(t, PressTarget::QsTile(_)) && start.elapsed() >= Duration::from_millis(450));
                     let was_slop = self.press_slop_exceeded;
                     self.press_hold = None;
                     self.press_origin = None;
@@ -316,6 +319,11 @@ impl PhoneShell {
                     }
                     // Only fire a click/launch if the finger BOTH started and ended on this exact target
                     // without moving past touch slop or being cancelled by a flick/gesture!
+                    if let PressTarget::QsTile(tile) = target {
+                        return if matched_press && !was_slop && self.shade_visible {
+                            self.update(tile.action(was_long))
+                        } else { Task::none() };
+                    }
                     if !matched_press || was_long || was_slop {
                         return Task::none();
                     }

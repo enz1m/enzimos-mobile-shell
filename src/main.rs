@@ -418,7 +418,7 @@ enum PressTarget {
     DockIcon(String),
     DrawerIcon(String),
     HomeEmpty,
-    QsTile(SettingsPage),
+    QsTile(control_center_view::Tile),
     Widget(u32),
 }
 

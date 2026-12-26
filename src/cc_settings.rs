@@ -2,6 +2,7 @@
 //! Center / Pixel Quick Settings editing): which quick tiles show, and in what order.
 
 use super::*;
+use crate::control_center_view::Tile;
 use iced::widget::{Space, button, column, container, row, text};
 
 /// (id, icon, label)
@@ -26,65 +27,56 @@ impl PhoneShell {
                 "flashlight",
                 "Torch",
                 self.hw.flashlight_on,
-                Color::from_rgb8(0xF5, 0x9E, 0x0B),
-                Message::ToggleFlashlight,
+                Tile::Flashlight,
             ),
             "rotate" => self.view_compact_qs_tile(
                 "rotate-cw",
                 "Rotate",
                 self.hw.auto_rotate,
-                Color::from_rgb8(0x10, 0xB9, 0x81),
-                Message::ToggleAutoRotate,
+                Tile::AutoRotate,
             ),
             "flight" => self.view_compact_qs_tile(
                 "plane",
                 "Flight",
                 self.hw.airplane_mode,
-                Color::from_rgb8(0xEA, 0x58, 0x0C),
-                Message::ToggleAirplane,
+                Tile::Airplane,
             ),
             "dark" => self.view_compact_qs_tile(
                 if self.mtheme.is_dark() { "moon" } else { "sun" },
                 if self.mtheme.is_dark() { "Dark" } else { "Light" },
                 self.mtheme.is_dark(),
-                Color::from_rgb8(0x8B, 0x5C, 0xF6),
-                Message::ToggleTheme,
+                Tile::Theme,
             ),
             "night" => self.view_compact_qs_tile(
                 "sunset",
                 "Night",
                 self.hw.night_light,
-                Color::from_rgb8(0xF9, 0x73, 0x16),
-                Message::ToggleNightLight,
+                Tile::NightLight,
             ),
             "dnd" => self.view_compact_qs_tile(
                 "bell-off",
                 "Focus",
                 self.hw.dnd_enabled,
-                Color::from_rgb8(0x63, 0x66, 0xF1),
-                Message::ToggleDnd,
+                Tile::Dnd,
             ),
             "data" => self.view_compact_qs_tile(
                 "signal",
                 "Data",
                 self.hw.mobile_data_enabled,
-                Color::from_rgb8(0x22, 0xC5, 0x5E),
-                Message::ToggleMobileData,
+                Tile::MobileData,
             ),
             "saver" => self.view_compact_qs_tile(
                 "battery-low",
                 "Saver",
                 self.config.battery_saver,
-                Color::from_rgb8(0xFF, 0xD6, 0x0A),
-                Message::ToggleBatterySaver,
+                Tile::BatterySaver,
             ),
             // an action, not a switch: never lit
             "shot" => self.view_compact_qs_tile(
                 "camera",
                 "Screenshot",
                 false,
-                Color::from_rgb8(0x0E, 0xA5, 0xE9),
-                Message::TakeScreenshot,
+                Tile::TakeScreenshot,
             ),
             // lit while it counts down or records; a tap opens its options, or stops
             "rec" => self.view_compact_qs_tile(
@@ -96,8 +88,7 @@ impl PhoneShell {
                     _ => "Stop",
                 },
                 self.rec_state.busy() || self.rec_sheet,
-                Color::from_rgb8(0xEF, 0x44, 0x44),
-                Message::ScreenRecordTile,
+                Tile::ScreenRecordTile,
             ),
             _ => return None,
         })

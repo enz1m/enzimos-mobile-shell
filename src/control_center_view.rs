@@ -4,6 +4,40 @@ use super::*;
 use crate::chrome_style::legible;
 use iced::widget::column;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Tile {
+    Wifi, Bluetooth, Flashlight, AutoRotate, Airplane, Theme, NightLight, Dnd, MobileData, BatterySaver, TakeScreenshot, ScreenRecordTile, AutoBrightness, MuteMedia,
+}
+
+impl Tile {
+    pub(crate) fn action(self, held: bool) -> Message {
+        let (tap, page) = match self {
+            Self::Wifi => (Message::ToggleWifi, SettingsPage::Network),
+            Self::Bluetooth => (Message::ToggleBluetooth, SettingsPage::Bluetooth),
+            Self::Flashlight => (Message::ToggleFlashlight, SettingsPage::ControlCenter),
+            Self::AutoRotate => (Message::ToggleAutoRotate, SettingsPage::Display),
+            Self::Airplane => (Message::ToggleAirplane, SettingsPage::Network),
+            Self::Theme => (Message::ToggleTheme, SettingsPage::AppearanceTheme),
+            Self::NightLight => (Message::ToggleNightLight, SettingsPage::Display),
+            Self::Dnd => (Message::ToggleDnd, SettingsPage::Notifications),
+            Self::MobileData => (Message::ToggleMobileData, SettingsPage::Mobile),
+            Self::BatterySaver => (Message::ToggleBatterySaver, SettingsPage::Battery),
+            Self::TakeScreenshot => (Message::TakeScreenshot, SettingsPage::ControlCenter),
+            Self::ScreenRecordTile => (Message::ScreenRecordTile, SettingsPage::ControlCenter),
+            Self::AutoBrightness => (Message::ToggleAutoBrightness, SettingsPage::Display),
+            Self::MuteMedia => (Message::ToggleMuteMedia, SettingsPage::Sound),
+        };
+        if held { Message::OpenBuiltin(BuiltinView::Settings(page)) } else { tap }
+    }
+
+    fn target<'a>(self, face: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
+        mouse_area(face)
+            .on_press(Message::PressStart(PressTarget::QsTile(self)))
+            .on_release(Message::PressRelease(PressTarget::QsTile(self)))
+            .into()
+    }
+}
+
 impl PhoneShell {
     pub(crate) fn view_shade(&self) -> Element<'_, Message> {
         let p = self.palette();
@@ -212,8 +246,7 @@ impl PhoneShell {
                 wifi_sub,
                 self.hw.wifi_enabled,
                 p.accent,
-                Message::ToggleWifi,
-                SettingsPage::Network,
+                Tile::Wifi,
             ),
             self.view_hero_qs_tile(
                 "bluetooth",
@@ -221,8 +254,7 @@ impl PhoneShell {
                 bt_sub,
                 self.hw.bluetooth_enabled,
                 Color::from_rgb8(0x5E, 0x5C, 0xE6),
-                Message::ToggleBluetooth,
-                SettingsPage::Bluetooth,
+                Tile::Bluetooth,
             ),
         ]
         .spacing(10)
@@ -349,8 +381,7 @@ impl PhoneShell {
         subtitle: String,
         active: bool,
         accent: Color,
-        msg: Message,
-        long_press_page: SettingsPage,
+        tile: Tile,
     ) -> Element<'a, Message> {
         let p = self.palette();
         let active_fill = p.accent_soft;
@@ -387,7 +418,6 @@ impl PhoneShell {
             (self.cc_glass_face(None, false, 31.0), self.cc_glass_face(None, true, 31.0))
         });
         let btn = button(container(tile_content).height(Length::Fixed(46.0)).center_y(Length::Fixed(46.0)))
-            .on_press(msg)
             .padding(Padding { top: 8.0, right: 14.0, bottom: 8.0, left: 8.0 })
             .width(Length::Fill)
             .style(move |_, status| {
@@ -411,10 +441,7 @@ impl PhoneShell {
                 }
             });
 
-        mouse_area(btn)
-            .on_press(Message::PressStart(PressTarget::QsTile(long_press_page)))
-            .on_release(Message::PressRelease(PressTarget::QsTile(long_press_page)))
-            .into()
+        tile.target(btn)
     }
 
     /// Small Control Center toggle: a pill with the icon, filled with the accent when on
@@ -489,8 +516,7 @@ impl PhoneShell {
         icon_name: &'static str,
         label: &'static str,
         active: bool,
-        _accent: Color,
-        msg: Message,
+        tile: Tile,
     ) -> Element<'a, Message> {
         let p = self.palette();
         let on_fill = p.accent;
@@ -508,7 +534,6 @@ impl PhoneShell {
                 .center_x(Length::Fill)
                 .center_y(Length::Fixed(58.0)),
         )
-        .on_press(msg)
         .padding(0)
         .width(Length::Fill)
         .style(move |_, status| if let Some(((bg, border), (pbg, pborder))) = glass.clone() {
@@ -527,7 +552,7 @@ impl PhoneShell {
             border: Border { color: hairline, width: 1.0, radius: 29.0.into() },
             ..Default::default()
         } });
-        column![
+        tile.target(column![
             pill,
             text(label)
                 .size(11.0)
@@ -536,8 +561,7 @@ impl PhoneShell {
         ]
         .spacing(5)
         .align_x(Alignment::Center)
-        .width(Length::Fill)
-        .into()
+        .width(Length::Fill))
     }
 
     /// Control Center "Now Playing" module (iOS CC / Pixel QS media card) for any MPRIS player
@@ -634,14 +658,18 @@ impl PhoneShell {
             let on = active.then_some(p.accent);
             (self.cc_glass_face(on, false, d / 2.0), self.cc_glass_face(on, true, d / 2.0))
         });
-        button(
+        let tile = match msg {
+            Message::ToggleAutoBrightness => Some(Tile::AutoBrightness),
+            Message::ToggleMuteMedia => Some(Tile::MuteMedia),
+            _ => None,
+        };
+        let face = button(
             container(enz_icon(icon).size(d * 0.40).tint(ink).into_element())
                 .width(Length::Fixed(d))
                 .height(Length::Fixed(d))
                 .center_x(Length::Fixed(d))
                 .center_y(Length::Fixed(d)),
         )
-        .on_press(msg)
         .padding(0)
         .style(move |_, st| if let Some(((bg, border), (pbg, pborder))) = glass.clone() {
             let pressed = matches!(st, button::Status::Pressed);
@@ -654,8 +682,11 @@ impl PhoneShell {
             background: Some(Background::Color(if matches!(st, button::Status::Pressed) { pressed } else { fill })),
             border: Border { color: hairline, width: 1.0, radius: (d / 2.0).into() },
             ..Default::default()
-        } })
-        .into()
+        } });
+        match tile {
+            Some(tile) => tile.target(face),
+            None => face.on_press(msg).into(),
+        }
     }
 
     /// Thick pill slider (value 0..1) with `icon` inside at its start: Pixel QS brightness,

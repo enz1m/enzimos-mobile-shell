@@ -92,7 +92,8 @@ impl PhoneShell {
                 _ => None,
             }));
         }
-        if (self.press_hold.is_some() && !self.long_press_fired)
+        if matches!(self.press_hold, Some((PressTarget::QsTile(_), _)))
+            || (self.press_hold.is_some() && !self.long_press_fired)
             || self.page_drag.is_some()
             || self.widget_drag_candidate.is_some()
             || self.widget_resize.is_some()
