@@ -48,6 +48,13 @@ fn draft(list: &Value, id: i64) -> Option<Value> {
         .cloned()
 }
 
+impl State {
+    pub(crate) fn changed(&self) -> bool {
+        let id = self.draft["id"].as_i64().unwrap_or(-1);
+        draft(&self.list, id).as_ref() != Some(&self.draft)
+    }
+}
+
 impl PhoneShell {
     pub(crate) fn update_apn(&mut self, action: Action) -> Task<Message> {
         match action {
@@ -222,6 +229,14 @@ impl PhoneShell {
     }
 
     pub(crate) fn view_apn_editor(&self) -> Element<'_, Message> {
+        if self.apn.confirm == Some("discard") {
+            return column![
+                text("Discard access point changes?"),
+                enz_button("Keep editing", Message::SettingsKeyBack).into_element(),
+                enz_button("Discard", Message::OpenBuiltin(BuiltinView::Settings(SettingsPage::Apns)))
+                    .kind(ButtonKind::Destructive).into_element(),
+            ].spacing(12).into();
+        }
         let d = &self.apn.draft;
         let id = d["id"].as_i64().unwrap_or(-1);
         let mut col = column![].spacing(10);
@@ -238,6 +253,11 @@ impl PhoneShell {
                 label,
                 None,
                 text_input(hint, d[key].as_str().unwrap_or_default())
+                    .purpose(if matches!(key, "mcc" | "mnc" | "port" | "mmsport") {
+                        iced::advanced::input_method::Purpose::Digits
+                    } else {
+                        iced::advanced::input_method::Purpose::Normal
+                    })
                     .secure(key == "password")
                     .padding([12, 14])
                     .size(16)
@@ -367,6 +387,21 @@ impl PhoneShell {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_changed_access_points_need_confirmation() {
+        let list = json!({"add":true,"rows":[{"id":2,"editable":true,"name":"old"}]});
+        for id in [-1, 2] {
+            let mut state = State {
+                list: list.clone(),
+                draft: draft(&list, id).unwrap(),
+                ..Default::default()
+            };
+            assert!(!state.changed());
+            state.draft["name"] = json!("new");
+            assert!(state.changed());
+        }
+    }
+
     #[test]
     fn apn_drafts_respect_sim_and_carrier_policy() {
         let list = json!({"add":true,"mcc":"001","mnc":"01","rows":[{"id":2,"editable":false}]});

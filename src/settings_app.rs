@@ -484,7 +484,24 @@ impl PhoneShell {
             BuiltinView::Settings(SettingsPage::Apps) if self.default_app_picker.is_some() => {
                 self.update(Message::DefaultApps(default_apps::DefaultAppsMsg::Open(None)))
             }
-            BuiltinView::Settings(p) if p != SettingsPage::Hub => {
+            BuiltinView::Settings(SettingsPage::Hub) => {
+                self.settings_query.clear();
+                Task::none()
+            }
+            BuiltinView::Settings(SettingsPage::Accounts) if self.dav.asking_remove.is_some() => {
+                self.dav.asking_remove = None;
+                Task::none()
+            }
+            BuiltinView::Settings(SettingsPage::Apns | SettingsPage::ApnEditor)
+                if self.apn.confirm.is_some() => {
+                self.apn.confirm = None;
+                Task::none()
+            }
+            BuiltinView::Settings(SettingsPage::ApnEditor) if self.apn.changed() => {
+                self.apn.confirm = Some("discard");
+                Task::none()
+            }
+            BuiltinView::Settings(p) => {
                 let up = self.settings_back(p).unwrap_or(SettingsPage::Hub);
                 self.open_builtin_view(BuiltinView::Settings(up))
             }
@@ -492,8 +509,14 @@ impl PhoneShell {
                 self.clock.picker = None;
                 Task::none()
             }
-            BuiltinView::Clock if self.clock.edit.is_some() || self.clock.adding_city => {
-                self.clock.edit = None;
+            BuiltinView::Clock if self.clock.edit.is_some() => {
+                if self.clock.edit == self.clock.original {
+                    return self.update(Message::Clock(crate::clock_app::ClockMsg::CloseEdit));
+                }
+                self.clock.discard = !self.clock.discard;
+                Task::none()
+            }
+            BuiltinView::Clock if self.clock.adding_city => {
                 self.clock.adding_city = false;
                 Task::none()
             }

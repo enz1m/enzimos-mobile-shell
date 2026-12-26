@@ -159,6 +159,14 @@ impl PhoneShell {
     }
 
     fn view_alarm_editor<'a>(&'a self, e: &'a AlarmEntry) -> Element<'a, Message> {
+        if self.clock.discard {
+            return container(column![
+                text("Discard alarm changes?"),
+                enz_button("Keep editing", Message::SettingsKeyBack).into_element(),
+                enz_button("Discard", Message::Clock(ClockMsg::CloseEdit))
+                    .kind(ButtonKind::Destructive).into_element(),
+            ].spacing(12)).center(Length::Fill).into();
+        }
         let p = self.palette();
         let h24 = self.hw.time_24h;
         let step = |icon: &'static str, msg: ClockMsg| -> Element<'a, Message> {
@@ -247,7 +255,7 @@ impl PhoneShell {
                 selection: Color { a: 0.35, ..p.accent },
             });
         let head = row![
-            enz_bar_icon_btn("x", Message::Clock(ClockMsg::CloseEdit), &p),
+            enz_bar_icon_btn("x", Message::SettingsKeyBack, &p),
             text(if e.id == 0 { "New alarm" } else { "Edit alarm" }).size(20.0).color(p.text).width(Length::Fill),
             {
                 let (a, ink) = (p.accent, on_accent(&p));

@@ -73,12 +73,8 @@ impl PhoneShell {
 
         let back_msg = if page == SettingsPage::Hub {
             Message::CloseBuiltin
-        } else if page == SettingsPage::Sound && self.sound_picker.is_some() {
-            Message::Sound(sound_view::SoundMsg::Open(None))
-        } else if page == SettingsPage::Apps && self.default_app_picker.is_some() {
-            Message::DefaultApps(default_apps::DefaultAppsMsg::Open(None))
         } else {
-            Message::OpenBuiltin(BuiltinView::Settings(self.settings_back(page).unwrap_or(SettingsPage::Hub)))
+            Message::SettingsKeyBack
         };
 
         // The Settings app has no close button (apps are left with the Home gesture, like

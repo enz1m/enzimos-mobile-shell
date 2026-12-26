@@ -212,6 +212,8 @@ pub struct ClockState {
     pub loaded: bool,
     /// The alarm being edited (id 0: a new one)
     pub edit: Option<AlarmEntry>,
+    pub original: Option<AlarmEntry>,
+    pub discard: bool,
     pub stopwatch: Stopwatch,
     /// Timer being set: (minutes, seconds)
     pub timer_set: (u32, u32),
@@ -381,13 +383,19 @@ impl PhoneShell {
             }
             ClockMsg::New => {
                 c.edit = Some(AlarmEntry::new_alarm(7, 0));
+                c.original = c.edit.clone();
+                c.discard = false;
                 c.picker = None;
             }
             ClockMsg::Edit(a) => {
                 c.edit = Some(a);
+                c.original = c.edit.clone();
+                c.discard = false;
                 c.picker = None;
             }
             ClockMsg::CloseEdit => {
+                c.discard = false;
+                c.original = None;
                 c.edit = None;
                 c.picker = None;
             }
@@ -433,12 +441,14 @@ impl PhoneShell {
                 }
             }
             ClockMsg::Save => {
+                c.original = None;
                 if let Some(mut e) = c.edit.take() {
                     e.enabled = true;
                     return op_task(serde_json::json!({ "op": "alarm.save", "alarm": e }));
                 }
             }
             ClockMsg::Delete(id) => {
+                c.original = None;
                 c.edit = None;
                 c.alarms.retain(|a| a.id != id);
                 return op_task(serde_json::json!({ "op": "alarm.delete", "id": id }));
