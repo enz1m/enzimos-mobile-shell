@@ -29,6 +29,7 @@ fn app_dirs() -> Vec<PathBuf> {
     let mut dirs = Vec::new();
     for home in [crate::paths::home(), PathBuf::from(crate::paths::APPS_HOME)] {
         dirs.push(home.join(".local/share/applications"));
+        dirs.push(home.join(".local/share/flatpak/exports/share/applications"));
     }
     dirs.push(PathBuf::from("/usr/local/share/applications"));
     dirs.push(PathBuf::from("/usr/share/applications"));
@@ -262,7 +263,7 @@ impl PhoneShell {
         let Some((_, cur, cands)) = self.default_apps.iter().find(|(k, ..)| *k == key) else { return "…".into() };
         match cur {
             Some(id) => cands.iter().find(|c| &c.id == id).map(|c| c.name.clone()).unwrap_or_else(|| id.trim_end_matches(".desktop").to_owned()),
-            None if cands.is_empty() => "No app installed".into(),
+            None if cands.is_empty() => "No registered handler".into(),
             None => "Not set".into(),
         }
     }
@@ -322,7 +323,7 @@ impl PhoneShell {
             );
         }
         let body: Element<'_, Message> = if cands.is_empty() {
-            self.st_note("No installed app opens these.")
+            self.st_note("No app has registered to open this type.")
         } else {
             enz_preferences_group(list).bordered(true).into_element()
         };
