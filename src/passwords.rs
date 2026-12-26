@@ -251,12 +251,7 @@ impl PhoneShell {
         } else if !st.loaded {
             body = body.push(text("Opening the keyring…"));
         }
-        if st.discard {
-            body = body.push(text("Discard this login?")).push(row![
-                enz_button("Keep editing", Message::SettingsKeyBack).into_element(),
-                enz_button("Discard", Message::Passwords(PwMsg::New(false))).kind(ButtonKind::Destructive).into_element(),
-            ].spacing(8));
-        } else if let Some(d) = &st.draft {
+        if let Some(d) = &st.draft {
             body = body.push(
                 container(
                     column![
@@ -324,12 +319,33 @@ impl PhoneShell {
             }
             body = body.push(mobile_scroll(list).height(Length::Fill));
         }
-        container(body)
+        let page: Element<'_, Message> = container(body)
             .padding(self.builtin_page_padding())
             .width(Length::Fill)
             .height(Length::Fill)
             .style(move |_| container::Style { background: Some(Background::Color(p.background)), ..Default::default() })
-            .into()
+            .into();
+        if st.discard {
+            static STATE: std::sync::LazyLock<enzui_core::confirm::ConfirmState> =
+                std::sync::LazyLock::new(|| enzui_core::confirm::ConfirmState::new(None));
+            enzui_widgets::confirm_dialog::enz_confirm_dialog(
+                "Discard this login?",
+                "If you leave without saving, what you typed will be lost.",
+                &STATE,
+                |ev| match ev {
+                    enzui_widgets::confirm_dialog::ConfirmDialogEvent::Resolved(enzui_core::modal::DismissCause::DefaultAction) => {
+                        Message::Passwords(PwMsg::New(false))
+                    }
+                    _ => Message::SettingsKeyBack,
+                },
+            )
+            .destructive(true)
+            .confirm_label("Discard")
+            .cancel_label("Keep editing")
+            .into_host(page)
+        } else {
+            page
+        }
     }
 
     /// The keyboard's passwords panel: a login's username or password typed into the field

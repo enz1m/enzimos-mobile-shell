@@ -195,15 +195,7 @@ impl PhoneShell {
             iced::widget::scrollable(chips).direction(iced::widget::scrollable::Direction::Horizontal(iced::widget::scrollable::Scrollbar::new().width(0).scroller_width(0))),
         ]
         .spacing(10);
-        let add = if st.discard {
-            column![
-                text("Discard this reminder?"),
-                row![
-                    enz_button("Keep editing", Message::SettingsKeyBack).into_element(),
-                    enz_button("Discard", Message::Reminders(RemMsg::Discard)).kind(ButtonKind::Destructive).into_element(),
-                ].spacing(8),
-            ].spacing(10)
-        } else { add };
+        let add = add;
         let now = now_secs();
         let mut list = column![].spacing(2);
         let mut open: Vec<&Reminder> = st.list.iter().filter(|r| !r.done).collect();
@@ -263,11 +255,32 @@ impl PhoneShell {
                     .into_element(),
             );
         }
-        container(body)
+        let page: Element<'_, Message> = container(body)
             .padding(self.builtin_page_padding())
             .width(Length::Fill)
             .height(Length::Fill)
             .style(move |_| container::Style { background: Some(Background::Color(p.background)), ..Default::default() })
-            .into()
+            .into();
+        if st.discard {
+            static STATE: std::sync::LazyLock<enzui_core::confirm::ConfirmState> =
+                std::sync::LazyLock::new(|| enzui_core::confirm::ConfirmState::new(None));
+            enzui_widgets::confirm_dialog::enz_confirm_dialog(
+                "Discard this reminder?",
+                "If you leave without adding it, what you typed will be lost.",
+                &STATE,
+                |ev| match ev {
+                    enzui_widgets::confirm_dialog::ConfirmDialogEvent::Resolved(enzui_core::modal::DismissCause::DefaultAction) => {
+                        Message::Reminders(RemMsg::Discard)
+                    }
+                    _ => Message::SettingsKeyBack,
+                },
+            )
+            .destructive(true)
+            .confirm_label("Discard")
+            .cancel_label("Keep editing")
+            .into_host(page)
+        } else {
+            page
+        }
     }
 }

@@ -163,14 +163,7 @@ impl PhoneShell {
     }
 
     fn view_alarm_editor<'a>(&'a self, e: &'a AlarmEntry) -> Element<'a, Message> {
-        if self.clock.discard {
-            return container(column![
-                text("Discard alarm changes?"),
-                enz_button("Keep editing", Message::SettingsKeyBack).into_element(),
-                enz_button("Discard", Message::Clock(ClockMsg::CloseEdit))
-                    .kind(ButtonKind::Destructive).into_element(),
-            ].spacing(12)).center(Length::Fill).into();
-        }
+        let discard = self.clock.discard;
         let p = self.palette();
         let h24 = self.hw.time_24h;
         let step = |icon: &'static str, msg: ClockMsg| -> Element<'a, Message> {
@@ -355,12 +348,33 @@ impl PhoneShell {
                 }),
             );
         }
-        container(mobile_scroll(container(col).padding(Padding { top: 0.0, right: 18.0, bottom: NAV_BAR_H + 20.0, left: 18.0 })))
+        let page: Element<'_, Message> = container(mobile_scroll(container(col).padding(Padding { top: 0.0, right: 18.0, bottom: NAV_BAR_H + 20.0, left: 18.0 })))
             .padding(Padding { top: if settings_app::settings_mode() { 10.0 } else { self.status_bar_h() + 10.0 }, ..Padding::ZERO })
             .width(Length::Fill)
             .height(Length::Fill)
             .style(move |_| container::Style { background: Some(Background::Color(p.background)), ..Default::default() })
-            .into()
+            .into();
+        if discard {
+            static STATE: std::sync::LazyLock<enzui_core::confirm::ConfirmState> =
+                std::sync::LazyLock::new(|| enzui_core::confirm::ConfirmState::new(None));
+            enzui_widgets::confirm_dialog::enz_confirm_dialog(
+                "Discard alarm changes?",
+                "If you leave without saving, your changes will be lost.",
+                &STATE,
+                |ev| match ev {
+                    enzui_widgets::confirm_dialog::ConfirmDialogEvent::Resolved(enzui_core::modal::DismissCause::DefaultAction) => {
+                        Message::Clock(ClockMsg::CloseEdit)
+                    }
+                    _ => Message::SettingsKeyBack,
+                },
+            )
+            .destructive(true)
+            .confirm_label("Discard")
+            .cancel_label("Keep editing")
+            .into_host(page)
+        } else {
+            page
+        }
     }
 
     fn view_world(&self) -> Element<'_, Message> {
