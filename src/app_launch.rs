@@ -613,11 +613,11 @@ impl PhoneShell {
                     Task::batch([t1, t2, t3])
                 }
                 Message::WmBack => {
-                    // Back always gets out of a launch screen (an app that never shows a window)
+                    // Once the app has drawn, the fading splash no longer owns Back.
                     if self.launch_splash.is_some() {
                         self.launch_splash = None;
-                        self.splash_done = None;
-                        return Task::none();
+                        let waiting = self.splash_done.take().is_none();
+                        if waiting { return Task::none(); }
                     }
                     if self.osk_window.is_some() {
                         return self.dismiss_osk_window();
