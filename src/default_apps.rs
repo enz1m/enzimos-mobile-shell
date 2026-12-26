@@ -93,13 +93,48 @@ fn mimeapps(home: &Path) -> PathBuf {
     home.join(".config/mimeapps.list")
 }
 
-/// The current default for a category (the shell user's choice of its first type), if any
+/// `XDG_DATA_DIRS` including Flatpak's exported `.desktop` entries so `xdg-mime` sees them
+/// even when the shell started outside a login shell.
+fn xdg_data_dirs() -> String {
+    let base = std::env::var("XDG_DATA_DIRS")
+        .ok()
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "/usr/local/share:/usr/share".to_owned());
+    let mut parts: Vec<String> = Vec::new();
+    for extra in [
+        format!("{}/.local/share/flatpak/exports/share", crate::paths::APPS_HOME),
+        "/var/lib/flatpak/exports/share".to_owned(),
+    ] {
+        if !base.split(':').any(|p| p == extra) {
+            parts.push(extra);
+        }
+    }
+    parts.push(base);
+    parts.join(":")
+}
+
+fn user_default(homes: &[&Path], mime: &str) -> Option<String> {
+    homes.iter().find_map(|home| {
+        std::fs::read_to_string(mimeapps(home))
+            .ok()
+            .and_then(|t| defaults_in(&t).get(mime).cloned())
+    })
+}
+
+/// The current default for a category (the user's choice of its first type), if any
 pub(crate) fn current(key: &str) -> Option<String> {
     let (_, _, _, types) = CATEGORIES.iter().find(|c| c.0 == key)?;
-    let own = std::fs::read_to_string(mimeapps(&crate::paths::home())).ok().and_then(|t| defaults_in(&t).get(types[0]).cloned());
+    let shell_home = crate::paths::home();
+    let apps_home = PathBuf::from(crate::paths::APPS_HOME);
+    let own = user_default(&[&apps_home, &shell_home], types[0]);
     // (no choice of the user's: the system's, as xdg-open resolves it)
     own.or_else(|| {
-        let out = std::process::Command::new("xdg-mime").args(["query", "default", types[0]]).stderr(std::process::Stdio::null()).output().ok()?;
+        let out = std::process::Command::new("xdg-mime")
+            .args(["query", "default", types[0]])
+            .env("XDG_DATA_DIRS", xdg_data_dirs())
+            .stderr(std::process::Stdio::null())
+            .output()
+            .ok()?;
         let id = String::from_utf8_lossy(&out.stdout).trim().to_owned();
         (!id.is_empty() && !id.contains(char::is_whitespace)).then_some(id)
     })
@@ -208,6 +243,27 @@ mod tests {
         assert!(after.contains("[Added Associations]\nimage/png=a.desktop;"));
         let fresh = with_defaults("", &["text/plain"], "t.desktop");
         assert_eq!(defaults_in(&fresh)["text/plain"], "t.desktop");
+    }
+
+    #[test]
+    fn xdg_data_dirs_includes_flatpak_exports() {
+        let dirs = xdg_data_dirs();
+        let parts: Vec<&str> = dirs.split(':').collect();
+        assert!(parts.contains(&"/home/enzimos/.local/share/flatpak/exports/share"));
+        assert!(parts.contains(&"/var/lib/flatpak/exports/share"));
+    }
+
+    #[test]
+    fn user_default_prefers_apps_home_choice() {
+        let dir = std::env::temp_dir().join(format!("enz_def_{}", std::process::id()));
+        let a = dir.join("apps");
+        let s = dir.join("shell");
+        let _ = std::fs::create_dir_all(a.join(".config"));
+        let _ = std::fs::create_dir_all(s.join(".config"));
+        std::fs::write(a.join(".config/mimeapps.list"), "[Default Applications]\napplication/pdf=custom.desktop;\n").unwrap();
+        std::fs::write(s.join(".config/mimeapps.list"), "[Default Applications]\napplication/pdf=other.desktop;\n").unwrap();
+        assert_eq!(user_default(&[&a, &s], "application/pdf").as_deref(), Some("custom.desktop"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 
