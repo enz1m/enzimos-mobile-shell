@@ -71,15 +71,12 @@ impl PhoneShell {
             ),
             self.hub_row("Lock Screen", lock, "lock", HUB_RED, go(SettingsPage::LockScreenStyle)),
         ]);
-        let theme_file = theme::theme_path()
-            .map(|p| p.display().to_string())
-            .unwrap_or_else(|| "~/.config/enzui/theme.toml".into());
         column![
             self.hub_section("Look"),
             look,
             self.hub_section("Layout"),
             layout,
-            self.st_note(format!("Theme, text and corners are shared with enzUI apps and the enzimOS desktop. Theme file: {theme_file}")),
+            self.st_note("enzUI apps and the enzimOS desktop follow your theme, text size and corner settings."),
         ]
         .spacing(8)
         .width(Length::Fill)
