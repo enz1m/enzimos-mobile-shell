@@ -661,7 +661,7 @@ struct PhoneShell {
     home_undo: Option<home_view::Removal>,
     drag_session: Option<home_view::DragSession>,
     /// Home Screen items sliding to a new cell: from where, since when
-    home_slide: HashMap<String, (Point, Instant)>,
+    home_slide: HashMap<String, (Point, Vector, Instant)>,
     jiggle_phase: f32,
     drag_over_remove: bool,
     grabbed_app: Option<String>,

@@ -35,6 +35,7 @@ impl PhoneShell {
         };
         let span = item.span(g.cols);
         self.drag_session = Some(DragSession {
+            lifted: Instant::now(),
             original: self.home_layout(),
             key: key.clone(),
             item,
@@ -70,6 +71,7 @@ impl PhoneShell {
             self.begin_home_drag(id, finger, false);
         } else {
             self.drag_session = Some(DragSession {
+                lifted: Instant::now(),
                 original: self.home_layout(),
                 key: id.clone(),
                 item: HomeItem::App { id: id.clone() },
@@ -185,8 +187,7 @@ impl PhoneShell {
                 && pb == pi
                 && (rb.x != r.x || rb.y != r.y)
             {
-                let from = self.slide_pos(k, Point::new(rb.x, rb.y));
-                self.home_slide.insert(k.clone(), (from, now));
+                self.start_slide(k, Point::new(rb.x, rb.y), now);
             }
         }
         true
@@ -206,20 +207,32 @@ impl PhoneShell {
 
     /// Where an item that is making room is drawn (it slides from its old cell to `target`)
     pub(crate) fn slide_pos(&self, key: &str, target: Point) -> Point {
-        match self.home_slide.get(key) {
-            Some((from, t0)) => {
-                let t = (t0.elapsed().as_secs_f32() * 1000.0 / SLIDE_MS).clamp(0.0, 1.0);
-                let e = 1.0 - (1.0 - t).powi(3);
-                Point::new(from.x + (target.x - from.x) * e, from.y + (target.y - from.y) * e)
-            }
-            None => target,
-        }
+        self.slide_state(key, target).0
+    }
+
+    fn start_slide(&mut self, key: &str, old: Point, now: Instant) {
+        if self.config.reduce_motion { return; }
+        let (from, velocity) = self.slide_state(key, old);
+        self.home_slide.insert(key.to_owned(), (from, velocity, now));
+    }
+
+    // Carry the current derivative into a reversal before the old cell settles.
+    fn slide_state(&self, key: &str, target: Point) -> (Point, Vector) {
+        let Some(&(from, velocity, start)) = self.home_slide.get(key) else {
+            return (target, Vector::ZERO);
+        };
+        let duration = SLIDE_MS / 1000.;
+        let t = (start.elapsed().as_secs_f32() / duration).min(1.);
+        let delta = target - from;
+        let pos = from + delta * (t * t * (3. - 2. * t)) + velocity * (duration * t * (1. - t).powi(2));
+        let speed = delta * (6. * t * (1. - t) / duration) + velocity * ((1. - t) * (1. - 3. * t));
+        (pos, speed)
     }
 
     /// Frame tick while items slide
     pub(crate) fn home_slide_tick(&mut self) {
         let done = Duration::from_millis(SLIDE_MS as u64 + 20);
-        self.home_slide.retain(|_, (_, t0)| t0.elapsed() < done);
+        self.home_slide.retain(|_, (_, _, t0)| t0.elapsed() < done);
     }
 
     /// Where the finger points the dragged item
@@ -286,9 +299,9 @@ impl PhoneShell {
         let (dock_top, _, _) = self.dock_strip();
         let dir = if pos.y >= dock_top {
             0
-        } else if pos.x < 18.0 {
+        } else if pos.x < 24.0 {
             -1
-        } else if pos.x > crate::screen::w() - 18.0 {
+        } else if pos.x > crate::screen::w() - 24.0 {
             1
         } else {
             0
@@ -333,7 +346,7 @@ impl PhoneShell {
             }
         }
         let Some((dir, since)) = self.edge_hover else { return Task::none() };
-        if since.elapsed() < Duration::from_millis(600) {
+        if since.elapsed() < Duration::from_millis(450) {
             return Task::none();
         }
         let page = self.page_target;
@@ -498,7 +511,7 @@ impl PhoneShell {
                 && *k != key
                 && (rb.x != r.x || rb.y != r.y)
             {
-                self.home_slide.insert(k.clone(), (Point::new(rb.x, rb.y), now));
+                self.start_slide(k, Point::new(rb.x, rb.y), now);
             }
         }
     }

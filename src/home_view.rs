@@ -26,7 +26,7 @@ pub const HOME_PAGES_ID: &str = "home-pages";
 /// Holding over taken cells this long moves what is there out of the way (Android)
 const DISPLACE_DWELL: Duration = Duration::from_millis(280);
 /// Items that make room slide to their new cell in this long
-const SLIDE_MS: f32 = 200.0;
+const SLIDE_MS: f32 = 160.0;
 
 /// Where a dragged Home Screen item would land
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -41,6 +41,7 @@ pub(crate) enum DropAt {
 /// as it was when the item was picked up, so icons that made room go back when the finger
 /// moves on, and nothing shuffles while the finger only passes over it
 pub(crate) struct DragSession {
+    pub(crate) lifted: Instant,
     original: HomeLayout,
     key: String,
     item: HomeItem,
@@ -728,7 +729,8 @@ impl PhoneShell {
             } else if let Some(app) = self.find_app(key) {
                 // a little larger while held (Android lifts the icon)
                 let base = self.config.icon_size.clamp(40.0, 76.0).min(g.cell_w - 6.0);
-                let icon = base * 1.12;
+                let t = self.drag_session.as_ref().map_or(1., |s| (s.lifted.elapsed().as_secs_f32() / 0.11).min(1.));
+                let icon = if self.config.reduce_motion { base } else { base * (1. + 0.06 * (1. - (1. - t).powi(3))) };
                 let pad_top = ((g.cell_h - base - if self.config.show_labels { 19.0 } else { 0.0 }) / 2.0).max(0.0);
                 let cx = tl_x + g.cell_w / 2.0;
                 let cy = tl_y + pad_top + base / 2.0;

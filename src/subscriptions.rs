@@ -202,7 +202,9 @@ impl PhoneShell {
         if self.home_edit && self.dragging_home_icon.is_none() && self.home_sheet.is_none() {
             subs.push(iced::time::every(Duration::from_millis(60)).map(|_| Message::JiggleTick));
         }
-        if !self.home_slide.is_empty() {
+        if !self.home_slide.is_empty()
+            || (!self.config.reduce_motion && self.drag_session.as_ref().is_some_and(|s| s.lifted.elapsed().as_millis() < 110))
+        {
             subs.push(iced::window::frames().map(|_| Message::HomeSlideTick));
         }
         if self.dragging_home_icon.is_some() {
