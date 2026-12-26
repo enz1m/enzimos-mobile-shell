@@ -1,6 +1,6 @@
 //! The compositor's hardware bridge (the shell's own source of phone state): Android's
 //! notifications, the battery and the clipboard come from its broadcasts; notification buttons,
-//! the clipboard and texts go through its commands
+//! the clipboard goes through its commands
 
 use std::time::Duration;
 
@@ -136,42 +136,6 @@ pub async fn notif_action(key: &str, index: i32, text: Option<&str>) -> Result<(
     match request(json!({ "cmd": "service", "request": req }), Duration::from_secs(5)).await {
         Some(v) if v["items"][0]["ok"] == true => Ok(()),
         Some(v) => Err(v["items"][0]["error"].as_str().unwrap_or("failed").to_owned()),
-        None => Err("the phone didn't answer".into()),
-    }
-}
-
-/// Android's texts: (address, body, date ms, incoming), newest first
-pub async fn sms_list() -> Result<Vec<(String, String, i64, bool)>, String> {
-    let v = request(json!({ "cmd": "get_sms_list" }), Duration::from_secs(10)).await.ok_or("the phone didn't answer")?;
-    let rows = v["items"].as_array().ok_or("no texts")?;
-    let mut out: Vec<(String, String, i64, bool)> = rows
-        .iter()
-        .filter_map(|r| {
-            Some((
-                r["address"].as_str()?.to_owned(),
-                r["body"].as_str().unwrap_or("").to_owned(),
-                r["date"].as_str().and_then(|d| d.trim().parse().ok()).or(r["date"].as_i64()).unwrap_or(0),
-                r["incoming"].as_bool().unwrap_or(false),
-            ))
-        })
-        .collect();
-    out.sort_by(|a, b| b.2.cmp(&a.2));
-    Ok(out)
-}
-
-/// Contacts' names by number
-pub async fn contacts() -> Vec<(String, String)> {
-    let Some(v) = request(json!({ "cmd": "get_contacts" }), Duration::from_secs(8)).await else { return Vec::new() };
-    v["items"]
-        .as_array()
-        .map(|a| a.iter().filter_map(|c| Some((c["number"].as_str()?.to_owned(), c["name"].as_str()?.to_owned()))).collect())
-        .unwrap_or_default()
-}
-
-pub async fn send_sms(address: &str, body: &str) -> Result<(), String> {
-    match request(json!({ "cmd": "send_sms", "number": address, "body": body, "sub_id": Value::Null }), Duration::from_secs(10)).await {
-        Some(v) if v["ok"] == true => Ok(()),
-        Some(v) => Err(v["error"].as_str().unwrap_or("not sent").to_owned()),
         None => Err("the phone didn't answer".into()),
     }
 }

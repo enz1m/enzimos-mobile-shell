@@ -1,6 +1,6 @@
 //! Phone Link with enzimOS computers: the shell keeps `enzimos-link` (services/enzimos-link) running and
 //! shows it in Settings → Phone Link. The service does the work (pairing, notifications, clipboard,
-//! files, texts); a crash there costs Phone Link only, and the shell starts it again.
+//! files); a crash there costs Phone Link only, and the shell starts it again.
 
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
@@ -280,7 +280,7 @@ impl PhoneShell {
             .into();
         };
         col = col.push(
-            text("Pair this phone with an enzimOS computer on the same network: its notifications, clipboard, files and texts on the computer, as you allow per computer.")
+            text("Pair this phone with an enzimOS computer on the same network: its notifications, clipboard and files on the computer, as you allow per computer.")
                 .size(12.5)
                 .color(p.text_muted),
         );
@@ -342,7 +342,6 @@ impl PhoneShell {
                         switch("Notifications", "The phone's notifications on the computer, with their buttons", "bell", "notifications"),
                         switch("Clipboard", "Copy on one, paste on the other", "clipboard", "clipboard"),
                         switch("Files", "Send files both ways (they arrive in Downloads)", "folder", "files"),
-                        switch("Text messages", "Read and send texts from the computer's Messages", "message-circle", "sms"),
                         self.st_divider(),
                         container(self.st_button(Some("unlink"), "Forget this computer", StTone::Destructive, Message::Link(LinkMsg::Unpair(id.clone())))).padding([8, 12]),
                     ]

@@ -11,9 +11,6 @@ pub struct Share {
     pub notifications: bool,
     #[serde(default = "yes")]
     pub clipboard: bool,
-    /// Text messages (read and send from the computer): off until asked for
-    #[serde(default)]
-    pub sms: bool,
     #[serde(default = "yes")]
     pub files: bool,
 }
@@ -24,7 +21,7 @@ fn yes() -> bool {
 
 impl Default for Share {
     fn default() -> Self {
-        Share { notifications: true, clipboard: true, sms: false, files: true }
+        Share { notifications: true, clipboard: true, files: true }
     }
 }
 

@@ -1,7 +1,7 @@
 //! enzimos-link: Phone Link for enzimOS Mobile, the phone's side of the enzimOS desktop's Phone Link
 //! (the computer hosts it: enzimos-phone-link). Pairs with computers on the network, then mirrors
-//! the phone's notifications and battery, shares the clipboard, moves files both ways and lets the
-//! computer's Messages read and send texts — each only as the person allows per computer.
+//! the phone's notifications and battery, shares the clipboard and moves files both ways — each only
+//! as the person allows per computer.
 //!
 //! A service of its own (the shell starts it and talks to it on a control socket): whatever goes
 //! wrong in it, the shell and the phone go on. It reads the phone through the compositor's bridge,
@@ -13,7 +13,7 @@
 //!   {"cmd":"pair_payload","text"}                      pair from a computer's QR payload (JSON)
 //!   {"cmd":"pair_cancel"}
 //!   {"cmd":"unpair","host_id"}
-//!   {"cmd":"share","host_id","what","on"}              notifications | clipboard | sms | files
+//!   {"cmd":"share","host_id","what","on"}              notifications | clipboard | files
 //!   {"cmd":"send_file","path","host_id"?}
 //!   {"cmd":"rename","name"}                            the phone's name on computers
 
@@ -275,13 +275,12 @@ async fn handle(shared: &Arc<Shared>, req: Value) -> Value {
             match s("what").as_str() {
                 "notifications" => h.share.notifications = on,
                 "clipboard" => h.share.clipboard = on,
-                "sms" => h.share.sms = on,
                 "files" => h.share.files = on,
                 _ => return json!({ "ok": false, "error": "Unknown setting" }),
             }
             state::save(&st);
             drop(st);
-            // (clipboard and texts are declared when connecting: reconnect)
+            // (the clipboard is declared when connecting: reconnect)
             if let Some(tx) = shared.outbox.lock().await.get(&id).cloned() {
                 let _ = tx.send(host::Out::Reconnect).await;
             }
@@ -371,7 +370,7 @@ async fn status(shared: &Arc<Shared>) -> Value {
             let l = status.links.get(&h.host_id).cloned().unwrap_or_default();
             json!({
                 "host_id": h.host_id, "name": h.name, "addr": h.addr, "connected": l.connected, "error": l.error,
-                "share": { "notifications": h.share.notifications, "clipboard": h.share.clipboard, "sms": h.share.sms, "files": h.share.files },
+                "share": { "notifications": h.share.notifications, "clipboard": h.share.clipboard, "files": h.share.files },
             })
         })
         .collect();

@@ -283,7 +283,6 @@ async fn session(shared: &Arc<Shared>, host: &Host, rx: &mut mpsc::Receiver<Out>
     if sh.clipboard {
         send(&mut ws, json!({ "type": "clipboard_sync", "v": 1, "enabled": true })).await?;
     }
-    send(&mut ws, json!({ "type": "sms_status", "v": 1, "enabled": sh.sms, "changed": false })).await?;
     // what was mirrored to this computer: key → (title, text)
     let mut mirrored: HashMap<String, (String, String)> = HashMap::new();
     let mut battery: Option<(u8, bool)> = None;
@@ -332,11 +331,6 @@ async fn session(shared: &Arc<Shared>, host: &Host, rx: &mut mpsc::Receiver<Out>
                     "notification_dismiss" => {
                         let key = m["key"].as_str().unwrap_or("").to_owned();
                         tokio::spawn(async move { bridge::dismiss(&key).await });
-                    }
-                    "sms_request" => {
-                        let id = m["request_id"].as_str().unwrap_or("").to_owned();
-                        let result = if sh.sms { sms(&m["request"]).await } else { json!({ "ok": false, "error": "Text messages are turned off on the phone" }) };
-                        send(&mut ws, json!({ "type": "sms_result", "v": 1, "request_id": id, "result": result })).await?;
                     }
                     "file_offer" => {
                         let id = m["transfer_id"].as_str().unwrap_or("").to_owned();
@@ -624,81 +618,6 @@ async fn apply(
     Ok(())
 }
 
-/// A conversation's id: the other party's number, digits only, as a number the desktop keeps
-fn thread_id(address: &str) -> i64 {
-    let digits: String = address.chars().filter(|c| c.is_ascii_digit()).collect();
-    let key = if digits.len() >= 7 { digits[digits.len() - 9.min(digits.len())..].to_owned() } else { address.to_lowercase() };
-    let h = Sha256::digest(key.as_bytes());
-    (u64::from_be_bytes([h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7]]) >> 12) as i64
-}
-
-/// The computer's Messages: conversations, one conversation, send
-async fn sms(req: &Value) -> Value {
-    match req["op"].as_str() {
-        Some("conversations") => {
-            let limit = req["limit"].as_u64().unwrap_or(50).clamp(1, 200) as usize;
-            let list = match bridge::sms_list().await {
-                Ok(l) => l,
-                Err(e) => return json!({ "ok": false, "error": e }),
-            };
-            let names: HashMap<i64, String> = bridge::contacts().await.into_iter().map(|(n, name)| (thread_id(&n), name)).collect();
-            let mut seen: Vec<i64> = Vec::new();
-            let mut out = Vec::new();
-            for (addr, body, date, incoming) in &list {
-                let id = thread_id(addr);
-                if seen.contains(&id) {
-                    continue;
-                }
-                seen.push(id);
-                if out.len() >= limit {
-                    break;
-                }
-                let mut c = json!({ "thread_id": id, "address": addr, "snippet": body.chars().take(160).collect::<String>(), "date": date, "sent": !incoming, "unread": 0 });
-                if let Some(n) = names.get(&id) {
-                    c["name"] = json!(n);
-                }
-                out.push(c);
-            }
-            json!({ "ok": true, "conversations": out })
-        }
-        Some("thread") => {
-            let Some(id) = req["thread_id"].as_i64() else { return json!({ "ok": false, "error": "thread_id is required" }) };
-            let limit = req["limit"].as_u64().unwrap_or(80).clamp(1, 300) as usize;
-            let list = match bridge::sms_list().await {
-                Ok(l) => l,
-                Err(e) => return json!({ "ok": false, "error": e }),
-            };
-            let mut size = 0usize;
-            let mut rows: Vec<Value> = Vec::new();
-            for (i, (addr, body, date, incoming)) in list.iter().enumerate() {
-                if thread_id(addr) != id {
-                    continue;
-                }
-                if rows.len() >= limit || size > 90_000 {
-                    break;
-                }
-                let body: String = body.chars().take(4000).collect();
-                size += body.len() * 2 + 120;
-                rows.push(json!({ "id": i as i64 + 1, "address": addr, "body": body, "date": date, "sent": !incoming, "status": "done" }));
-            }
-            rows.reverse();
-            json!({ "ok": true, "messages": rows })
-        }
-        Some("send") => {
-            let address = req["address"].as_str().unwrap_or("").trim().to_owned();
-            let text = req["text"].as_str().unwrap_or("").to_owned();
-            if address.is_empty() || address.len() > 64 || text.trim().is_empty() || text.len() > 5000 {
-                return json!({ "ok": false, "error": "Give a phone number and a message" });
-            }
-            match bridge::send_sms(&address, &text).await {
-                Ok(()) => json!({ "ok": true }),
-                Err(e) => json!({ "ok": false, "error": e }),
-            }
-        }
-        _ => json!({ "ok": false, "error": "Unknown request" }),
-    }
-}
-
 /// The computer is forgotten: its credential, its status
 pub async fn forget(shared: &Shared, host_id: &str) {
     let mut s = shared.state.lock().await;
@@ -710,13 +629,6 @@ pub async fn forget(shared: &Shared, host_id: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn same_number_same_thread() {
-        assert_eq!(thread_id("+353 87 555 0194"), thread_id("0875550194"));
-        assert_ne!(thread_id("0875550194"), thread_id("0861234567"));
-        assert!(thread_id("Vodafone") > 0);
-    }
 
     #[test]
     fn names_never_overwrite() {
