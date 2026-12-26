@@ -402,6 +402,10 @@ impl PhoneShell {
                             // The keyboard belongs to the app that just left
                             self.close_osk_window()
                         }
+                        "osk_focus" => {
+                            self.reset_osk_press();
+                            Task::none()
+                        }
                         "osk_show" => self.open_osk_window(),
                         "osk_hide" => self.dismiss_osk_window(),
                         "screen_locked" => {

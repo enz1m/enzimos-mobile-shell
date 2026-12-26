@@ -82,6 +82,7 @@ use shell_palette as theme_palette;
 mod wallpapers;
 mod settings_view;
 mod osk_view;
+mod key_grid;
 mod lock_view;
 mod call_view;
 mod notifications_view;

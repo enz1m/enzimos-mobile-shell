@@ -311,6 +311,7 @@ impl PhoneShell {
     }
 
     pub(crate) fn close_osk_window(&mut self) -> Task<Message> {
+        self.reset_osk_press();
         // (what the keyboard learned, to disk)
         osk_predict::save();
         // voice typing stops with the keyboard: what it heard isn't typed anywhere
@@ -341,6 +342,7 @@ impl PhoneShell {
         if self.osk_leaving.is_some() {
             return self.close_osk_window();
         }
+        self.reset_osk_press();
         // (what the keyboard learned, to disk)
         osk_predict::save();
         self.osk_window = None;

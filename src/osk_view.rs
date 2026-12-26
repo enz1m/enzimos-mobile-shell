@@ -845,7 +845,8 @@ impl PhoneShell {
             }
             column![column![grid, tabs].spacing(4).height(Length::Fill), row4].spacing(6).width(Length::Fill)
         } else {
-            column![top_row, row1, row2, row3, row4].spacing(6).width(Length::Fill)
+            let keys = column![row1, row2, row3, row4].spacing(6).width(Length::Fill);
+            column![top_row, crate::key_grid::grid(keys)].spacing(6).width(Length::Fill)
         };
         let keyboard: Element<'_, Message> = container(body)
         .padding(Padding {
@@ -1481,8 +1482,20 @@ impl PhoneShell {
         }
     }
 
+    pub(crate) fn reset_osk_press(&mut self) {
+        self.osk_pressed = None;
+        self.osk_pressed_at = None;
+        self.osk_alt = None;
+        self.osk_glide = None;
+        self.osk_tap = None;
+        self.osk_space = None;
+        self.osk_delete_held = None;
+        self.osk_last_space = None;
+    }
+
     /// The keyboard opens: the engine gets its languages (the current one first) and the keys
     pub(crate) fn osk_prepare(&mut self) {
+        self.reset_osk_press();
         // (it opens on the letters, wherever it was closed)
         self.osk_extra = None;
         self.osk_emoji_search = None;
@@ -1766,6 +1779,7 @@ impl PhoneShell {
         let focus_changed = !ctx.active || (self.osk_ctx.active && ctx.purpose != self.osk_ctx.purpose);
         self.osk_ctx = ctx;
         if focus_changed {
+            self.reset_osk_press();
             self.osk_compose.reset();
             self.osk_tools = false;
         }
