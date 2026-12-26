@@ -18,7 +18,9 @@ impl PhoneShell {
                 return None;
             }
             // Android's phone / SMS notifications are ours to handle: our Phone / Messages icons
-            let ours = if n == "phone" || n == "phone calls" || n.contains("dialer") {
+            let ours = if n == "system update" {
+                Some("builtin:settings")
+            } else if n == "phone" || n == "phone calls" || n.contains("dialer") {
                 Some("builtin:phone")
             } else if n.contains("messag") || n.contains("mms") || n == "sms" {
                 Some("builtin:messages")
@@ -271,7 +273,7 @@ impl PhoneShell {
                 let keys: Vec<String> = group.iter().map(|i| i.key.clone()).collect();
                 // Under a closed stack: the peeking edges of the cards behind (the cards' own fill,
                 // narrower, touching the card above, no outline) + "N more from App"
-                let fill = card::fill(&p);
+                let fill = self.cc_fill();
                 let edge = move |inset: f32, h: f32| -> Element<'_, Message> {
                     container(
                         container(Space::new()).width(Length::Fill).height(Length::Fixed(h)).style(move |_| container::Style {

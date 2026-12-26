@@ -67,7 +67,7 @@ impl PhoneShell {
         fade: f32,
     ) -> Element<'a, Message> {
         let p = self.palette();
-        let fill = fill(&p);
+        let fill = if banner || self.locked { fill(&p) } else { self.cc_fill() };
         let muted = if theme_palette::contrast_ratio(p.text_muted, fill) >= 4.5 {
             p.text_muted
         } else {
@@ -167,7 +167,7 @@ impl PhoneShell {
             .padding([12, 14])
             .width(Length::Fill)
             .style(move |_| container::Style {
-                background: Some(Background::Color(Color { a: fade, ..fill })),
+                background: Some(Background::Color(Color { a: fade * fill.a, ..fill })),
                 border: Border {
                     radius: 22.into(),
                     width: 1.,
