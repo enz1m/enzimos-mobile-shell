@@ -316,7 +316,7 @@ impl PhoneShell {
                 })
                 .into()
         });
-        let mut col = column![head, container(clock).center_x(Length::Fill).padding([10, 0])].spacing(12).width(Length::Fill);
+        let mut col = column![head, container(clock).center_x(Length::Fill).padding([10, 0]), label].spacing(12).width(Length::Fill);
         if let Some(g) = grid {
             col = col.push(g);
         }
@@ -327,7 +327,6 @@ impl PhoneShell {
             text(format!("Repeat · {}", days_text(e.days))).size(13.0).color(p.text_muted).into(),
             days.into(),
             presets.into(),
-            label.into(),
         ]);
         if e.id != 0 {
             // a full-width, finger-sized button (a text link was a small target)
