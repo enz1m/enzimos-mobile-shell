@@ -162,7 +162,7 @@ impl PhoneShell {
             .notifications
             .iter()
             .map(|n| {
-                let name = if n.app_label.is_empty() || notifications::is_own_android_package(&n.package()) { notifications::humanize_app(&n.app).0 } else { n.app_label.clone() };
+                let name = notifications::android_settings_name(&n.package(), &n.app, &n.app_label);
                 (self.notif_app_key_android(n), name, n.package(), n.channel.clone(), n.channel_name.clone())
             })
             .collect();
@@ -199,8 +199,8 @@ impl PhoneShell {
             }
             NotifMenu { app_key: self.notif_mute_key(&n.app_name, false), app_name: name, icon, channel: None, package: String::new(), in_shade, backdrop_down: false }
         } else if let Some(n) = self.hw.notifications.iter().find(|n| n.shell_key() == key) {
-            let (nice, icon) = notifications::humanize_app(&n.app);
-            let name = if n.app_label.is_empty() { nice } else { n.app_label.clone() };
+            let icon = notifications::android_app(&n.package(), &n.app).1;
+            let name = notifications::android_settings_name(&n.package(), &n.app, &n.app_label);
             // (a category named as the app is the app's only one: no separate "Turn off" for it)
             let channel = (!n.channel.is_empty())
                 .then(|| (n.channel.clone(), if n.channel_name.is_empty() { n.channel.clone() } else { n.channel_name.clone() }))

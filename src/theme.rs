@@ -74,7 +74,7 @@ pub fn material_lens(index: u8) -> (f32, f32, f32, f32) {
 /// the shell paints over it. (blur strength 0..1, tint alpha)
 pub fn material_params(index: u8) -> (f32, f32) {
     match index {
-        0 => (0.0, 0.97), // Solid: no blur, opaque surface
+        0 => (0.0, 1.0),  // Solid: no blur, opaque surface
         1 => (1.0, 0.55), // Glass (flat frosted)
         2 => (0.6, 0.18), // Clear: light blur, mostly see-through
         3 => (1.0, 0.70), // Frosted: heavy, milky

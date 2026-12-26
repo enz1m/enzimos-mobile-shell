@@ -532,7 +532,7 @@ impl PhoneShell {
             if self.dismissed_android_notifs.contains(&key) {
                 continue;
             }
-            let (app, icon) = notifications::humanize_app(&n.app);
+            let (app, icon) = notifications::android_app(&n.package(), &n.app);
             // the Android app's own icon (exported by the compositor), by package
             if let Some(path) = n
                 .key
@@ -566,6 +566,8 @@ impl PhoneShell {
             use crate::notifications_view::card::{Card, ICON};
             let lead: Element<'_, Message> = if ghost {
                 Space::new().width(ICON).height(ICON).into()
+            } else if app == notifications::SYSTEM {
+                self.system_mark(ICON)
             } else if let Some(path) = android_icons.get(app) {
                 iced::widget::image(iced::widget::image::Handle::from_path(path.clone())).width(ICON).height(ICON).into()
             } else if let Some(a) = self.notif_icon_app(app) {

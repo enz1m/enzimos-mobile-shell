@@ -1350,7 +1350,12 @@ impl PhoneShell {
             Some(ShellWindowKind::Preview) => self.view_screenshot_preview(),
             Some(ShellWindowKind::Toast) => self.view_android_toast(),
             Some(ShellWindowKind::Prompt) => self.view_android_prompt(),
-            Some(ShellWindowKind::Banner) => self.view_heads_up_overlay(0.0).unwrap_or_else(|| Space::new().into()),
+            Some(ShellWindowKind::Banner) => {
+                *self.palette_override.borrow_mut() = self.panel_palette_override();
+                let el = self.view_heads_up_overlay(0.0).unwrap_or_else(|| Space::new().into());
+                *self.palette_override.borrow_mut() = None;
+                el
+            }
             Some(ShellWindowKind::BackLeft) => self.view_back_bubble(true),
             Some(ShellWindowKind::BackRight) => self.view_back_bubble(false),
             Some(ShellWindowKind::SettingsApp) => match self.builtin_view {

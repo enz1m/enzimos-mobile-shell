@@ -379,9 +379,9 @@ impl PhoneShell {
             if a.package.is_empty() && a.key == "android:compositorapp" {
                 continue;
             }
-            let (nice, icon) = notifications::humanize_app(if a.package.is_empty() { &a.name } else { &a.package });
+            let icon = notifications::humanize_app(if a.package.is_empty() { &a.name } else { &a.package }).1;
             // (the enzimOS Android app: its own name, not its package's)
-            let name = if notifications::is_own_android_package(&a.package) { nice } else { a.name.clone() };
+            let name = notifications::android_settings_name(&a.package, &a.name, &a.name);
             add(a.key.clone(), name, icon);
         }
         for n in self.linux_notifications.iter() {
@@ -392,8 +392,8 @@ impl PhoneShell {
             add(self.notif_mute_key(&n.app_name, false), name, icon);
         }
         for n in &self.hw.notifications {
-            let (nice, icon) = notifications::humanize_app(&n.app);
-            let name = if n.app_label.is_empty() || notifications::is_own_android_package(&n.package()) { nice } else { n.app_label.clone() };
+            let icon = notifications::android_app(&n.package(), &n.app).1;
+            let name = notifications::android_settings_name(&n.package(), &n.app, &n.app_label);
             add(self.notif_app_key_android(n), name, icon);
         }
         for e in self.notif_history_cache.entries() {
@@ -591,7 +591,7 @@ impl PhoneShell {
             return self.view_notif_settings();
         };
         let seen = c.notif_seen_apps.iter().find(|a| a.key == key);
-        let name = seen.map(|a| a.name.clone()).unwrap_or_else(|| key.split_once(':').map(|(_, n)| n.to_owned()).unwrap_or_else(|| key.clone()));
+        let name = seen.map(|a| notifications::android_settings_name(&a.package, &a.name, &a.name)).unwrap_or_else(|| key.split_once(':').map(|(_, n)| n.to_owned()).unwrap_or_else(|| key.clone()));
         let allowed = !c.muted_notif_apps.iter().any(|a| *a == key);
         let k = key.clone();
         let mut top = column![

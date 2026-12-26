@@ -37,10 +37,16 @@ impl PhoneShell {
         })
     }
 
+    /// The enzimOS mark, for notices from the system itself
+    pub(crate) fn system_mark<'a>(&self, size: f32) -> Element<'a, Message> {
+        use crate::about_view::{Brand, brand_handle};
+        iced::widget::image(brand_handle(!self.is_dark(), Brand::Mark)).width(size).height(size).into()
+    }
+
     /// A notification from no known app: its symbolic glyph on a quiet tile of the card's own ink
     /// (app icons' shape and size, so a list of them lines up), not an accent-coloured one
     pub(crate) fn notif_glyph_tile<'a>(glyph: &'static str, size: f32, ink: Color) -> Element<'a, Message> {
-        container(enz_icon(glyph).size((size * 0.47).round()).tint(Color { a: 0.92, ..ink }).into_element())
+        container(enz_icon(glyph).size((size * if size < 30. { 0.65 } else { 0.47 }).round()).tint(Color { a: 0.92, ..ink }).into_element())
             .width(Length::Fixed(size))
             .height(Length::Fixed(size))
             .center_x(Length::Fixed(size))
@@ -109,7 +115,7 @@ impl PhoneShell {
             if self.dismissed_android_notifs.contains(&key) {
                 continue;
             }
-            let (nice_app, icon) = notifications::humanize_app(&n.app);
+            let (nice_app, icon) = notifications::android_app(&n.package(), &n.app);
             items.push(DisplayNotif {
                 key,
                 raw_app: n.app.clone(),
@@ -120,7 +126,7 @@ impl PhoneShell {
                 time_label: if n.when > 0 {
                     notifications::format_relative_time(n.when)
                 } else {
-                    "Android".to_owned()
+                    String::new()
                 },
                 is_linux: false,
                 linux_id: 0,
@@ -216,7 +222,9 @@ impl PhoneShell {
                 // an Android one with no exported icon: the app it maps to (Phone / Messages, or one
                 // of the same name), not a bare glyph
                 let mapped = (!item.is_linux).then(|| self.notif_icon_app(&item.raw_app)).flatten();
-                let lead: Element<'_, Message> = match (lead_app, android_icon, mapped) {
+                let lead: Element<'_, Message> = if item.app == notifications::SYSTEM {
+                    self.system_mark(size)
+                } else { match (lead_app, android_icon, mapped) {
                     (Some(app), _, _) => self.render_app_badge(app, size, false),
                     (None, Some(path), _) => iced::widget::image(iced::widget::image::Handle::from_path(path))
                         .width(Length::Fixed(size))
@@ -224,7 +232,7 @@ impl PhoneShell {
                         .into(),
                     (None, None, Some(app)) => self.render_app_badge(app, size, false),
                     (None, None, None) => Self::notif_glyph_tile(item.icon, size, p.text),
-                };
+                }};
                 let fade = (1.0 - swipe_dx.abs() / crate::screen::w()).clamp(0.0, 1.0);
                 let grouped = self.expanded_notif_groups.contains(&item.app) || (item.quiet && self.expanded_notif_groups.contains(SILENT_GROUP));
                 let expanded = grouped || self.expanded_card.as_ref() == Some(&item.key);
@@ -396,7 +404,9 @@ impl PhoneShell {
         let android = self.heads_up_android.as_deref().and_then(|k| k.split('|').nth(1))
             .map(|pkg| std::path::PathBuf::from(format!("/androidcache/android-icons/{pkg}.png")))
             .filter(|path| path.is_file());
-        let lead = if let Some(path) = android {
+        let lead = if data.app == notifications::SYSTEM {
+            self.system_mark(card::ICON)
+        } else if let Some(path) = android {
             iced::widget::image(iced::widget::image::Handle::from_path(path)).width(card::ICON).height(card::ICON).into()
         } else { match self.notif_icon_app(raw_app) {
             Some(app) => self.render_app_badge(app, card::ICON, false),

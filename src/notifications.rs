@@ -508,10 +508,36 @@ pub fn is_own_android_package(pkg: &str) -> bool {
     OWN_ANDROID_PACKAGES.contains(&pkg)
 }
 
+/// The name on notices from the system itself, shown with the enzimOS mark
+pub const SYSTEM: &str = "System";
+
+/// Android's own packages that post system notices. By package: "Shell" is also a petrol company's app.
+fn is_system_package(pkg: &str) -> bool {
+    is_own_android_package(pkg) || matches!(pkg, "android" | "com.android.shell" | "com.android.systemui")
+}
+
+/// An Android notification's name and glyph
+pub fn android_app(pkg: &str, app: &str) -> (String, &'static str) {
+    if is_system_package(pkg) { (SYSTEM.to_owned(), "smartphone") } else { humanize_app(app) }
+}
+
+/// Its name in Settings, where each system package keeps its own row
+pub fn android_settings_name(pkg: &str, app: &str, label: &str) -> String {
+    if is_own_android_package(pkg) {
+        "enzimOS".to_owned()
+    } else if pkg == "com.android.shell" {
+        SYSTEM.to_owned()
+    } else if label.is_empty() {
+        humanize_app(app).0
+    } else {
+        label.to_owned()
+    }
+}
+
 pub fn humanize_app(raw: &str) -> (String, &'static str) {
     let full = raw.trim().to_lowercase();
-    if is_own_android_package(&full) {
-        return ("enzimOS".to_owned(), "smartphone");
+    if is_system_package(&full) {
+        return (SYSTEM.to_owned(), "smartphone");
     }
     // Full package names ("com.android.dialer") → last segment ("dialer")
     let lower = if full.contains('.') && !full.contains(' ') {
@@ -524,14 +550,14 @@ pub fn humanize_app(raw: &str) -> (String, &'static str) {
         "setupwizard" | "provision" => ("Setup".to_owned(), "settings"),
         "dynsystem" => ("System Updates".to_owned(), "download"),
         // the enzimOS Android app itself (its own notices: Phone services, calendar reminders …)
-        "compositorapp" | "compositor app" | "enzimos" => ("enzimOS".to_owned(), "smartphone"),
+        "compositorapp" | "compositor app" | "enzimos" | "system update" => (SYSTEM.to_owned(), "smartphone"),
         "documentsui" => ("Files".to_owned(), "folder"),
         "bluetooth" => ("Bluetooth".to_owned(), "bluetooth"),
         "camera" | "camera2" | "aperture" => ("Camera".to_owned(), "camera"),
         "gm" | "gmail" => ("Gmail".to_owned(), "mail"),
         "mail" | "k9" | "thunderbird" | "email" => ("Mail".to_owned(), "mail"),
         "aliexpresshd" | "aliexpress" => ("AliExpress".to_owned(), "shopping-bag"),
-        "android" | "systemui" => ("Android System".to_owned(), "smartphone"),
+        "systemui" | "android system" | "system ui" => (SYSTEM.to_owned(), "smartphone"),
         "settings" => ("Settings".to_owned(), "sliders-horizontal"),
         "messaging" | "mms" | "messages" => ("Messages".to_owned(), "message-circle"),
         "dialer" | "telecom" | "phone" => ("Phone".to_owned(), "phone"),
@@ -571,6 +597,21 @@ pub fn format_relative_time(ts_secs: u64) -> String {
         format!("{}h", diff / 3600)
     } else {
         format!("{}d", diff / 86400)
+    }
+}
+
+#[cfg(test)]
+mod name_tests {
+    use super::*;
+
+    #[test]
+    fn system_notices_go_by_package() {
+        for pkg in ["android", "com.android.shell", "com.android.systemui", "dev.enzim.mobile"] {
+            assert_eq!(android_app(pkg, "Shell").0, SYSTEM);
+        }
+        assert_eq!(android_app("com.shell.sitibv.retail", "Shell").0, "Shell");
+        assert_eq!(humanize_app("System update").0, SYSTEM);
+        assert_eq!(android_settings_name("android", "Android System", "Android System"), "Android System");
     }
 }
 

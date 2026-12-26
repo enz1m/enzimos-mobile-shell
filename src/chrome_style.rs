@@ -86,6 +86,10 @@ impl PhoneShell {
     /// Fill for Control Center modules: translucent per glass material (opaque when Solid)
     pub(crate) fn cc_fill(&self) -> Color {
         let p = self.palette();
+        // On a frame there is no glass: a step away from the frame's own colour
+        if let Some(f) = self.home_frame().filter(|f| theme_palette::contrast_ratio(f.color, p.text) >= 4.5) {
+            return if f.light { mix(f.color, Color::WHITE, 0.55) } else { mix(f.color, p.text, 0.1) };
+        }
         let a = match self.config.panel_glass {
             0 => 1.0,
             2 => 0.38,
@@ -102,7 +106,9 @@ impl PhoneShell {
         let alpha = self.panel_fx().tint;
         // the panels' text is the theme's: a clear material over a wallpaper of the other brightness
         // (dark text on a dark lake) needs enough tint under it to stay readable
-        let alpha = if self.is_dark() { (alpha * 0.85).max(0.30) } else { alpha.max(0.50) };
+        let alpha = if alpha >= 1. {
+            1.
+        } else if self.is_dark() { (alpha * 0.85).max(0.30) } else { alpha.max(0.50) };
         Color { a: alpha, ..p.background }
     }
 }

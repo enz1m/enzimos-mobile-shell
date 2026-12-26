@@ -141,7 +141,7 @@ impl PhoneShell {
                                 }
                                 let key = format!("{}|{}|{}|{}", n.app, n.title, n.text, n.when);
                                 if self.seen_android_notifs.insert(key) {
-                                    let (app, icon) = notifications::humanize_app(&n.app);
+                                    let (app, icon) = notifications::android_app(&n.package(), &n.app);
                                     self.record_notif_history(app.clone(), &n.app, icon, &n.title, &n.text, n.when, true);
                                     // a one-time code just in: the keyboard offers it (memory only,
                                     // not the clipboard), as iOS's "From Messages" does
