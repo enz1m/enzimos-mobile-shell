@@ -221,6 +221,17 @@ impl PhoneShell {
                 _ => None,
             }));
         }
+        if self.banner_moving() {
+            subs.push(iced::window::frames().map(|_| Message::BannerFrame));
+        }
+        if self.banner_drag.is_some() {
+            subs.push(iced::event::listen_with(|ev, _, _| match ev {
+                iced::Event::Touch(iced::touch::Event::FingerMoved { position, .. }) => Some(Message::BannerDrag(position)),
+                iced::Event::Touch(iced::touch::Event::FingerLifted { .. }) => Some(Message::BannerUp),
+                iced::Event::Touch(iced::touch::Event::FingerLost { .. }) => Some(Message::BannerCancel),
+                _ => None,
+            }));
+        }
         // a finger held still on a notification: its options sheet after a moment
         if self.notif_menu.is_none() && (self.notif_swipe.as_ref().is_some_and(|(_, _, _, axis)| axis.is_none())
             || matches!(self.banner_drag, Some((_, Some(_))))) {

@@ -889,6 +889,8 @@ struct PhoneShell {
     /// The heads-up banner's own window over apps, while one shows
     banner_window: Option<window::Id>,
     /// Banner press origin and start time. Moving cancels the tap and hold but still allows a flick.
+    banner: notifications_view::banner::BannerMotion,
+    expanded_card: Option<String>,
     banner_drag: Option<(Point, Option<Instant>)>,
     /// The banner's action button: (notification id, action key, label)
     heads_up_action: Option<(u32, String, String)>,

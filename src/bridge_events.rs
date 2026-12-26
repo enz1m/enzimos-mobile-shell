@@ -158,6 +158,10 @@ impl PhoneShell {
                                             crate::desktop_notify::Open::Android { key: n.key.clone(), app: n.app.clone() }
                                         });
                                         crate::desktop_notify::forward(&app, &n.title, &n.text, open);
+                                        if self.banner_drag.is_some() || self.banner.expanded { continue; }
+                                        if self.heads_up.is_none() || self.heads_up_android.as_ref() != Some(&n.key) {
+                                            self.begin_banner();
+                                        }
                                         self.heads_up_linux = None;
                                         self.heads_up = Some((n.app.clone(), app, n.title.clone(), n.text.clone(), icon, Instant::now()));
                                         self.heads_up_action = None;
@@ -166,6 +170,11 @@ impl PhoneShell {
                                     }
                                 }
                             }
+                        }
+                        if let Some(key) = &self.heads_up_android
+                            && !hw.notifications.iter().any(|n| n.key == *key) {
+                            self.heads_up = None;
+                            self.heads_up_android = None;
                         }
                         let notifs_changed = self.hw.notifications != hw.notifications;
                         self.hw = hw;
@@ -313,6 +322,7 @@ impl PhoneShell {
                             Task::none()
                         }
                         "touch_cancelled" => {
+                            if self.banner_drag.is_some() { return self.update(Message::BannerCancel); }
                             // The compositor took the touch (wl_touch.cancel, which iced doesn't
                             // report): a half-swiped notification slides back
                             if let Some((key, _, dx, Some(true))) = self.notif_swipe.take() {

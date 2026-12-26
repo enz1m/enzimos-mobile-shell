@@ -4,7 +4,8 @@ use super::*;
 use iced::widget::column;
 
 const NOTIF_RADIUS: f32 = 18.0;
-mod card;
+pub(crate) mod card;
+pub(crate) mod banner;
 use card::Card;
 
 impl PhoneShell {
@@ -223,7 +224,11 @@ impl PhoneShell {
                     (None, None, None) => Self::notif_glyph_tile(item.icon, size, p.text),
                 };
                 let fade = (1.0 - swipe_dx.abs() / crate::screen::w()).clamp(0.0, 1.0);
+                let grouped = self.expanded_notif_groups.contains(&item.app) || (item.quiet && self.expanded_notif_groups.contains(SILENT_GROUP));
+                let expanded = grouped || self.expanded_card.as_ref() == Some(&item.key);
+                let toggle = (!grouped && item.group_keys.is_empty()).then(|| item.key.clone());
                 let card = self.notification_card(Card {
+                    expanded, toggle, progress: self.notification_progress(&item.key),
                     app: item.app, time: item.time_label, title: item.title, body: item.body, actions,
                 }, lead, false, fade);
                 let shifted = if swipe_dx == 0.0 {
@@ -342,6 +347,13 @@ impl PhoneShell {
         (header.into(), list.into())
     }
 
+    pub(crate) fn notification_progress(&self, key: &str) -> Option<u8> {
+        if let Some(id) = key.strip_prefix("l:").and_then(|s| s.parse::<u32>().ok()) {
+            return self.linux_notifications.iter().find(|n| n.id == id)?.progress;
+        }
+        self.hw.notifications.iter().find(|n| n.shell_key() == key)?.progress
+    }
+
     pub(crate) fn banner_key(&self) -> Option<String> {
         self.heads_up.as_ref()?;
         if let Some(id) = self.heads_up_linux {
@@ -365,36 +377,39 @@ impl PhoneShell {
                     .take(1).map(|(k, l)| (l.clone(), Message::HeadsUpAction(*id, k.clone()))));
             }
         } else if let Some(k) = &self.heads_up_android
-            && self.hw.notifications.iter().any(|n| n.key == *k && n.actions.iter().any(|a| a.reply)) {
-            actions.push(("Reply".to_owned(), Message::BannerReply(k.clone())));
+            && let Some(n) = self.hw.notifications.iter().find(|n| n.key == *k) {
+            for a in &n.actions {
+                actions.push((a.title.clone(), if a.reply { Message::BannerReply(k.clone()) }
+                    else { Message::AndroidNotifAction(n.shell_key(), a.index) }));
+            }
         }
         let app = self.app_for_notification(raw_app).map(|a| a.name.clone()).unwrap_or_else(|| app_name.clone());
         Some(self.banner_content(raw_app, *icon, top_inset, Card {
+            expanded: self.banner.expanded, toggle: None,
+            progress: self.banner_key().and_then(|k| self.notification_progress(&k)),
             app, time: "now".into(), title: title.clone(), body: body.clone(), actions,
         }))
     }
 
     fn banner_content(&self, raw_app: &str, icon: &'static str, top_inset: f32, data: Card) -> Element<'_, Message> {
-        let lead = match self.notif_icon_app(raw_app) {
+        let android = self.heads_up_android.as_deref().and_then(|k| k.split('|').nth(1))
+            .map(|pkg| std::path::PathBuf::from(format!("/androidcache/android-icons/{pkg}.png")))
+            .filter(|path| path.is_file());
+        let lead = if let Some(path) = android {
+            iced::widget::image(iced::widget::image::Handle::from_path(path)).width(card::ICON).height(card::ICON).into()
+        } else { match self.notif_icon_app(raw_app) {
             Some(app) => self.render_app_badge(app, card::ICON, false),
             None => Self::notif_glyph_tile(icon, card::ICON, self.palette().text),
-        };
+        }};
         let card = self.notification_card(data, lead, true, 1.);
-        // a tap opens the app; flicked up, the banner goes (Android / iOS)
-        let heads_up_overlay = container(
-            iced::widget::mouse_area(card)
-                .on_press_at(Message::BannerDown)
-                .on_drag(Message::BannerDrag)
-                .on_release(Message::BannerUp),
-        )
-        .padding(Padding {
-            top: top_inset + 5.0,
-            right: 12.0,
-            bottom: 0.0,
-            left: 12.0,
-        })
-        .width(Length::Fill);
-        heads_up_overlay.into()
+        let target = iced::widget::mouse_area(card).on_press_at(|pos| Message::BannerDown(pos + Vector::new(12., 8.)));
+        let measured = iced::widget::sensor(target).on_resize(|s| Message::BannerHeight(s.height));
+        let dy = self.banner.offset.y.min(0.);
+        let content = iced::widget::float(mobile_scroll(measured).height(Length::Shrink))
+            .translate(move |_, _| Vector::new(0., dy));
+        container(content).padding(Padding {
+            top: top_inset + 8., right: 12., bottom: 1., left: 12.,
+        }).width(Length::Fill).into()
     }
 
     /// Linux notifications, heads-up banners and their actions
@@ -465,6 +480,11 @@ impl PhoneShell {
                                 &n.body,
                                 Some(crate::desktop_notify::Open::Linux { app: n.app_name.clone() }),
                             );
+                            if self.banner_drag.is_some() || self.banner.expanded {
+                                self.linux_notifications.post(n);
+                                return Task::none();
+                            }
+                            if self.heads_up_linux != Some(n.id) || self.heads_up.is_none() { self.begin_banner(); }
                             self.heads_up = Some((
                                 n.app_name.clone(),
                                 nice_app,
@@ -504,7 +524,8 @@ impl PhoneShell {
                 Message::HeadsUpTick => {
                     let now = Instant::now();
                     if let Some((_, _, _, _, _, shown_at)) = &self.heads_up
-                        && shown_at.elapsed() >= Duration::from_millis(4500)
+                        && self.banner_drag.is_none() && !self.banner.expanded && !self.banner_moving()
+                        && shown_at.elapsed() >= Duration::from_secs(6)
                     {
                         self.heads_up = None;
                     }
@@ -533,27 +554,12 @@ impl PhoneShell {
                     }
                     close_hud
                 }
-                Message::BannerDown(pos) => {
-                    self.banner_drag = Some((pos, Some(Instant::now())));
+                Message::ToggleCard(key) => {
+                    self.expanded_card = (self.expanded_card.as_ref() != Some(&key)).then_some(key);
                     Task::none()
                 }
-                Message::BannerDrag(pos) => {
-                    if let Some((from, press)) = &mut self.banner_drag {
-                        if pos.y - from.y < -24.0 {
-                            return self.update(Message::DismissHeadsUp);
-                        }
-                        if pos.distance(*from) > 12.0 {
-                            *press = None;
-                        }
-                    }
-                    Task::none()
-                }
-                Message::BannerUp => {
-                    let Some((_, Some(_))) = self.banner_drag.take() else { return Task::none() };
-                    let open = self.banner_key().and_then(|key| self.notif_open_message(&key));
-                    let close = self.update(Message::DismissHeadsUp);
-                    Task::batch([close, open.map_or_else(Task::none, |m| self.update(m))])
-                }
+                m @ (Message::BannerDown(_) | Message::BannerDrag(_) | Message::BannerUp | Message::BannerCancel
+                    | Message::BannerHeight(_) | Message::BannerFrame) => self.banner_input(m),
                 Message::DeleteWebShortcut(id) => {
                     let removed = self.update(Message::RemoveHomeItem(id.clone()));
                     web_shortcuts::remove(&id);
@@ -896,6 +902,9 @@ impl PhoneShell {
                                 // A collapsed stack: the first tap opens it (iOS / Pixel)
                                 if let Some((app, _)) = key.strip_prefix("grp:").and_then(|g| g.split_once('\u{1e}')) {
                                     return self.update(Message::ToggleNotifGroup(app.to_owned()));
+                                }
+                                if !self.locked && self.hw.notifications.iter().any(|n| !n.has_intent && n.shell_key() == key) {
+                                    return self.update(Message::ToggleCard(key));
                                 }
                                 // the lock screen: it opens once the phone is unlocked (keypad first)
                                 if self.locked {

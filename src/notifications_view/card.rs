@@ -1,44 +1,64 @@
-//! A notification card (banner and Control Center list): the headline first, the message under
-//! it (bounded: one line of title, two of text, each cut with an ellipsis), the app's icon, name
-//! and time as a quiet footer, then its actions.
-
+//! Shared notification content. Redaction happens before a lock card reaches this view.
 use super::*;
 use iced::widget::column;
 use iced::widget::text::{Ellipsis, Wrapping};
 
-/// The app icon's size in the footer
-pub(super) const ICON: f32 = 18.;
+pub(crate) const ICON: f32 = 42.;
 
-/// The card's fill (the stack's peeking edges under a closed group take it too)
 pub(super) fn fill(p: &Palette) -> Color {
-    Color { a: 0.96, ..p.background }
+    Color {
+        a: 1.,
+        ..mix(p.surface_elevated, p.text, 0.065)
+    }
 }
 
-pub(super) struct Card {
+pub(crate) struct Card {
     pub app: String,
     pub time: String,
     pub title: String,
     pub body: String,
     pub actions: Vec<(String, Message)>,
+    pub progress: Option<u8>,
+    pub expanded: bool,
+    pub toggle: Option<String>,
 }
 
-// Shape to the available width, including fallback fonts and long unbroken URLs.
-// Hard breaks would otherwise start new paragraphs with separate line budgets.
 fn copy<'a>(value: String, size: f32, ink: Color, lines: u8, bold: bool) -> iced::widget::Text<'a> {
-    let line = (size + 3.).ceil();
-    text(value.split_whitespace().collect::<Vec<_>>().join(" "))
+    let line = size + 5.;
+    let value = if lines == 0 {
+        value
+    } else {
+        value.split_whitespace().collect::<Vec<_>>().join(" ")
+    };
+    let label = text(value)
         .size(size)
-        .font(if bold { iced::Font { weight: iced::font::Weight::Semibold, ..iced::Font::DEFAULT } } else { iced::Font::DEFAULT })
+        .font(if bold {
+            iced::Font {
+                weight: iced::font::Weight::Semibold,
+                ..iced::Font::DEFAULT
+            }
+        } else {
+            iced::Font::DEFAULT
+        })
         .color(ink)
         .width(Length::Fill)
         .line_height(iced::widget::text::LineHeight::Absolute(iced::Pixels(line)))
-        .height(Length::Shrink.max(line * f32::from(lines)))
-        .wrapping(if lines == 1 { Wrapping::None } else { Wrapping::WordOrGlyph })
-        .ellipsis(Ellipsis::End)
+        .wrapping(if lines == 1 {
+            Wrapping::None
+        } else {
+            Wrapping::WordOrGlyph
+        });
+    if lines == 0 {
+        label
+    } else {
+        label
+            .height(Length::Shrink.max(line * f32::from(lines)))
+            .ellipsis(Ellipsis::End)
+    }
 }
 
 impl PhoneShell {
-    pub(super) fn notification_card<'a>(
+    pub(crate) fn notification_card<'a>(
         &'a self,
         data: Card,
         icon: Element<'a, Message>,
@@ -46,53 +66,107 @@ impl PhoneShell {
         fade: f32,
     ) -> Element<'a, Message> {
         let p = self.palette();
-        // a banner with actions keeps to one line of text, so it stays short over the app
-        let short = banner && !data.actions.is_empty();
-        let accent = mix(p.text, p.accent, 0.61);
-        let mut footer = row![icon].spacing(6).align_y(Alignment::Center);
-        footer = footer
-            .push(copy(data.app, 11.5, p.text_muted, 1, true))
-            .push(text(data.time).size(11.).color(p.text_muted));
-        let mut content = column![].spacing(if short { 0 } else { 2 }).width(Length::Fill);
-        if !data.title.trim().is_empty() {
-            content = content.push(copy(data.title, if short { 13. } else { 16. }, p.text, 1, true));
+        let fill = fill(&p);
+        let muted = if theme_palette::contrast_ratio(p.text_muted, fill) >= 4.5 {
+            p.text_muted
+        } else {
+            p.text
+        };
+        let title = if data.title.trim().is_empty() {
+            data.app.clone()
+        } else {
+            data.title
+        };
+        let show_app = !data.app.trim().eq_ignore_ascii_case(title.trim());
+        let mut head = row![
+            copy(title, 16., p.text, if data.expanded { 0 } else { 1 }, true),
+            text(data.time).size(12.).color(muted),
+        ]
+        .spacing(6);
+        if let Some(key) = data.toggle {
+            let arrow = if data.expanded {
+                "chevron-up"
+            } else {
+                "chevron-down"
+            };
+            head = head.push(
+                button(enz_icon(arrow).size(15.).tint(muted).into_element())
+                    .padding([3, 5])
+                    .style(|_, _| button::Style::default())
+                    .on_press(Message::ToggleCard(key)),
+            );
+        }
+        let mut content = column![head].spacing(2).width(Length::Fill);
+        if show_app {
+            content = content.push(copy(data.app, 12., muted, 1, false));
         }
         if !data.body.trim().is_empty() {
-            content = content.push(copy(data.body, 12.5, mix(p.text, p.text_muted, 0.72), if short { 1 } else { 2 }, false));
+            content = content.push(copy(
+                data.body,
+                14.,
+                p.text,
+                if data.expanded { 0 } else { 3 },
+                false,
+            ));
         }
-        content = content.push(footer);
-        if !data.actions.is_empty() {
-            let mut actions = row![].spacing(6).width(Length::Fill);
-            let fill = mix(p.surface_elevated, p.text, 0.08);
+        let secondary = mix(fill, p.text, 0.09);
+        if let Some(value) = data.progress {
+            content = content.push(
+                row![
+                    iced::widget::progress_bar(0.0..=100., value as f32)
+                        .length(Length::Fill)
+                        .girth(5),
+                    text(format!("{value}%")).size(12.).color(muted),
+                ]
+                .spacing(8)
+                .align_y(Alignment::Center),
+            );
+        }
+        if data.expanded && !data.actions.is_empty() {
+            let mut actions = row![].spacing(8).width(Length::Fill);
             for (label, message) in data.actions.into_iter().take(3) {
                 actions = actions.push(
-                    button(copy(label, 12., accent, 1, true).align_x(Alignment::Center))
+                    button(copy(label, 13., p.text, 1, true).align_x(Alignment::Center))
                         .on_press(message)
-                        .padding([if banner { 6 } else { 10 }, 4])
+                        .padding([13, 4])
                         .width(Length::Fill)
                         .style(move |_, status| button::Style {
-                            background: Some(Background::Color(if matches!(status, button::Status::Pressed) { p.accent_soft } else { fill })),
-                            border: Border { radius: 8.into(), ..Default::default() },
+                            background: Some(Background::Color(
+                                if matches!(status, button::Status::Pressed) {
+                                    p.accent_soft
+                                } else {
+                                    secondary
+                                },
+                            )),
+                            border: Border {
+                                radius: 14.into(),
+                                ..Default::default()
+                            },
                             ..Default::default()
                         }),
                 );
             }
-            content = content.push(Space::new().height(if banner { 2. } else { 4. })).push(actions);
+            content = content.push(Space::new().height(8)).push(actions);
         }
-        let fill = fill(&p);
-        let shadow = if banner {
-            Shadow { color: Color::from_rgba(0., 0., 0., 0.14), offset: Vector::new(0., 2.), blur_radius: 6. }
-        } else {
-            Shadow::default()
-        };
-        let pad = if short { 5 } else if banner { 8 } else { 13 };
-        container(content)
-            .padding([pad, 14])
+        container(row![icon, content].spacing(12))
+            .padding([12, 14])
             .width(Length::Fill)
             .style(move |_| container::Style {
-                background: Some(Background::Color(Color { a: fill.a * fade, ..fill })),
-                border: Border { radius: 18.into(), ..Default::default() },
-                shadow,
+                background: Some(Background::Color(Color { a: fade, ..fill })),
+                border: Border {
+                    radius: 22.into(),
+                    width: 1.,
+                    color: Color { a: 0.12, ..p.text },
+                },
+                shadow: if banner {
+                    Shadow {
+                        color: Color::from_rgba(0., 0., 0., 0.16),
+                        offset: Vector::new(0., 3.),
+                        blur_radius: 8.,
+                    }
+                } else {
+                    Shadow::default()
+                },
                 ..Default::default()
             })
             .into()

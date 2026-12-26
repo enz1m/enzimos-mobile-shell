@@ -560,53 +560,34 @@ impl PhoneShell {
         if !self.config.lock_show_notifs {
             groups.clear();
         }
-        // `ghost`: the same glass card with its content invisible — a card behind a closed stack
+        // `ghost`: a card behind the opaque front card — a card behind a closed stack
         // (same height as the front one, whatever its text)
         let card = |app: &str, icon: &'static str, title: String, body: String, when: String, count: usize, ghost: bool, tap: Option<String>| -> Element<'_, Message> {
-            let (white, soft) = if ghost { (Color::TRANSPARENT, Color::TRANSPARENT) } else { (white, soft) };
-            let app_name = app.to_owned();
-            let header = if count > 1 { format!("{app} · {count}") } else { app.to_owned() };
-            let mut texts = column![
-                row![
-                    text(header).size(12.0).color(soft),
-                    Space::new().width(Length::Fill),
-                    text(when).size(11.5).color(soft),
-                ],
-                text(if hide_content { "Notification".to_owned() } else { title }).size(14.5).color(white),
-            ]
-            .spacing(1)
-            .width(Length::Fill);
-            if !hide_content && !body.trim().is_empty() {
-                texts = texts.push(text(body).size(13.0).color(soft));
-            }
-            // (padded content: no mask, which would cost a render pass per card per frame)
-            let glass = self.glass_unclipped(container(
-                row![
-                    // its app's own icon (the shell's built-ins too), else its glyph on a quiet tile
-                    // (the mapping first: a name alone can match e.g. some other "Messages" desktop entry)
-                    match self.notif_icon_app(&app_name).or_else(|| self.all_apps.iter().find(|a| a.name == app_name)) {
-                        _ if ghost => Space::new().width(Length::Fixed(34.0)).height(Length::Fixed(34.0)).into(),
-                        Some(a) => self.render_app_badge(a, 34.0, false),
-                        None if android_icons.contains_key(&app_name) => iced::widget::image(
-                            iced::widget::image::Handle::from_path(android_icons[&app_name].clone()),
-                        )
-                        .width(Length::Fixed(34.0))
-                        .height(Length::Fixed(34.0))
-                        .into(),
-                        None => Self::notif_glyph_tile(icon, 34.0, Color::WHITE),
-                    },
-                    texts,
-                ]
-                .spacing(12)
-                .align_y(Alignment::Center),
-            )
-            .padding([11, 14])
-            .width(Length::Fill), [22.0; 4], Length::Fill);
+            use crate::notifications_view::card::{Card, ICON};
+            let lead: Element<'_, Message> = if ghost {
+                Space::new().width(ICON).height(ICON).into()
+            } else if let Some(path) = android_icons.get(app) {
+                iced::widget::image(iced::widget::image::Handle::from_path(path.clone())).width(ICON).height(ICON).into()
+            } else if let Some(a) = self.notif_icon_app(app) {
+                self.render_app_badge(a, ICON, false)
+            } else {
+                Self::notif_glyph_tile(icon, ICON, self.palette().text)
+            };
+            let grouped = self.expanded_notif_groups.contains(app);
+            let expanded = !hide_content && (grouped || tap.is_some() && self.expanded_card == tap);
+            let shared = self.notification_card(Card {
+                app: if count > 1 { format!("{app} · {count}") } else { app.to_owned() },
+                title: if hide_content { "Notification".into() } else { title },
+                body: if hide_content { String::new() } else { body },
+                time: when, actions: vec![], expanded,
+                progress: if hide_content { None } else { tap.as_deref().and_then(|k| self.notification_progress(k)) },
+                toggle: if hide_content || grouped { None } else { tap.clone() },
+            }, lead, false, 1.);
             // a tap opens it once the phone is unlocked (keypad first); a sideways swipe dismisses
             // it, as in the notification shade (taps are told from swipes on release)
             match tap {
-                Some(key) => self.lock_swipeable(glass, key),
-                None => glass,
+                Some(key) => self.lock_swipeable(shared, key),
+                None => shared,
             }
         };
         // An open stack takes the space of the others (it would push the unlock row off screen)
@@ -620,9 +601,9 @@ impl PhoneShell {
         for (app, list) in groups.into_iter().take(3) {
             let n = list.len();
             let open = n > 1 && self.expanded_notif_groups.contains(&app);
-            shown += if open { n.min(4) } else { n };
+            shown += n;
             if open {
-                // Open stack: a "Show less" header, then its cards (newest first, up to 4)
+                // Open stack: a "Show less" header, then its cards (newest first)
                 let t = self.notif_group_progress(&app);
                 let pill = button(text("Show less").size(12.5).color(white))
                     .on_press(Message::ToggleNotifGroup(app.clone()))
@@ -644,7 +625,7 @@ impl PhoneShell {
                     Space::new().height(Length::Fixed(8.0)),
                 ]
                 .into();
-                let mut it = list.into_iter().take(4);
+                let mut it = list.into_iter();
                 let (icon, title, body, when, key) = it.next().expect("group has items");
                 let first = card(&app, icon, title, body, when, 1, false, Some(key));
                 let mut rest = column![].spacing(8).width(Length::Fill);

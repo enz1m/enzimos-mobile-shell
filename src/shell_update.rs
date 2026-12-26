@@ -97,7 +97,7 @@ impl PhoneShell {
                 }
                 Task::none()
             }
-            m @ (Message::LinuxNotif(..) | Message::HeadsUpTick | Message::BannerDown(..) | Message::BannerDrag(..) | Message::BannerUp | Message::DeleteWebShortcut(..) | Message::HeadsUpAction(..) | Message::DismissHeadsUp | Message::ToggleNotifGroup(..)) => self.update_heads_up(m),
+            m @ (Message::LinuxNotif(..) | Message::HeadsUpTick | Message::BannerDown(..) | Message::BannerDrag(..) | Message::BannerCancel | Message::BannerFrame | Message::BannerHeight(..) | Message::ToggleCard(..) | Message::BannerUp | Message::DeleteWebShortcut(..) | Message::HeadsUpAction(..) | Message::DismissHeadsUp | Message::ToggleNotifGroup(..)) => self.update_heads_up(m),
             Message::Noop => Task::none(),
             m @ (Message::ConsentAsk(..) | Message::ConsentAnswer(..) | Message::PermsLoaded(..) | Message::PermSet(..) | Message::PermForget(..)) => self.update_permissions(m),
             Message::DefaultApps(m) => self.update_default_apps(m),

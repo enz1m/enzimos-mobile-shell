@@ -78,6 +78,8 @@ pub struct NotificationItem {
     /// Android's importance: 1 min, 2 low (silent), 3 default, 4 high; 0 unknown
     #[serde(default)]
     pub importance: i32,
+    #[serde(default)]
+    pub progress: Option<u8>,
     /// A tap has something to open (its content intent)
     #[serde(default = "default_true_intent")]
     pub has_intent: bool,
@@ -535,6 +537,7 @@ pub enum BridgeCommand {
     DrawerOpen,
     DrawerClose,
     SetHomeGestures { enabled: bool },
+    BannerGeometry { x: i32, y: i32, height: i32 },
     /// A drag up closing the shade must start below this y (logical px)
     SetShadeDismissFrom { y: f32, tabs: bool },
     SetHomeExclusions { rects: Vec<(f32, f32, f32, f32)> },

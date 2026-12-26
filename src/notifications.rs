@@ -26,6 +26,8 @@ pub struct LinuxNotification {
     pub desktop_entry: Option<String>,
     pub category: Option<String>,
     pub urgency: Option<u8>,
+    #[serde(default)]
+    pub progress: Option<u8>,
     pub transient: bool,
     pub expires_ms: Option<u64>,
     /// Unique connection names can repeat on a new bus, so check both before enabling actions.
@@ -341,6 +343,8 @@ impl NotificationServer {
             .filter(|s| !s.is_empty());
         let now = now_ms();
         let notif = LinuxNotification {
+            progress: hints.get("value").and_then(|v| i32::try_from(v.try_clone().ok()?).ok())
+                .filter(|v| (0..=100).contains(v)).map(|v| v as u8),
             id,
             app_name: if app_name.trim().is_empty() {
                 "Linux App".to_owned()

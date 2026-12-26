@@ -206,6 +206,10 @@ pub(crate) enum Message {
     ScreenshotPreviewDelete,
     BannerDown(Point),
     BannerDrag(Point),
+    BannerFrame,
+    BannerHeight(f32),
+    BannerCancel,
+    ToggleCard(String),
     BannerUp,
     /// The banner's action button (notification id, action key)
     HeadsUpAction(u32, String),

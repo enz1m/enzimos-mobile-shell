@@ -326,6 +326,8 @@ impl PhoneShell {
                 dictation_discard: false,
                 dictation_ok: crate::dictation::available(),
                 banner_window: None,
+                banner: Default::default(),
+                expanded_card: None,
                 banner_drag: None,
                 heads_up_action: None,
                 heads_up_linux: None,

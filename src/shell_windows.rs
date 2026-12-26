@@ -121,6 +121,7 @@ impl PhoneShell {
         let wanted = self.heads_up.is_some() && !self.locked && !self.shade_visible && !settings_app::settings_mode();
         if !wanted {
             self.banner_drag = None;
+            self.banner = Default::default();
         }
         match (wanted, self.banner_window) {
             (true, None) => {
