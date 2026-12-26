@@ -25,6 +25,7 @@ pub struct Reminder {
 pub struct State {
     pub list: Vec<Reminder>,
     pub draft: String,
+    pub discard: bool,
     /// the time picked for the next one: None, or (label, unix seconds)
     pub when: Option<(String, i64)>,
     pub show_done: bool,
@@ -34,6 +35,7 @@ pub struct State {
 #[derive(Debug, Clone)]
 pub enum RemMsg {
     Draft(String),
+    Discard,
     When(Option<(String, i64)>),
     Add,
     Toggle(u32),
@@ -91,6 +93,11 @@ impl PhoneShell {
     pub(crate) fn update_reminders(&mut self, m: RemMsg) -> Task<Message> {
         let st = &mut self.reminders;
         match m {
+            RemMsg::Discard => {
+                st.draft.clear();
+                st.when = None;
+                st.discard = false;
+            }
             RemMsg::Draft(s) => st.draft = s,
             RemMsg::When(w) => st.when = w,
             RemMsg::Add => {
@@ -181,13 +188,22 @@ impl PhoneShell {
                     .size(16.0)
                     .width(Length::Fill)
                     .style(self.st_input_style()),
-                enz_button("Add", Message::Reminders(RemMsg::Add)).kind(ButtonKind::Accent).into_element(),
+                enz_button("Add", Message::Reminders(RemMsg::Add)).enabled(!st.draft.trim().is_empty()).kind(ButtonKind::Accent).into_element(),
             ]
             .spacing(8)
             .align_y(Alignment::Center),
             iced::widget::scrollable(chips).direction(iced::widget::scrollable::Direction::Horizontal(iced::widget::scrollable::Scrollbar::new().width(0).scroller_width(0))),
         ]
         .spacing(10);
+        let add = if st.discard {
+            column![
+                text("Discard this reminder?"),
+                row![
+                    enz_button("Keep editing", Message::SettingsKeyBack).into_element(),
+                    enz_button("Discard", Message::Reminders(RemMsg::Discard)).kind(ButtonKind::Destructive).into_element(),
+                ].spacing(8),
+            ].spacing(10)
+        } else { add };
         let now = now_secs();
         let mut list = column![].spacing(2);
         let mut open: Vec<&Reminder> = st.list.iter().filter(|r| !r.done).collect();

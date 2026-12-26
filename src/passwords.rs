@@ -120,6 +120,8 @@ pub struct State {
     pub note: Option<String>,
     pub confirm_delete: Option<usize>,
     pub loaded: bool,
+    pub unavailable: bool,
+    pub discard: bool,
 }
 
 impl PhoneShell {
@@ -127,14 +129,19 @@ impl PhoneShell {
         let st = &mut self.passwords;
         match m {
             PwMsg::Load => {
+                st.loaded = false;
+                st.unavailable = false;
+                st.note = None;
+                st.list.clear();
+                st.open = None;
+                st.reveal = false;
+                st.confirm_delete = None;
                 return Task::perform(list(), |r| Message::Passwords(PwMsg::Loaded(r)));
             }
             PwMsg::Loaded(r) => {
-                st.loaded = true;
-                match r {
-                    Ok(l) => st.list = l,
-                    Err(e) => st.note = Some(e),
-                }
+                st.loaded = r.is_ok();
+                st.unavailable = r.is_err();
+                st.list = r.unwrap_or_default();
             }
             PwMsg::Query(q) => st.query = q,
             PwMsg::Open(i) => {
@@ -160,7 +167,12 @@ impl PhoneShell {
                     |r| Message::Passwords(PwMsg::Saved(r)),
                 );
             }
-            PwMsg::New(on) => st.draft = on.then(|| Login { site: String::new(), user: String::new(), secret: String::new() }),
+            PwMsg::New(true) | PwMsg::Save if !st.loaded => return Task::none(),
+            PwMsg::New(on) => {
+                st.discard = false;
+                st.note = None;
+                st.draft = on.then(|| Login { site: String::new(), user: String::new(), secret: String::new() });
+            }
             PwMsg::Site(s) => {
                 if let Some(d) = st.draft.as_mut() {
                     d.site = s;
@@ -199,7 +211,12 @@ impl PhoneShell {
                     st.note = None;
                     return self.update_passwords(PwMsg::Load);
                 }
-                Err(e) => st.note = Some(e),
+                Err(_) => {
+                    st.loaded = false;
+                    st.unavailable = true;
+                    st.list.clear();
+                    st.note = Some("The change couldn’t be saved.".into());
+                }
             },
             PwMsg::Type(t) => {
                 self.osk_extra = None;
@@ -222,12 +239,23 @@ impl PhoneShell {
         let mut body = column![
             row![
                 container(enz_text("Passwords").size(TextSize::Title1).into_element()).width(Length::Fill),
-                enz_button("Add", Message::Passwords(PwMsg::New(true))).kind(ButtonKind::Accent).icon("plus").into_element(),
+                enz_button("Add", Message::Passwords(PwMsg::New(true))).enabled(st.loaded && st.draft.is_none()).kind(ButtonKind::Accent).icon("plus").into_element(),
             ]
             .align_y(Alignment::Center),
         ]
         .spacing(12);
-        if let Some(d) = &st.draft {
+        if st.unavailable {
+            body = body.push(text("Keyring unavailable. Unlock the phone and try again."))
+                .push(enz_button("Retry", Message::Passwords(PwMsg::Load)).into_element());
+        } else if !st.loaded {
+            body = body.push(text("Opening the keyring…"));
+        }
+        if st.discard {
+            body = body.push(text("Discard this login?")).push(row![
+                enz_button("Keep editing", Message::SettingsKeyBack).into_element(),
+                enz_button("Discard", Message::Passwords(PwMsg::New(false))).kind(ButtonKind::Destructive).into_element(),
+            ].spacing(8));
+        } else if let Some(d) = &st.draft {
             body = body.push(
                 container(
                     column![
@@ -240,7 +268,7 @@ impl PhoneShell {
                         .spacing(8)
                         .align_y(Alignment::Center),
                         row![
-                            enz_button("Save", Message::Passwords(PwMsg::Save)).kind(ButtonKind::Accent).into_element(),
+                            enz_button("Save", Message::Passwords(PwMsg::Save)).enabled(st.loaded).kind(ButtonKind::Accent).into_element(),
                             enz_button("Cancel", Message::Passwords(PwMsg::New(false))).kind(ButtonKind::Secondary).into_element(),
                         ]
                         .spacing(8),
@@ -305,7 +333,7 @@ impl PhoneShell {
         let mut col = column![].spacing(6).padding([6, 10]);
         let all = self.pw_matches();
         if all.is_empty() {
-            col = col.push(text(if self.passwords.loaded { "No passwords saved: add them in the Passwords app" } else { "Opening the keyring…" }).size(13.0).color(p.text_muted));
+            col = col.push(text(if self.passwords.unavailable { "Keyring unavailable" } else if self.passwords.loaded { "No passwords saved: add them in the Passwords app" } else { "Opening the keyring…" }).size(13.0).color(p.text_muted));
         }
         for (_, l) in all.into_iter().take(20) {
             col = col.push(

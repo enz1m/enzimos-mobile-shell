@@ -451,6 +451,33 @@ impl PhoneShell {
     /// nothing, so the compositor sees no redraw and leaves the app
     pub(crate) fn app_key_back(&mut self) -> Task<Message> {
         match self.builtin_view {
+            BuiltinView::Passwords => {
+                use crate::passwords::PwMsg;
+                let st = &mut self.passwords;
+                if let Some(d) = &st.draft {
+                    if d.site.is_empty() && d.user.is_empty() && d.secret.is_empty() {
+                        return self.update(Message::Passwords(PwMsg::New(false)));
+                    }
+                    st.discard = !st.discard;
+                } else if st.confirm_delete.take().is_none() {
+                    if st.open.take().is_some() {
+                        st.reveal = false;
+                    } else {
+                        st.query.clear();
+                    }
+                }
+                Task::none()
+            }
+            BuiltinView::Reminders if !self.reminders.draft.is_empty() || self.reminders.when.is_some() => {
+                self.reminders.discard = !self.reminders.discard;
+                Task::none()
+            }
+            BuiltinView::Phone(PhoneTab::Contacts) if self.contact_tone.is_some() => {
+                self.update(Message::ContactTone(crate::contact_tone::ToneMsg::Close))
+            }
+            BuiltinView::Phone(PhoneTab::Contacts) if !self.contact_query.is_empty() => {
+                self.update(Message::ContactQuery(String::new()))
+            }
             BuiltinView::Settings(SettingsPage::Sound) if self.sound_picker.is_some() => {
                 self.update(Message::Sound(sound_view::SoundMsg::Open(None)))
             }
