@@ -680,7 +680,8 @@ impl PhoneShell {
                     background: Some(Background::Color(hair)),
                     ..Default::default()
                 }),
-                row![fact("battery", battery), fact("wifi", net), fact("hourglass", today)].spacing(8),
+                row![fact("battery", battery), fact("wifi", net)].spacing(8),
+                fact("hourglass", today),
             ]
             .spacing(12),
         )

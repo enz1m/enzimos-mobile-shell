@@ -43,13 +43,21 @@ fn uptime() -> String {
 impl PhoneShell {
     pub(crate) fn fact_row<'a>(&self, label: &'a str, value: String) -> Element<'a, Message> {
         let p = self.palette();
-        row![
-            text(label).size(enzui_theme::text_scale::ui_px(14.5)).color(p.text).width(Length::Fill),
-            text(value).size(enzui_theme::text_scale::ui_px(14.0)).color(p.text_muted),
-        ]
-        .align_y(Alignment::Center)
-        .padding([11, 14])
-        .into()
+        use enzui_widgets::text_measure::{MeasureTypography, enz_text_measure_width};
+        let label_size = enzui_theme::text_scale::ui_px(14.5);
+        let value_size = enzui_theme::text_scale::ui_px(14.0);
+        let width = |s: &str, px| enz_text_measure_width(s, MeasureTypography::new(TextSize::Body)
+            .pin_size_px(px).font_family(iced::Font::DEFAULT.family));
+        // Outer page inset, group padding and the row's own padding.
+        let stack = width(label, label_size) + width(&value, value_size) + 12.0 > screen::w() - 2.0 * (16.0 + 12.0 + 14.0);
+        let label = text(label).size(label_size).color(p.text);
+        let value = text(value).size(value_size).color(p.text_muted);
+        if stack {
+            column![label, value.width(Length::Fill)].spacing(4).padding([11, 14]).into()
+        } else {
+            row![label.width(Length::Fill), value].spacing(12).align_y(Alignment::Center)
+                .padding([11, 14]).into()
+        }
     }
 
     /// The enzimOS mark (the particle sphere), ink for the current theme

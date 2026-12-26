@@ -154,7 +154,7 @@ impl PhoneShell {
                 None => label_el.into(),
             };
             r = r.push(
-                button(container(inner).center_x(Length::Fill).center_y(Length::Fixed(h)))
+                button(container(inner).center_x(Length::Fill).center_y(Length::Shrink.min(h)))
                     .on_press(msg)
                     .padding(0)
                     .width(Length::Fill)
@@ -341,7 +341,7 @@ impl PhoneShell {
             content = content.push(enz_icon(ic).size(17.0).tint(ink).into_element());
         }
         content = content.push(text(label.into()).size(enzui_theme::text_scale::ui_px(15.0)).color(ink));
-        button(container(content).center_x(Length::Fill).center_y(Length::Fixed(48.0)))
+        button(container(content).center_x(Length::Fill).center_y(Length::Shrink.min(48.0)))
             .on_press(msg)
             .padding(0)
             .width(Length::Fill)
