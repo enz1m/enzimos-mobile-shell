@@ -35,6 +35,7 @@ impl PhoneShell {
         };
         let span = item.span(g.cols);
         self.drag_session = Some(DragSession {
+            original: self.home_layout(),
             key: key.clone(),
             item,
             span,
@@ -69,6 +70,7 @@ impl PhoneShell {
             self.begin_home_drag(id, finger, false);
         } else {
             self.drag_session = Some(DragSession {
+                original: self.home_layout(),
                 key: id.clone(),
                 item: HomeItem::App { id: id.clone() },
                 span: (1, 1),
@@ -448,15 +450,16 @@ impl PhoneShell {
     /// Drop a drag that was interrupted (lock, Home, Back, an app opening): the item goes
     /// back where it was
     pub(crate) fn abort_home_drag(&mut self) {
-        if let Some(origin) = self.drag_session.as_ref().map(|s| s.origin) {
-            self.apply_drop(origin, true);
-            self.drag_session = None;
-            self.normalize_home();
-        }
+        self.widget_drag_candidate = None;
+        self.widget_resize = None;
+        let Some(session) = self.drag_session.take() else { return };
+        self.press_hold = None;
+        self.page_drag = None;
         self.dragging_home_icon = None;
         self.drag_pos = None;
         self.drag_over_remove = false;
         self.edge_hover = None;
+        self.restore_home_layout(session.original);
     }
 
     /// A widget's new size, where it is: what is now under it moves to the nearest free cells

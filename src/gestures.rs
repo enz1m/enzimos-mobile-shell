@@ -141,6 +141,10 @@ impl PhoneShell {
                     Task::none()
                 }
                 Message::PointerDown(pos) => {
+                    if self.drag_session.is_some() {
+                        self.abort_home_drag();
+                        return Task::none();
+                    }
                     self.last_press_pos = Some(pos);
                     if let Some((origin, _, false)) = &mut self.page_drag {
                         *origin = pos;
@@ -283,10 +287,7 @@ impl PhoneShell {
                     Task::none()
                 }
                 Message::PointerCancelled => {
-                    if self.widget_resize.is_some() {
-                        return self.update(Message::PageDragEnd);
-                    }
-                    self.widget_drag_candidate = None;
+                    self.abort_home_drag();
                     if self.page_drag.is_some() {
                         return self.update(Message::PageDragEnd);
                     }

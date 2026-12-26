@@ -215,10 +215,8 @@ impl PhoneShell {
                     Some(Message::HomeDragMove(position))
                 }
                 iced::Event::Mouse(iced::mouse::Event::ButtonReleased(iced::mouse::Button::Left))
-                | iced::Event::Touch(iced::touch::Event::FingerLifted { .. })
-                | iced::Event::Touch(iced::touch::Event::FingerLost { .. }) => {
-                    Some(Message::HomeDragEnd)
-                }
+                | iced::Event::Touch(iced::touch::Event::FingerLifted { .. }) => Some(Message::HomeDragEnd),
+                iced::Event::Touch(iced::touch::Event::FingerLost { .. }) => Some(Message::PointerCancelled),
                 _ => None,
             }));
         }

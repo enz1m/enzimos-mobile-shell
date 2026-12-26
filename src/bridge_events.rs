@@ -232,6 +232,7 @@ impl PhoneShell {
                             // whatever app is open (the Phone app placing the call, a game, …), and
                             // go back to that app when the call ends
                             if prev_call == "idle" {
+                                self.abort_home_drag();
                                 // a call right after another: the app from before the first one
                                 let pending = self.call_ended.take().and_then(|e| e.3);
                                 self.call_return_to = pending
@@ -322,6 +323,7 @@ impl PhoneShell {
                             Task::none()
                         }
                         "touch_cancelled" => {
+                            self.abort_home_drag();
                             if self.banner_drag.is_some() { return self.update(Message::BannerCancel); }
                             // The compositor took the touch (wl_touch.cancel, which iced doesn't
                             // report): a half-swiped notification slides back
@@ -409,6 +411,7 @@ impl PhoneShell {
                         "osk_show" => self.open_osk_window(),
                         "osk_hide" => self.dismiss_osk_window(),
                         "screen_locked" => {
+                            self.abort_home_drag();
                             self.screen_off = true;
                             music::set_screen_off(true);
                             self.observe_screen_time();

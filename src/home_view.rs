@@ -41,6 +41,7 @@ pub(crate) enum DropAt {
 /// as it was when the item was picked up, so icons that made room go back when the finger
 /// moves on, and nothing shuffles while the finger only passes over it
 pub(crate) struct DragSession {
+    original: HomeLayout,
     key: String,
     item: HomeItem,
     span: (usize, usize),
@@ -846,4 +847,34 @@ pub(crate) fn wallpaper_label<'a, M: 'a>(s: String, size: f32) -> Element<'a, M>
         layer(Color::WHITE, 0.8, 0.2),
     ]
     .into()
+}
+
+pub(crate) struct HomeLayout {
+    pages: Vec<Vec<HomeItem>>,
+    cells: home::Cells,
+    dock: Vec<String>,
+    page: usize,
+}
+
+impl PhoneShell {
+    pub(crate) fn home_layout(&self) -> HomeLayout {
+        HomeLayout {
+            pages: self.config.home_pages.clone(),
+            cells: self.config.home_cells.clone(),
+            dock: self.config.dock_ids.clone(),
+            page: self.page_target,
+        }
+    }
+
+    pub(crate) fn restore_home_layout(&mut self, layout: HomeLayout) {
+        self.config.home_pages = layout.pages;
+        self.config.home_cells = layout.cells;
+        self.config.dock_ids = layout.dock;
+        self.home_slide.clear();
+        self.page_target = layout.page;
+        self.page_pos = layout.page as f32;
+        self.page_vel = 0.0;
+        desktop_apps::save_config(&self.config);
+        self.sync_home_gestures();
+    }
 }
