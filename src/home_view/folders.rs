@@ -69,8 +69,8 @@ impl PhoneShell {
         // (the apps' art keeps a margin in its square: the folder's plate the same)
         let cell = size;
         let size = if ring { size } else { (size * 0.9).round() };
-        let mini = (size * 0.37).round();
-        let gap = (size * 0.07).round();
+        let mini = (size * 0.43).round();
+        let gap = (size * 0.03).round();
         let line = |pair: &[&DesktopApp]| {
             pair.iter().fold(row![].spacing(gap), |r, a| {
                 r.push(container(self.render_app_badge(a, mini, false)).center_x(Length::Fixed(mini)).center_y(Length::Fixed(mini)))
