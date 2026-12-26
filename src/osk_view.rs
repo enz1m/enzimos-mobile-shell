@@ -1496,7 +1496,8 @@ impl PhoneShell {
     /// The keyboard opens: the engine gets its languages (the current one first) and the keys
     pub(crate) fn osk_prepare(&mut self) {
         self.reset_osk_press();
-        // (it opens on the letters, wherever it was closed)
+        self.osk_symbols = self.osk_ctx.active && matches!(self.osk_field(), shell_keyboard::Field::Number);
+        self.osk_symbols2 = false;
         self.osk_extra = None;
         self.osk_emoji_search = None;
         self.osk_compose.reset();
@@ -1777,7 +1778,15 @@ impl PhoneShell {
         // another kind of field, or none: the word starts afresh (a first report for the field
         // the keyboard opened on keeps what was typed: sync follows it)
         let focus_changed = !ctx.active || (self.osk_ctx.active && ctx.purpose != self.osk_ctx.purpose);
+        let new_field = ctx.active && (!self.osk_ctx.active || self.osk_ctx.purpose != ctx.purpose);
         self.osk_ctx = ctx;
+        // The context can arrive after the keyboard opens. Do not reset a manual
+        // switch to letters on every surrounding-text update.
+        if new_field {
+            self.osk_symbols = matches!(self.osk_field(), shell_keyboard::Field::Number);
+            self.osk_symbols2 = false;
+            self.osk_sync_layout();
+        }
         if focus_changed {
             self.reset_osk_press();
             self.osk_compose.reset();
