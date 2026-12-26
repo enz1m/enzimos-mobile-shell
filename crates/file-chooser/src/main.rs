@@ -150,6 +150,14 @@ impl Chooser {
             enzui_widgets::file_chooser::completion_signal_subscription(0, self.chooser.signal().clone())
                 .map(|_: PortalWake| Message::Wake),
             self.themes.subscription().map(|e| Message::Theme(Box::new(e))),
+            iced::event::listen_with(|event, _, _| match event {
+                iced::Event::Keyboard(iced::keyboard::Event::KeyPressed { key, modifiers, .. })
+                    if enzui_widgets::phone::is_back_key(&key, modifiers) =>
+                {
+                    Some(Message::CloseRequested)
+                }
+                _ => None,
+            }),
             iced::window::close_requests().map(|_| Message::CloseRequested),
         ])
     }
