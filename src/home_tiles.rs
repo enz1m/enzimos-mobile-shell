@@ -78,6 +78,16 @@ impl PhoneShell {
     }
 
     pub(crate) fn render_app_badge<'a>(&self, app: &DesktopApp, size: f32, _elevated: bool) -> Element<'a, Message> {
+        // The themed artwork includes a safe margin. Generated tiles and Android
+        // launcher bitmaps paint to the edge, so inset just their artwork.
+        let cell = size;
+        let size = if size >= 40. && (matches!(app.icon, AppIconSource::Fallback { .. }) || app.id.starts_with("android:")) {
+            (size * 0.75).round()
+        } else { size };
+        container(self.badge_art(app, size)).center_x(cell).center_y(cell).into()
+    }
+
+    fn badge_art<'a>(&self, app: &DesktopApp, size: f32) -> Element<'a, Message> {
         let radius = (size * 0.28).round();
 
         match &app.icon {
