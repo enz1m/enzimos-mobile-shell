@@ -381,7 +381,8 @@ impl PhoneShell {
             })
             .into()
         };
-        let on_home = self.config.dock_ids.iter().any(|d| d == id)
+        let on_home = self.folder_of(id).is_some()
+            || self.config.dock_ids.iter().any(|d| d == id)
             || self.config.home_pages.iter().flatten().any(|it| matches!(it, HomeItem::App { id: x } if x == id));
         let mut col = self.popup_header(id);
         for sc in self.popup_shortcuts(id) {

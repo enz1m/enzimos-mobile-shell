@@ -73,7 +73,7 @@ impl PhoneShell {
                                 self.drawer_menu = Some((id.clone(), tile));
                                 self.widget_drag_candidate = Some((format!("{DRAWER_DRAG}{id}"), Some(at)));
                             }
-                            PressTarget::HomeIcon(id) | PressTarget::DockIcon(id) => {
+                            PressTarget::HomeIcon(id) | PressTarget::DockIcon(id) | PressTarget::FolderIcon(id) => {
                                 // Android: the icon lifts under the finger; move to place it anywhere,
                                 // let go without moving for its menu
                                 let at = self.last_press_pos.or(self.press_origin).unwrap_or(Point::ORIGIN);
@@ -108,20 +108,21 @@ impl PhoneShell {
                         PressTarget::HomeEmpty | PressTarget::HomeIcon(_) | PressTarget::Widget(_)
                     ) && self.builtin_view == BuiltinView::None
                         && self.home_sheet.is_none()
+                        && self.open_folder.is_none()
                         && self.context_menu.is_none()
                         && self.dragging_home_icon.is_none();
                     // Several mouse_areas (widget + page) report the same press: keep the innermost
                     if matches!(target, PressTarget::HomeEmpty)
                         && matches!(
                             self.press_hold,
-                            Some((PressTarget::HomeIcon(_) | PressTarget::Widget(_), _))
+                            Some((PressTarget::HomeIcon(_) | PressTarget::FolderIcon(_) | PressTarget::Widget(_), _))
                         )
                     {
                         return Task::none();
                     }
                     if self.home_edit && self.dragging_home_icon.is_none() {
                         match &target {
-                            PressTarget::HomeIcon(id) | PressTarget::DockIcon(id) => {
+                            PressTarget::HomeIcon(id) | PressTarget::DockIcon(id) | PressTarget::FolderIcon(id) => {
                                 self.widget_drag_candidate = Some((id.clone(), None));
                             }
                             PressTarget::Widget(uid) => {
@@ -331,6 +332,13 @@ impl PhoneShell {
                     if !matched_press || was_long || was_slop {
                         return Task::none();
                     }
+                    if let PressTarget::HomeIcon(id) | PressTarget::DockIcon(id) = &target
+                        && home::is_folder(id)
+                    {
+                        let id = id.clone();
+                        self.show_folder(&id);
+                        return Task::none();
+                    }
                     if self.home_edit {
                         return match target {
                             PressTarget::HomeEmpty => self.update(Message::ExitHomeEdit),
@@ -339,7 +347,7 @@ impl PhoneShell {
                         };
                     }
                     match target {
-                        PressTarget::HomeIcon(id) | PressTarget::DockIcon(id) | PressTarget::DrawerIcon(id) => {
+                        PressTarget::HomeIcon(id) | PressTarget::DockIcon(id) | PressTarget::DrawerIcon(id) | PressTarget::FolderIcon(id) => {
                             // iOS-style: the app zooms out of the tapped icon
                             if !id.starts_with("builtin:") {
                                 if let Some(pt) = self.last_press_pos {
@@ -352,6 +360,7 @@ impl PhoneShell {
                                     });
                                 }
                             }
+                            self.close_folder();
                             self.launch_by_id(&id)
                         }
                         PressTarget::HomeEmpty => {

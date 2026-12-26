@@ -233,6 +233,7 @@ impl PhoneShell {
         self.shade_visible = false;
         self.context_menu = None;
         self.abort_home_drag();
+        self.close_folder();
         bridge::send_command(&BridgeCommand::DrawerOpen);
         // what search looks inside, fresh (at most a minute old)
         if self.search_index.as_ref().and_then(|i| i.built).is_none_or(|t| t.elapsed() > Duration::from_secs(60)) {

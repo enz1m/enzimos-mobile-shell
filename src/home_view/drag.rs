@@ -11,6 +11,8 @@ impl PhoneShell {
         let mut pages = self.config.home_pages.clone();
         let mut cells = self.config.home_cells.clone();
         let mut dock = self.config.dock_ids.clone();
+        let mut folders = self.config.home_folders.clone();
+        let mut folder = None;
         let found = pages.iter().enumerate().find_map(|(pi, items)| {
             let pl = home::layout_page(items, &cells, g.cols, g.rows)
                 .0
@@ -30,6 +32,13 @@ impl PhoneShell {
         } else if let Some(i) = dock.iter().position(|d| *d == key) {
             dock.remove(i);
             (HomeItem::App { id: key.clone() }, DropAt::Dock(i), Vector::new(g.cell_w / 2.0, g.cell_h * 0.4))
+        } else if let Some(id) = self.folder_of(&key).map(str::to_owned)
+            && let Some(f) = folders.get_mut(&id)
+            && let Some(i) = f.apps.iter().position(|a| *a == key)
+        {
+            f.apps.remove(i);
+            folder = Some(id);
+            (HomeItem::App { id: key.clone() }, DropAt::Folder(i), Vector::new(g.cell_w / 2.0, g.cell_h * 0.4))
         } else {
             return;
         };
@@ -44,6 +53,8 @@ impl PhoneShell {
             pages,
             cells,
             dock,
+            folders,
+            folder,
             origin,
             applied: origin,
             hover: None,
@@ -64,7 +75,8 @@ impl PhoneShell {
     /// per app), else a new icon follows the finger and lands where it is let go
     pub(crate) fn begin_new_drag(&mut self, id: String, finger: Point) {
         self.normalize_home();
-        let on_home = self.config.dock_ids.iter().any(|d| *d == id)
+        let on_home = self.folder_of(&id).is_some()
+            || self.config.dock_ids.iter().any(|d| *d == id)
             || self.config.home_pages.iter().flatten().any(|it| matches!(it, HomeItem::App { id: x } if *x == id));
         let g = self.home_grid();
         if on_home {
@@ -80,6 +92,8 @@ impl PhoneShell {
                 pages: self.config.home_pages.clone(),
                 cells: self.config.home_cells.clone(),
                 dock: self.config.dock_ids.clone(),
+                folders: self.config.home_folders.clone(),
+                folder: None,
                 origin: DropAt::Nowhere,
                 applied: DropAt::Nowhere,
                 hover: None,
@@ -116,6 +130,9 @@ impl PhoneShell {
             let top = r.y + ((r.height - icon - label) / 2.0).max(0.0);
             return Some(iced::Rectangle { x: r.x + (r.width - icon) / 2.0, y: top, width: icon, height: icon + label });
         }
+        if let Some(r) = self.folder_app_rect(key) {
+            return Some(r);
+        }
         let i = self.config.dock_ids.iter().position(|d| d == key)?;
         let (top, left, w) = self.dock_strip();
         let n = self.config.dock_ids.len().max(1) as f32;
@@ -132,6 +149,7 @@ impl PhoneShell {
         let mut pages = sess.pages.clone();
         let mut cells = sess.cells.clone();
         let mut dock = sess.dock.clone();
+        let mut folders = sess.folders.clone();
         match at {
             DropAt::Cell { page, col, row } => {
                 while pages.len() <= page {
@@ -168,6 +186,16 @@ impl PhoneShell {
                 }
                 dock.insert(i.min(dock.len()), sess.key.clone());
             }
+            // shown on the item it would go into; it goes in at the drop
+            DropAt::Into { .. } => {
+                if !displace {
+                    return false;
+                }
+            }
+            DropAt::Folder(i) => {
+                let Some(f) = sess.folder.as_ref().and_then(|id| folders.get_mut(id)) else { return false };
+                f.apps.insert(i.min(f.apps.len()), sess.key.clone());
+            }
             DropAt::Nowhere => {}
         }
         sess.applied = at;
@@ -176,6 +204,7 @@ impl PhoneShell {
         self.config.home_pages = pages;
         self.config.home_cells = cells;
         self.config.dock_ids = dock;
+        self.config.home_folders = folders;
         let after = self.shown_cells();
         let now = Instant::now();
         let key = self.dragging_home_icon.clone().unwrap_or_default();
@@ -238,6 +267,9 @@ impl PhoneShell {
     /// Where the finger points the dragged item
     pub(crate) fn drop_target(&self, pos: Point) -> Option<DropAt> {
         let sess = self.drag_session.as_ref()?;
+        if let Some(at) = self.folder_target(pos) {
+            return Some(at);
+        }
         let g = self.home_grid();
         let (dock_top, dock_left, dock_w) = self.dock_strip();
         if pos.y >= dock_top {
@@ -283,6 +315,21 @@ impl PhoneShell {
             // a long press that turns into a drag: the menu it would open stays shut
             self.context_menu = None;
         }
+        // in the open folder it changes places; past its edge the folder makes way for Home
+        if self.open_folder.is_some() {
+            if !self.drag_session.as_ref().is_some_and(|s| s.moved) {
+                return Task::none();
+            }
+            if let Some(i) = self.folder_slot_at(pos) {
+                let last = self.drag_session.as_ref().and_then(|s| s.folders.get(s.folder.as_ref()?)).map_or(0, |f| f.apps.len());
+                let at = DropAt::Folder(i.min(last));
+                if self.drag_session.as_ref().is_some_and(|s| s.applied != at) && self.apply_drop(at, true) {
+                    bridge::send_command(&BridgeCommand::Haptic { ms: 6 });
+                }
+                return Task::none();
+            }
+            self.open_folder = None;
+        }
         // Remove target pill at the top: only the strip it sits on, so the first row of
         // icons under it stays easy to drop onto
         let top = self.status_bar_h();
@@ -320,11 +367,15 @@ impl PhoneShell {
         }
         sess.hover = target.map(|t| (t, Instant::now()));
         let applied = sess.applied;
+        let origin = sess.origin;
         if let Some(t) = target
             && t != applied
             && self.apply_drop(t, false)
         {
             bridge::send_command(&BridgeCommand::Haptic { ms: 6 });
+        } else if matches!(applied, DropAt::Into { .. }) && target != Some(applied) {
+            // off the app it was over: no folder after all
+            self.apply_drop(origin, true);
         }
         Task::none()
     }
@@ -335,7 +386,7 @@ impl PhoneShell {
         if let Some(sess) = &self.drag_session
             && let Some((t, since)) = sess.hover
             && t != sess.applied
-            && since.elapsed() >= DISPLACE_DWELL
+            && since.elapsed() >= if matches!(t, DropAt::Into { .. }) { FOLDER_DWELL } else { DISPLACE_DWELL }
         {
             if self.apply_drop(t, true) {
                 bridge::send_command(&BridgeCommand::Haptic { ms: 10 });
@@ -391,12 +442,26 @@ impl PhoneShell {
             self.config.home_pages = sess.pages.clone();
             self.config.home_cells = sess.cells.clone();
             self.config.dock_ids = sess.dock.clone();
+            self.config.home_folders = sess.folders.clone();
             bridge::send_command(&BridgeCommand::Haptic { ms: 20 });
         } else if !moved {
             if applied != origin {
                 self.apply_drop(origin, true);
             }
             open_menu = menu;
+        } else if let Some(DropAt::Into { page, index }) = hover.filter(|t| *t != applied)
+            && !self.config_item_at(page, index).is_some_and(home::is_folder)
+        {
+            // let go over an app before the folder showed: back where it was, never a silent
+            // change (one new to Home still lands, next to it)
+            let near = match (origin, page) {
+                (DropAt::Nowhere, Some(p)) => self
+                    .config_item_at(page, index)
+                    .and_then(|id| self.config.home_cells.get(id))
+                    .map(|&(col, row)| DropAt::Cell { page: p, col, row }),
+                _ => None,
+            };
+            self.apply_drop(near.unwrap_or(origin), true);
         } else {
             // let go over taken cells before they made room: make room now
             if let Some(t) = hover
@@ -406,8 +471,19 @@ impl PhoneShell {
                 bridge::send_command(&BridgeCommand::Haptic { ms: 10 });
             }
         }
-        let removed = self.drag_session.take()
-            .filter(|s| self.drag_over_remove && s.origin != DropAt::Nowhere);
+        let session = self.drag_session.take();
+        let mut new_folder = None;
+        let mut undo = "Undo removal";
+        let removed = session.filter(|s| match s.applied {
+            _ if self.drag_over_remove => s.origin != DropAt::Nowhere,
+            DropAt::Into { page, index } => {
+                new_folder = self.commit_into(s.key.clone(), page, index);
+                undo = "Undo folder";
+                new_folder.is_some()
+            }
+            _ => false,
+        });
+        self.tidy_folders();
         self.dragging_home_icon = None;
         self.drag_pos = None;
         self.drag_over_remove = false;
@@ -422,7 +498,24 @@ impl PhoneShell {
             }
         }
         self.sync_home_gestures();
-        removed.map_or_else(Task::none, |s| self.offer_undo(s.original))
+        // (a new folder opens, its name asked for)
+        if let Some(id) = &new_folder {
+            self.show_folder(id);
+        }
+        removed.map_or_else(Task::none, |s| self.offer_undo(s.original, undo))
+    }
+
+    /// The app or folder at a place of a page (none: of the dock) of the layout without the
+    /// dragged item
+    fn config_item_at(&self, page: Option<usize>, index: usize) -> Option<&str> {
+        let sess = self.drag_session.as_ref()?;
+        match page {
+            Some(p) => match sess.pages.get(p)?.get(index)? {
+                HomeItem::App { id } => Some(id),
+                HomeItem::Widget(_) => None,
+            },
+            None => sess.dock.get(index).map(String::as_str),
+        }
     }
 
     /// Put the app picked in the App Library on `page`, in the free cell nearest `near` (or on
@@ -435,6 +528,10 @@ impl PhoneShell {
             pg.retain(|it| !matches!(it, HomeItem::App { id: x } if *x == id));
         }
         self.config.home_cells.remove(&id);
+        for f in self.config.home_folders.values_mut() {
+            f.apps.retain(|a| *a != id);
+        }
+        self.tidy_folders();
         while self.config.home_pages.len() <= page {
             self.config.home_pages.push(Vec::new());
         }

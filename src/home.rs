@@ -425,6 +425,70 @@ pub fn nearest_free(items: &[HomeItem], cells: &Cells, span: (usize, usize), nea
     best.map(|(at, _)| at)
 }
 
+/// A Home folder. On Home and in the dock it's an app item named [`FOLDER_PREFIX`]`<n>`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Folder {
+    /// What the user called it (empty: nothing under the icon)
+    pub name: String,
+    pub apps: Vec<String>,
+}
+
+pub type Folders = HashMap<String, Folder>;
+
+pub const FOLDER_PREFIX: &str = "folder:";
+
+pub fn is_folder(id: &str) -> bool {
+    id.starts_with(FOLDER_PREFIX)
+}
+
+/// The item `old` becomes `new`, in its place on Home or in the dock
+pub fn rename_item(pages: &mut [Vec<HomeItem>], cells: &mut Cells, dock: &mut [String], old: &str, new: &str) {
+    for item in pages.iter_mut().flatten() {
+        if let HomeItem::App { id } = item
+            && id == old
+        {
+            *id = new.to_owned();
+        }
+    }
+    for id in dock.iter_mut().filter(|d| *d == old) {
+        *id = new.to_owned();
+    }
+    if let Some(at) = cells.remove(old) {
+        cells.insert(new.to_owned(), at);
+    }
+}
+
+/// A folder left with one app becomes that app, an empty one goes, and so does one that is
+/// neither on Home nor in the dock. True when something changed.
+pub fn tidy_folders(folders: &mut Folders, pages: &mut [Vec<HomeItem>], cells: &mut Cells, dock: &mut Vec<String>) -> bool {
+    let mut changed = false;
+    let mut ids: Vec<String> = folders.keys().cloned().collect();
+    ids.sort();
+    for id in ids {
+        let placed = dock.contains(&id) || pages.iter().flatten().any(|it| matches!(it, HomeItem::App { id: x } if *x == id));
+        let apps = &folders[&id].apps;
+        if placed && apps.len() > 1 {
+            continue;
+        }
+        let last = apps.first().cloned().filter(|_| placed);
+        folders.remove(&id);
+        changed = true;
+        if let Some(app) = last {
+            rename_item(pages, cells, dock, &id, &app);
+        }
+    }
+    let lost = |id: &str| is_folder(id) && !folders.contains_key(id);
+    for page in pages.iter_mut() {
+        let n = page.len();
+        page.retain(|it| !matches!(it, HomeItem::App { id } if lost(id)));
+        changed |= page.len() != n;
+    }
+    let n = dock.len();
+    dock.retain(|id| !lost(id));
+    changed | (dock.len() != n)
+}
+
 /// Default first-run Home Screen: a medium clock + weather & calendar widgets, then apps
 pub fn default_pages(home_ids: &[String], next_uid: &mut u32) -> Vec<Vec<HomeItem>> {
     let mut mk = |kind, size| {
@@ -521,6 +585,27 @@ mod tests {
         assert_eq!(out["c"], (0, 0));
         assert_eq!(out["b"], (1, 0));
         assert_eq!(out["a"], (2, 0));
+    }
+
+    #[test]
+    fn folder_with_one_app_left_becomes_that_app_in_place() {
+        let mut pages = vec![vec![app("a"), app("folder:1")]];
+        let mut cells: Cells = [("a".to_owned(), (0, 0)), ("folder:1".to_owned(), (2, 1))].into();
+        let mut dock = vec!["folder:2".to_owned(), "d".to_owned(), "folder:3".to_owned()];
+        let folder = |apps: &[&str]| Folder { name: "x".into(), apps: apps.iter().map(|a| (*a).to_owned()).collect() };
+        let mut folders: Folders = [
+            ("folder:1".to_owned(), folder(&["b"])),
+            ("folder:2".to_owned(), folder(&["c", "e"])),
+            ("folder:3".to_owned(), folder(&[])),
+            ("folder:4".to_owned(), folder(&["y", "z"])),
+        ]
+        .into();
+        assert!(tidy_folders(&mut folders, &mut pages, &mut cells, &mut dock));
+        assert_eq!(pages[0], [app("a"), app("b")]);
+        assert_eq!(cells["b"], (2, 1));
+        assert_eq!(dock, ["folder:2", "d"]);
+        assert_eq!(folders.keys().collect::<Vec<_>>(), ["folder:2"]);
+        assert!(!tidy_folders(&mut folders, &mut pages, &mut cells, &mut dock));
     }
 
     #[test]

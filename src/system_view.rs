@@ -456,6 +456,7 @@ fn reset_config(old: &desktop_apps::ShellConfig) -> desktop_apps::ShellConfig {
     c.dock_ids = old.dock_ids.clone();
     c.home_pages = old.home_pages.clone();
     c.home_cells = old.home_cells.clone();
+    c.home_folders = old.home_folders.clone();
     c.next_widget_uid = old.next_widget_uid;
     c.android_apps = old.android_apps.clone();
     c.sim_numbers = old.sim_numbers.clone();

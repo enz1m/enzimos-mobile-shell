@@ -18,6 +18,8 @@ mod sheets;
 mod update;
 mod glass;
 mod icons;
+mod folders;
+pub(crate) use folders::{FolderMsg, OpenFolder};
 
 /// Gap between widget cards / icon cells
 const CELL_GAP: f32 = 10.0;
@@ -25,6 +27,8 @@ const CELL_GAP: f32 = 10.0;
 pub const HOME_PAGES_ID: &str = "home-pages";
 /// Holding over taken cells this long moves what is there out of the way (Android)
 const DISPLACE_DWELL: Duration = Duration::from_millis(280);
+/// Holding an app centred on another this long shows the folder they would make
+const FOLDER_DWELL: Duration = Duration::from_millis(350);
 /// Items that make room slide to their new cell in this long
 const SLIDE_MS: f32 = 160.0;
 
@@ -33,6 +37,10 @@ const SLIDE_MS: f32 = 160.0;
 pub(crate) enum DropAt {
     Cell { page: usize, col: usize, row: usize },
     Dock(usize),
+    /// Into the folder, or onto the app, at this place of a page (none: of the dock)
+    Into { page: Option<usize>, index: usize },
+    /// Among the apps of the folder it was picked up in
+    Folder(usize),
     /// Not on Home (yet): an icon brought from the App Library
     Nowhere,
 }
@@ -52,6 +60,9 @@ pub(crate) struct DragSession {
     pages: Vec<Vec<HomeItem>>,
     cells: home::Cells,
     dock: Vec<String>,
+    folders: home::Folders,
+    /// The folder it was picked up in
+    folder: Option<String>,
     origin: DropAt,
     /// What the layout shows now
     applied: DropAt,
@@ -347,6 +358,12 @@ impl PhoneShell {
             let rect = g.rect(pl);
             let item = &items[pl.index];
             let el: Element<'a, Message> = match item {
+                HomeItem::App { id } if home::is_folder(id) || self.folder_previewed(Some(page), pl.index).is_some() => {
+                    match self.home_folder_tile(id, page, pl.index, Size::new(rect.width, rect.height)) {
+                        Some(tile) => tile,
+                        None => continue,
+                    }
+                }
                 HomeItem::App { id } => match self.find_app(id) {
                     Some(app) => self.home_app_tile(app, id, pl.index, Size::new(rect.width, rect.height)),
                     None => continue,
@@ -510,8 +527,29 @@ impl PhoneShell {
         let pressed_dock = self.palette().overlay_pressed();
         let icon = self.dock_icon();
         let mut dock_row = row![].align_y(Alignment::Center).width(Length::Fill);
-        for dock_id in &self.config.dock_ids {
-            if let Some(app) = self.find_app(dock_id) {
+        for (i, dock_id) in self.config.dock_ids.iter().enumerate() {
+            let folder = if let Some(dragged) = self.folder_previewed(None, i) {
+                Some(self.folder_preview(dock_id, dragged, icon))
+            } else if home::is_folder(dock_id) {
+                self.folder_icon(dock_id, icon)
+            } else {
+                None
+            };
+            if let Some(face) = folder {
+                let el: Element<'a, Message> = if in_drawer {
+                    let folder = Message::Folder(FolderMsg::Open(dock_id.clone()));
+                    mouse_area(container(face).padding(2)).on_release(folder).into()
+                } else if self.dragging_home_icon.as_deref() == Some(dock_id.as_str()) && self.drag_pos.is_some() {
+                    container(self.drop_outline(Size::new(icon, icon), icon * 0.3)).padding(2).into()
+                } else {
+                    let target = PressTarget::DockIcon(dock_id.clone());
+                    mouse_area(container(face).padding(2))
+                        .on_press(Message::PressStart(target.clone()))
+                        .on_release(Message::PressRelease(target))
+                        .into()
+                };
+                dock_row = dock_row.push(container(el).width(Length::Fill).center_x(Length::Fill));
+            } else if let Some(app) = self.find_app(dock_id) {
                 let badge = self.with_notif_badge(self.home_icon(app, icon), &app.id, icon);
                 let el: Element<'a, Message> = if in_drawer {
                     let target = PressTarget::DrawerIcon(app.id.clone());
@@ -631,6 +669,10 @@ impl PhoneShell {
             layers = layers.push(self.view_edit_menu());
         }
 
+        if let Some(open) = &self.open_folder {
+            layers = layers.push(self.view_open_folder(open));
+        }
+
         // Drag mode: a "Remove" target at the top + "Done"
         if let Some(ref key) = self.dragging_home_icon {
             let over = self.drag_over_remove;
@@ -730,7 +772,7 @@ impl PhoneShell {
                     });
                     layers = layers.push(pin(lifted).x(left).y(top));
                 }
-            } else if let Some(app) = self.find_app(key) {
+            } else if self.find_app(key).is_some() || home::is_folder(key) {
                 // a little larger while held (Android lifts the icon)
                 let base = self.config.icon_size.clamp(40.0, 76.0).min(g.cell_w - 6.0);
                 let t = self.drag_session.as_ref().map_or(1., |s| (s.lifted.elapsed().as_secs_f32() / 0.11).min(1.));
@@ -740,15 +782,22 @@ impl PhoneShell {
                 let cy = tl_y + pad_top + base / 2.0;
                 let left = (cx - icon / 2.0).clamp(0.0, crate::screen::w() - icon);
                 let top = (cy - icon / 2.0).clamp(0.0, crate::screen::h() - icon);
-                layers = layers.push(pin(self.home_icon(app, icon)).x(left).y(top));
+                let face = match self.find_app(key) {
+                    Some(app) => Some(self.home_icon(app, icon)),
+                    None => self.folder_icon(key, icon),
+                };
+                if let Some(face) = face {
+                    layers = layers.push(pin(face).x(left).y(top));
+                }
             }
         }
 
         if let Some(undo) = self.home_undo.as_ref().filter(|u| u.available(self)) {
-            let action = enz_button("Undo removal", Message::UndoRemoval(undo.at))
+            let action = enz_button(undo.label, Message::UndoRemoval(undo.at))
                 .kind(ButtonKind::Accent).into_element();
-            layers = layers.push(pin(container(action).center_x(Length::Fill))
-                .y(crate::screen::h() - self.nav_inset() - 196.));
+            // (over an open folder's card)
+            let y = self.folder_card_top().map_or(crate::screen::h() - self.nav_inset() - 196., |top| top - 60.0);
+            layers = layers.push(pin(container(action).center_x(Length::Fill)).y(y));
         }
         if let Some(splash) = self.view_launch_splash() {
             layers = layers.push(splash);
@@ -865,6 +914,7 @@ pub(crate) struct Removal {
     before: HomeLayout,
     after: HomeLayout,
     at: Instant,
+    label: &'static str,
 }
 
 impl Removal {
@@ -874,6 +924,7 @@ impl Removal {
             && self.after.pages == shell.config.home_pages
             && self.after.cells == shell.config.home_cells
             && self.after.dock == shell.config.dock_ids
+            && self.after.folders == shell.config.home_folders
     }
 }
 
@@ -881,6 +932,7 @@ pub(crate) struct HomeLayout {
     pages: Vec<Vec<HomeItem>>,
     cells: home::Cells,
     dock: Vec<String>,
+    folders: home::Folders,
     page: usize,
 }
 
@@ -890,6 +942,7 @@ impl PhoneShell {
             pages: self.config.home_pages.clone(),
             cells: self.config.home_cells.clone(),
             dock: self.config.dock_ids.clone(),
+            folders: self.config.home_folders.clone(),
             page: self.page_target,
         }
     }
@@ -898,6 +951,10 @@ impl PhoneShell {
         self.config.home_pages = layout.pages;
         self.config.home_cells = layout.cells;
         self.config.dock_ids = layout.dock;
+        self.config.home_folders = layout.folders;
+        if self.open_folder.as_ref().is_some_and(|o| !self.config.home_folders.contains_key(&o.id)) {
+            self.open_folder = None;
+        }
         self.home_slide.clear();
         self.page_target = layout.page;
         self.page_pos = layout.page as f32;

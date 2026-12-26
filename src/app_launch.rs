@@ -51,6 +51,7 @@ impl PhoneShell {
         self.context_menu = None;
         self.grabbed_app = None;
         self.abort_home_drag();
+        self.close_folder();
         self.status_toast = None;
         self.sync_home_gestures();
         let (t1, t2) = if settings_app::settings_mode() {
@@ -605,6 +606,7 @@ impl PhoneShell {
                     self.context_menu = None;
                     self.grabbed_app = None;
                     self.abort_home_drag();
+                    self.close_folder();
                     self.builtin_view = BuiltinView::None;
                     self.sync_home_gestures();
                     let t1 = self.close_shade_window();
@@ -664,6 +666,9 @@ impl PhoneShell {
         if self.grabbed_app.is_some() {
             self.grabbed_app = None;
             self.sync_home_gestures();
+            return Some(Task::none());
+        }
+        if !self.shade_visible && !self.drawer_visible && self.folder_back() {
             return Some(Task::none());
         }
         if self.shade_visible {

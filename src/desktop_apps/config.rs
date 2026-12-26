@@ -68,6 +68,9 @@ pub struct ShellConfig {
     /// pinned on first layout (from the old flow layout).
     #[serde(default)]
     pub home_cells: crate::home::Cells,
+    /// The Home folders: `folder:<n>` (an app item on a page or in the dock) → its name and apps
+    #[serde(default)]
+    pub home_folders: crate::home::Folders,
     #[serde(default)]
     pub next_widget_uid: u32,
     /// Home Screen icon size in dp (desktop parity: `icon_size`)
@@ -443,6 +446,7 @@ impl Default for ShellConfig {
             hibernate_after_secs: default_hibernate_after(),
             home_pages: Vec::new(),
             home_cells: Default::default(),
+            home_folders: Default::default(),
             next_widget_uid: 0,
             icon_size: default_icon_size(),
             icon_shape: 0,

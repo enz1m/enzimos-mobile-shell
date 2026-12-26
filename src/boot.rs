@@ -112,6 +112,7 @@ impl PhoneShell {
                 page_vel: 0.0,
                 page_last: None,
                 home_sheet: None,
+                open_folder: None,
                 weather: HashMap::new(),
                 weather_pending: HashSet::new(),
                 place_search: Default::default(),

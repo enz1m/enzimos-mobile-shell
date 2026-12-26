@@ -127,7 +127,7 @@ use bridge::{
 };
 use desktop_apps::{AppIconSource, DesktopApp, ShellConfig};
 use home::{HomeItem, WidgetKind, WidgetSize};
-use home_view::{HomeSheet, WidgetOptMsg};
+use home_view::{FolderMsg, HomeSheet, WidgetOptMsg};
 use enzui_theme::{MaterialStyle, Palette};
 use enzui_widgets::badge::{BadgeSize, BadgeTone, enz_badge};
 use enzui_widgets::button::{ButtonKind, ButtonSize, enz_button, enz_filter_chip};
@@ -420,6 +420,8 @@ enum PressTarget {
     /// An app in the Home Screen dock (tap launches, long press picks it up)
     DockIcon(String),
     DrawerIcon(String),
+    /// An app in the open Home folder
+    FolderIcon(String),
     HomeEmpty,
     QsTile(control_center_view::Tile),
     Widget(u32),
@@ -540,6 +542,7 @@ struct PhoneShell {
     /// The last finger sample of a page drag (time, page position) for its velocity
     page_last: Option<(Instant, f32)>,
     home_sheet: Option<HomeSheet>,
+    open_folder: Option<home_view::OpenFolder>,
     weather: home::WeatherCache,
     weather_pending: HashSet<String>,
     /// The weather location search in the widget editor
@@ -1090,6 +1093,7 @@ impl PhoneShell {
             && self.builtin_view == BuiltinView::None
             && self.context_menu.is_none()
             && self.home_sheet.is_none()
+            && self.open_folder.is_none()
             && !self.home_edit
             && self.grabbed_app.is_none()
             && self.dragging_home_icon.is_none();
@@ -1146,6 +1150,7 @@ impl PhoneShell {
         self.notif_menu = None;
         self.grabbed_app = None;
         self.abort_home_drag();
+        self.close_folder();
         self.sync_home_gestures();
         bridge::send_command(&BridgeCommand::WmHome);
         let t1 = self.close_shade_window();

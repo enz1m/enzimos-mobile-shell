@@ -93,9 +93,13 @@ impl PhoneShell {
     /// An app icon (`size` square) with its notification count on the top-right corner (iOS);
     /// the icon unchanged when there is nothing new
     pub(crate) fn with_notif_badge<'a>(&self, icon: Element<'a, Message>, app_id: &str, size: f32) -> Element<'a, Message> {
-        let Some(&n) = self.badge_counts.get(app_id).filter(|n| **n > 0) else {
+        self.with_count_badge(icon, self.badge_counts.get(app_id).map_or(0, |n| *n as usize), size)
+    }
+
+    pub(crate) fn with_count_badge<'a>(&self, icon: Element<'a, Message>, n: usize, size: f32) -> Element<'a, Message> {
+        if n == 0 {
             return icon;
-        };
+        }
         let label = if n > 99 { "99+".to_owned() } else { n.to_string() };
         let d = (size * 0.36).clamp(17.0, 22.0);
         let w = d + (label.chars().count().saturating_sub(1)) as f32 * d * 0.42;
@@ -157,12 +161,16 @@ impl PhoneShell {
 
     /// Android's drop outline: where the dragged item will land
     pub(crate) fn drop_outline<'a>(&self, size: Size, radius: f32) -> Element<'a, Message> {
+        self.drop_outline_on(size, radius, Color::WHITE)
+    }
+
+    pub(crate) fn drop_outline_on<'a>(&self, size: Size, radius: f32, ink: Color) -> Element<'a, Message> {
         container(Space::new())
             .width(Length::Fixed(size.width))
             .height(Length::Fixed(size.height))
             .style(move |_| container::Style {
-                background: Some(Background::Color(Color::from_rgba(1.0, 1.0, 1.0, 0.18))),
-                border: Border { color: Color::from_rgba(1.0, 1.0, 1.0, 0.75), width: 2.0, radius: radius.into() },
+                background: Some(Background::Color(Color { a: 0.18, ..ink })),
+                border: Border { color: Color { a: 0.75, ..ink }, width: 2.0, radius: radius.into() },
                 ..Default::default()
             })
             .into()
@@ -170,6 +178,34 @@ impl PhoneShell {
 
     /// One app tile (icon + optional label) sized to a grid cell
     pub(crate) fn home_app_tile<'a>(&'a self, app: &'a DesktopApp, key: &str, idx: usize, cell: Size) -> Element<'a, Message> {
+        let icon = self.home_tile_icon(cell);
+        self.home_tile(self.with_notif_badge(self.home_icon(app, icon), &app.id, icon), &app.name, key, idx, cell)
+    }
+
+    fn home_tile_icon(&self, cell: Size) -> f32 {
+        self.config.icon_size.clamp(40.0, 76.0).min(cell.width - 6.0)
+    }
+
+    /// A folder's tile, or the folder the dragged app would make with the app here
+    pub(crate) fn home_folder_tile<'a>(&'a self, id: &str, page: usize, idx: usize, cell: Size) -> Option<Element<'a, Message>> {
+        let icon = self.home_tile_icon(cell);
+        if let Some(dragged) = self.folder_previewed(Some(page), idx) {
+            let size = (icon * 1.18).min(cell.width);
+            let top = ((cell.height - icon - if self.config.show_labels { 19.0 } else { 0.0 }) / 2.0 - (size - icon) / 2.0).max(0.0);
+            return Some(
+                container(self.folder_preview(id, dragged, size))
+                    .width(Length::Fixed(cell.width))
+                    .height(Length::Fixed(cell.height))
+                    .center_x(Length::Fixed(cell.width))
+                    .padding(Padding { top, ..Default::default() })
+                    .into(),
+            );
+        }
+        let name = self.config.home_folders.get(id).map_or("", |f| f.name.as_str());
+        Some(self.home_tile(self.folder_icon(id, icon)?, name, id, idx, cell))
+    }
+
+    fn home_tile<'a>(&'a self, art: Element<'a, Message>, name: &str, key: &str, idx: usize, cell: Size) -> Element<'a, Message> {
         let is_dragged = self.dragging_home_icon.as_deref() == Some(key);
         let icon = self.config.icon_size.clamp(40.0, 76.0).min(cell.width - 6.0);
         if is_dragged && self.drag_pos.is_some() {
@@ -182,15 +218,15 @@ impl PhoneShell {
                 .padding(Padding { top: (top - 4.0).max(0.0), ..Default::default() })
                 .into();
         }
-        let mut body = column![self.with_notif_badge(self.home_icon(app, icon), &app.id, icon)]
+        let mut body = column![art]
             .spacing(5)
             .align_x(Alignment::Center);
         if self.config.show_labels {
             let max_chars = ((cell.width / 7.0) as usize).max(6);
-            let name: String = if app.name.chars().count() > max_chars {
-                format!("{}…", app.name.chars().take(max_chars - 1).collect::<String>())
+            let name: String = if name.chars().count() > max_chars {
+                format!("{}…", name.chars().take(max_chars - 1).collect::<String>())
             } else {
-                app.name.clone()
+                name.to_owned()
             };
             body = body.push(wallpaper_label(name, 11.5));
         }
@@ -226,7 +262,7 @@ impl PhoneShell {
         } else {
             tile.into()
         };
-        let target = PressTarget::HomeIcon(app.id.clone());
+        let target = PressTarget::HomeIcon(key.to_owned());
         mouse_area(jig)
             .on_press(Message::PressStart(target.clone()))
             .on_release(Message::PressRelease(target))

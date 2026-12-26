@@ -3,9 +3,9 @@
 use super::*;
 
 impl PhoneShell {
-    pub(super) fn offer_undo(&mut self, before: HomeLayout) -> Task<Message> {
+    pub(super) fn offer_undo(&mut self, before: HomeLayout, label: &'static str) -> Task<Message> {
         let at = Instant::now();
-        self.home_undo = Some(Removal { before, after: self.home_layout(), at });
+        self.home_undo = Some(Removal { before, after: self.home_layout(), at, label });
         Task::perform(async { tokio::time::sleep(Duration::from_secs(5)).await }, move |_| Message::ExpireRemoval(at))
     }
 
@@ -133,7 +133,7 @@ impl PhoneShell {
                 // the widget's cells stay empty (Android): nothing else moves
                 self.normalize_home();
                 self.sync_home_gestures();
-                self.offer_undo(before)
+                self.offer_undo(before, "Undo removal")
             }
             Message::WidgetResizeStart(uid, rect) => {
                 self.widget_resize = Some((uid, rect, None, Point::ORIGIN));
@@ -259,9 +259,13 @@ impl PhoneShell {
                 for pg in self.config.home_pages.iter_mut() {
                     pg.retain(|it| it.key() != key);
                 }
+                for f in self.config.home_folders.values_mut() {
+                    f.apps.retain(|a| *a != key);
+                }
+                self.tidy_folders();
                 bridge::send_command(&BridgeCommand::Haptic { ms: 14 });
                 self.normalize_home();
-                self.offer_undo(before)
+                self.offer_undo(before, "Undo removal")
             }
             Message::EditHomeScreen => {
                 self.context_menu = None;
@@ -427,6 +431,15 @@ impl PhoneShell {
             async { futures::join!(crate::phone_api::contacts(), crate::phone_api::call_history()) },
             |(c, l)| Message::PeopleLoaded(c, l),
         )
+    }
+
+    /// Folders with fewer than two apps left dissolve
+    pub(super) fn tidy_folders(&mut self) {
+        let c = &mut self.config;
+        home::tidy_folders(&mut c.home_folders, &mut c.home_pages, &mut c.home_cells, &mut c.dock_ids);
+        if self.open_folder.as_ref().is_some_and(|o| !self.config.home_folders.contains_key(&o.id)) {
+            self.open_folder = None;
+        }
     }
 
     pub(crate) fn normalize_home(&mut self) {

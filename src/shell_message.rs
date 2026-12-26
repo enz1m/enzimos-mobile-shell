@@ -445,6 +445,7 @@ pub(crate) enum Message {
     ExitHomeEdit,
     ToggleEditMenu,
     RemoveHomeItem(String),
+    Folder(crate::home_view::FolderMsg),
     UndoRemoval(Instant),
     ExpireRemoval(Instant),
     /// A website shortcut (`enzim-web-…`): removed from Home and deleted

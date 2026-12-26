@@ -297,7 +297,7 @@ fn installed(id: &str) -> bool {
 /// replacement is already there). True when something changed.
 fn migrate_replaced(cfg: &mut ShellConfig) -> bool {
     let mut changed = false;
-    let mut on_home: HashSet<String> = HashSet::new();
+    let mut on_home: HashSet<String> = cfg.home_folders.values().flat_map(|f| f.apps.iter().cloned()).collect();
     for page in &cfg.home_pages {
         for item in page {
             if let crate::home::HomeItem::App { id } = item {
@@ -322,6 +322,14 @@ fn migrate_replaced(cfg: &mut ShellConfig) -> bool {
             true
         });
     }
+    for folder in cfg.home_folders.values_mut() {
+        folder.apps.retain_mut(|id| {
+            let Some(new) = replacement_for(id) else { return true };
+            changed = true;
+            *id = new.to_owned();
+            on_home.insert(id.clone())
+        });
+    }
     let mut dock: Vec<String> = Vec::new();
     for id in &cfg.dock_ids {
         let id = match replacement_for(id) {
@@ -336,7 +344,7 @@ fn migrate_replaced(cfg: &mut ShellConfig) -> bool {
         }
     }
     cfg.dock_ids = dock;
-    changed
+    changed | crate::home::tidy_folders(&mut cfg.home_folders, &mut cfg.home_pages, &mut cfg.home_cells, &mut cfg.dock_ids)
 }
 
 pub fn scan_desktop_apps() -> Vec<DesktopApp> {

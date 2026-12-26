@@ -257,6 +257,7 @@ impl PhoneShell {
             | Message::SetFloatingNav(_)
             | Message::SetThemeMode(_)
             | Message::SetAppScale(..)) => self.handle_home(m),
+            Message::Folder(m) => self.update_folder(m),
             Message::MusicTick => self.query_media(),
             Message::MusicLoaded(np) => {
                 // media playing keeps its app running in the background

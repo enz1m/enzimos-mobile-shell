@@ -113,6 +113,26 @@ impl PhoneShell {
                 .width(Length::Fill)
                 .into()
             }
+            ContextMenu::AppInfo(id) if home::is_folder(id) => {
+                let name = self.config.home_folders.get(id).map(|f| f.name.as_str()).filter(|n| !n.is_empty()).unwrap_or("Folder");
+                let in_dock = self.config.dock_ids.iter().any(|d| d == id);
+                column![
+                    container(text(name).size(15.0).color(p.text)).padding([6, 8]),
+                    container(enz_divider().into_element()).padding([2, 6]),
+                    menu_item("folder-open", "Open", p.text, Message::Folder(FolderMsg::Open(id.clone()))),
+                    menu_item("pencil", "Rename", p.text, Message::Folder(FolderMsg::Rename(id.clone()))),
+                    menu_item(
+                        "circle-x",
+                        if in_dock { "Remove from Dock" } else { "Remove from Home" },
+                        p.danger,
+                        Message::RemoveHomeItem(id.clone()),
+                    ),
+                    menu_item("layout-grid", "Edit Home Screen", p.text, Message::EnterHomeEdit),
+                ]
+                .spacing(2)
+                .width(Length::Fill)
+                .into()
+            }
             ContextMenu::AppInfo(id) => {
                 // Android's long-press menu: open, take it off Home / the dock, edit Home
                 let in_dock = self.config.dock_ids.iter().any(|d| d == id);

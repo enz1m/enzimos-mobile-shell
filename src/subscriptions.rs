@@ -128,6 +128,7 @@ impl PhoneShell {
         if self.builtin_view == BuiltinView::None
             && !self.locked
             && self.home_sheet.is_none()
+            && self.open_folder.is_none()
             && self.page_drag.is_none()
             && self.widget_drag_candidate.is_none()
             && !(self.press_hold.is_some() && !self.long_press_fired)
@@ -203,6 +204,7 @@ impl PhoneShell {
             subs.push(iced::time::every(Duration::from_millis(60)).map(|_| Message::JiggleTick));
         }
         if !self.home_slide.is_empty()
+            || self.folder_opening()
             || (!self.config.reduce_motion && self.drag_session.as_ref().is_some_and(|s| s.lifted.elapsed().as_millis() < 110))
         {
             subs.push(iced::window::frames().map(|_| Message::HomeSlideTick));
