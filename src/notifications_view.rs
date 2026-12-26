@@ -553,6 +553,11 @@ impl PhoneShell {
                     }
                     close_hud
                 }
+                Message::ToggleBanner => {
+                    self.banner.expanded = !self.banner.expanded;
+                    self.banner_drag = None;
+                    Task::none()
+                }
                 Message::ToggleCard(key) => {
                     self.expanded_card = (self.expanded_card.as_ref() != Some(&key)).then_some(key);
                     Task::none()

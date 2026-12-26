@@ -210,6 +210,7 @@ pub(crate) enum Message {
     BannerHeight(f32),
     BannerCancel,
     ToggleCard(String),
+    ToggleBanner,
     BannerUp,
     /// The banner's action button (notification id, action key)
     HeadsUpAction(u32, String),

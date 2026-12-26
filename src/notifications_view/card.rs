@@ -79,11 +79,23 @@ impl PhoneShell {
             data.title
         };
         let show_app = !data.app.trim().eq_ignore_ascii_case(title.trim());
-        let mut head = row![
-            copy(title, 16., p.text, if data.expanded { 0 } else { 2 }, true),
+        let mut head = if banner {
+            row![
+                copy(if show_app { data.app.clone() } else { String::new() }, 12., muted, 1, false),
+                text(data.time).size(12.).color(muted),
+                button(enz_icon(if data.expanded { "chevron-up" } else { "chevron-down" })
+                    .size(17.).tint(muted).into_element())
+                    .padding([5, 8])
+                    .style(|_, _| button::Style::default())
+                    .on_press(Message::ToggleBanner),
+            ].align_y(Alignment::Center).spacing(6)
+        } else {
+            row![
+            copy(title.clone(), 16., p.text, if data.expanded { 0 } else { 2 }, true),
             text(data.time).size(12.).color(muted),
         ]
-        .spacing(6);
+        .spacing(6)
+        };
         if let Some(key) = data.toggle {
             let arrow = if data.expanded {
                 "chevron-up"
@@ -98,7 +110,9 @@ impl PhoneShell {
             );
         }
         let mut content = column![head].spacing(2).width(Length::Fill);
-        if show_app {
+        if banner {
+            content = content.push(copy(title, 16., p.text, if data.expanded { 0 } else { 4 }, true));
+        } else if show_app {
             content = content.push(copy(data.app, 12., muted, 1, false));
         }
         if !data.body.trim().is_empty() {
