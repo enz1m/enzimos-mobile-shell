@@ -127,7 +127,7 @@ impl PhoneShell {
         // A resize-only sensor also reports growth when both ends are offscreen.
         let page = iced::widget::sensor(page)
             .on_resize(|s| Message::ShadeScrollMetrics(Some(s.height), None));
-        let body = iced::widget::sensor(mobile_scroll(page).height(Length::Shrink))
+        let body = iced::widget::sensor(mobile_scroll(page).id(iced::widget::Id::new("shade-list")).height(Length::Shrink))
             .on_resize(|s| Message::ShadeScrollMetrics(None, Some(s.height)));
         // Reserve the handle row outside the scroll viewport. Short pages leave a
         // real button on the empty backdrop, so a cancelled drag never taps through.
@@ -138,10 +138,10 @@ impl PhoneShell {
 
         let dismiss_scrim = container(
             container(Space::new())
-                .width(Length::Fixed(40.0))
-                .height(Length::Fixed(4.0))
+                .width(Length::Fixed(48.0))
+                .height(Length::Fixed(5.0))
                 .style(move |_| container::Style {
-                    background: Some(Background::Color(p.border_strong)),
+                    background: Some(Background::Color(p.text_muted)),
                     border: Border {
                         radius: 3.0.into(),
                         ..Default::default()
@@ -150,7 +150,7 @@ impl PhoneShell {
                 }),
         )
         .padding(Padding {
-            top: 14.0,
+            top: 17.0,
             right: 0.0,
             bottom: 0.0,
             left: 0.0,
@@ -163,7 +163,7 @@ impl PhoneShell {
         if !combined {
             shade_col = shade_col.push(container(seg_bar).width(Length::Fill).center_x(Length::Fill));
         }
-        shade_col = shade_col.push(body).push(dismiss_scrim.height(Length::Fixed(18.0)));
+        shade_col = shade_col.push(body).push(dismiss_scrim.height(Length::Fixed(34.0)));
         // an Android notification's reply being written: the field at the bottom, above the
         // keyboard (the cards would be under it)
         if let Some((key, _, _, draft)) = &self.notif_reply {

@@ -365,6 +365,11 @@ impl PhoneShell {
                             self.sync_shade_dismiss();
                             Task::none()
                         }
+                        "shade_hidden" => iced::widget::operation::snap_to(
+                            iced::widget::Id::new("shade-list"),
+                            iced::widget::operation::RelativeOffset::START,
+                            iced::widget::operation::Animation::Instant,
+                        ),
                         "shade_opened" => {
                             self.press_hold = None;
                             self.press_origin = None;

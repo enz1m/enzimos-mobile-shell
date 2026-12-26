@@ -199,7 +199,7 @@ impl PhoneShell {
         let y = if page_fits(self.shade_scroll) {
             0.0
         } else {
-            crate::screen::h() - (NAV_BAR_H + 8.0 + 18.0 + 14.0)
+            crate::screen::h() - (NAV_BAR_H + 8.0 + 48.0)
         };
         bridge::send_command(&BridgeCommand::SetShadeDismissFrom { y, tabs: !self.config.cc_notifications_below });
     }
