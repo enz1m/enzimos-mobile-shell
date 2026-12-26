@@ -158,6 +158,14 @@ impl PhoneShell {
                 m.stores = stores;
                 m.apks = apks;
                 m.loading = false;
+                // an app just installed from here goes among the apps, where one looks for it
+                if let Some(pkg) = m.installed_now.take()
+                    && let Some(a) = m.apps.iter().find(|a| a.package == pkg)
+                    && !self.config.android_apps.iter().any(|(c, _)| same_package(c, &a.component))
+                {
+                    let (component, label) = (a.component.clone(), a.label.clone());
+                    return self.update_android(AndroidMsg::Toggle(component, label));
+                }
             }
             AndroidMsg::Select(pkg) => {
                 let m = &mut self.android_manage;
@@ -209,14 +217,29 @@ impl PhoneShell {
             AndroidMsg::InstallApk(path) => {
                 let m = &mut self.android_manage;
                 m.busy = true;
-                m.status = Some((true, format!("Installing {}…", path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())));
-                return install_task(path);
+                let key = path.to_string_lossy().into_owned();
+                m.row_status = Some((key.clone(), true, "Installing…".into()));
+                return install_task(path, key);
             }
             AndroidMsg::InstallStore(which) => {
                 let m = &mut self.android_manage;
                 m.busy = true;
-                m.status = Some((true, format!("Downloading {}…", if which == "fdroid" { "F-Droid" } else { "Aurora Store" })));
+                m.row_status = Some((which.to_owned(), true, "Downloading and installing…".into()));
                 return install_store_task(which);
+            }
+            AndroidMsg::Installed(key, r) => {
+                let m = &mut self.android_manage;
+                m.busy = false;
+                m.row_status = match r {
+                    Ok(pkg) => {
+                        m.installed_now = Some(pkg.clone());
+                        m.installed.insert(key.clone(), pkg);
+                        Some((key, true, "Installed".into()))
+                    }
+                    Err(e) => Some((key, false, format!("Didn't work: {e}"))),
+                };
+                self.all_apps = desktop_apps::scan_desktop_apps();
+                return load_manage_task();
             }
             AndroidMsg::Done(what, r) => {
                 let m = &mut self.android_manage;
@@ -417,6 +440,18 @@ impl PhoneShell {
                 .into_element()
         };
         let busy = st.busy;
+        // a row's line while its app installs and after, in place of its description
+        let line = |key: &str, usual: &str| -> (String, bool) {
+            match &st.row_status {
+                Some((k, ok, msg)) if k == key => (msg.clone(), *ok),
+                _ => (usual.to_owned(), true),
+            }
+        };
+        // "Open" for an installed app that has a screen, "Install" for one that isn't there
+        let open = |pkg: &str| -> Option<Element<'_, Message>> {
+            let a = st.apps.iter().find(|a| a.package == pkg && a.enabled)?;
+            Some(action("Open", AndroidMsg::OpenApp(a.component.clone()), false))
+        };
         match &st.stores {
             Some(s) if s.play_store => {
                 stores.push(self.android_row(
@@ -433,30 +468,37 @@ impl PhoneShell {
                 ));
             }
             Some(s) => {
-                stores.push(self.android_row(
+                stores.push(self.android_status_row(
                     "package",
                     "F-Droid",
-                    "Free and open-source apps".into(),
-                    (!s.fdroid).then(|| action("Install", AndroidMsg::InstallStore("fdroid"), busy)),
+                    line("fdroid", "Free and open-source apps"),
+                    if s.fdroid { open("org.fdroid.fdroid") } else { Some(action("Install", AndroidMsg::InstallStore("fdroid"), busy)) },
                 ));
-                stores.push(self.android_row(
+                stores.push(self.android_status_row(
                     "shopping-bag",
                     "Aurora Store",
-                    "Apps from Google Play, no Google account needed".into(),
-                    (!s.aurora).then(|| action("Install", AndroidMsg::InstallStore("aurora"), busy)),
+                    line("aurora", "Apps from Google Play, no Google account needed"),
+                    if s.aurora { open("com.aurora.store") } else { Some(action("Install", AndroidMsg::InstallStore("aurora"), busy)) },
                 ));
             }
             None => stores.push(self.android_row("loader", "Checking…", String::new(), None)),
         }
         if let Some(s) = &st.stores {
-            let micro = if s.play_services {
-                "Not needed: Google Play services are installed"
+            let (usual, act) = if s.play_services {
+                ("Not needed: Google Play services are installed", None)
+            } else if s.microg && s.microg_accepted {
+                ("Stands in for Google Play services. Open it to turn on push messages", open(MICROG))
+            } else if s.microg {
+                ("Installed, but this Android build doesn't let it stand in for Google", open(MICROG))
             } else if s.signature_spoofing {
-                "Can be installed from microg.org (F-Droid repository)"
+                (
+                    "Lets apps that need Google Play services work without Google's (about 110 MB)",
+                    Some(action("Install", AndroidMsg::InstallStore("microg"), busy)),
+                )
             } else {
-                "Needs signature spoofing, which this Android build doesn't support"
+                ("Needs signature spoofing, which this Android build doesn't support", None)
             };
-            stores.push(self.android_row("cpu", "microG", micro.into(), None));
+            stores.push(self.android_status_row("cpu", "microG", line("microg", usual), act));
         }
         page = page.push(self.hub_group(stores));
 
@@ -468,12 +510,12 @@ impl PhoneShell {
             let mut rows: Vec<Element<'_, Message>> = Vec::new();
             for a in &st.apks {
                 let sub = format!("{} · {}", a.folder, human_size(a.size));
-                rows.push(self.android_row(
-                    "package",
-                    &a.name,
-                    sub,
-                    Some(action("Install", AndroidMsg::InstallApk(a.path.clone()), busy)),
-                ));
+                let key = a.path.to_string_lossy();
+                let act = match st.installed.get(key.as_ref()).and_then(|pkg| open(pkg)) {
+                    Some(open) => open,
+                    None => action("Install", AndroidMsg::InstallApk(a.path.clone()), busy),
+                };
+                rows.push(self.android_status_row("package", &a.name, line(&key, &sub), Some(act)));
             }
             page = page.push(self.hub_group(rows));
         }
@@ -497,10 +539,15 @@ impl PhoneShell {
 
     /// A row with a glyph, a title / subtitle and an optional action on the right
     fn android_row<'a>(&self, icon: &'a str, title: &str, sub: String, act: Option<Element<'a, Message>>) -> Element<'a, Message> {
+        self.android_status_row(icon, title, (sub, true), act)
+    }
+
+    /// … whose subtitle can be a failure (false: in the danger colour)
+    fn android_status_row<'a>(&self, icon: &'a str, title: &str, (sub, ok): (String, bool), act: Option<Element<'a, Message>>) -> Element<'a, Message> {
         let p = self.palette();
         let mut r = row![
             container(enz_icon(icon).size(19.0).tint(Color { a: 0.88, ..p.text }).into_element()).center_x(Length::Fixed(26.0)),
-            column![text(title.to_owned()).size(15.5).color(p.text), text(sub).size(12.5).color(p.text_muted)]
+            column![text(title.to_owned()).size(15.5).color(p.text), text(sub).size(12.5).color(if ok { p.text_muted } else { p.danger })]
                 .spacing(1)
                 .width(Length::Fill),
         ]
@@ -590,6 +637,9 @@ impl PhoneShell {
 /// Play Store's launcher activity (opened in the Android frame)
 const PLAY_STORE: &str = "com.android.vending/.AssetBrowserActivity";
 const FDROID_APK: &str = "https://f-droid.org/F-Droid.apk";
+/// microG's own F-Droid repository (LineageOS accepts the builds signed there), and its services
+const MICROG_REPO: &str = "https://microg.org/fdroid/repo";
+const MICROG: &str = "com.google.android.gms";
 
 /// "pkg/.Act" and "pkg/pkg.Act" name the same activity
 fn full_component(c: &str) -> String {
@@ -637,6 +687,12 @@ pub struct StoreState {
     pub aurora: bool,
     #[serde(default)]
     pub signature_spoofing: bool,
+    /// microG's services and companion are installed …
+    #[serde(default)]
+    pub microg: bool,
+    /// … and Android shows apps Google's signature for it
+    #[serde(default)]
+    pub microg_accepted: bool,
 }
 
 /// An .apk in the shared folders
@@ -660,6 +716,12 @@ pub struct AndroidManage {
     pub confirm_uninstall: Option<(String, Instant)>,
     /// (ok, message) of the last action
     pub status: Option<(bool, String)>,
+    /// What an install says in its own row: (the row: a store or an .apk's path, ok, text)
+    pub row_status: Option<(String, bool, String)>,
+    /// The packages installed from here, by row
+    pub installed: std::collections::HashMap<String, String>,
+    /// … the last one, until the reloaded list has it
+    pub installed_now: Option<String>,
 }
 
 /// .apk files in ~/Downloads and ~/Documents (and one folder down), newest first
@@ -718,54 +780,86 @@ pub(crate) fn load_manage_task() -> Task<Message> {
     )
 }
 
-/// Install an .apk from the shared folders (`pm install -r`, as root on the Android side)
-fn install_task(path: std::path::PathBuf) -> Task<Message> {
-    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+/// Install an .apk from the shared folders (`pm install -r`, as root on the Android side): the
+/// package it brought
+fn install_apk(path: &std::path::Path) -> Result<String, String> {
+    let Some(android) = crate::storage_sync::to_android(path) else {
+        return Err("only files in Downloads / Documents can be installed".to_owned());
+    };
+    let reply = bridge::service(serde_json::json!({ "op": "apps.install", "path": android }), Duration::from_secs(300));
+    let package = reply.as_ref().and_then(|v| v.get("package")?.as_str()).unwrap_or("").to_owned();
+    reply_result(reply).map(|_| package)
+}
+
+fn install_task(path: std::path::PathBuf, key: String) -> Task<Message> {
     Task::perform(
         async move {
-            tokio::task::spawn_blocking(move || {
-                let Some(android) = crate::storage_sync::to_android(&path) else {
-                    return Err("only files in Downloads / Documents can be installed".to_owned());
-                };
-                reply_result(bridge::service(serde_json::json!({ "op": "apps.install", "path": android }), Duration::from_secs(300)))
-            })
-            .await
-            .unwrap_or_else(|e| Err(e.to_string()))
+            tokio::task::spawn_blocking(move || install_apk(&path)).await.unwrap_or_else(|e| Err(e.to_string()))
         },
-        move |r| Message::Android(AndroidMsg::Done(format!("Installed {name}"), r)),
+        move |r| Message::Android(AndroidMsg::Installed(key.clone(), r)),
     )
 }
 
-/// Download a store's .apk from f-droid.org into ~/Downloads, then install it
+fn curl(args: &[&str]) -> Result<Vec<u8>, String> {
+    let o = std::process::Command::new("curl").args(["-fsSL", "--max-time", "900"]).args(args).output().map_err(|e| e.to_string())?;
+    if o.status.success() { Ok(o.stdout) } else { Err("download failed (no internet?)".to_owned()) }
+}
+
+/// Download `url` into ~/Downloads (which Android's side can read), install it and remove the file
+fn fetch_and_install(url: &str, name: &str, sha256: Option<&str>) -> Result<String, String> {
+    let file = std::path::PathBuf::from(crate::paths::in_home(&format!("Downloads/{name}")));
+    let path = file.to_string_lossy().into_owned();
+    let r = curl(&["-o", &path, url]).and_then(|_| {
+        if let Some(want) = sha256 {
+            let out = std::process::Command::new("sha256sum").arg(&file).output().map_err(|e| e.to_string())?;
+            if String::from_utf8_lossy(&out.stdout).split_whitespace().next() != Some(want) {
+                return Err("the download was damaged: try again".to_owned());
+            }
+        }
+        install_apk(&file)
+    });
+    let _ = std::fs::remove_file(&file);
+    r
+}
+
+/// The newest build of `package` in an F-Droid repository's index (index-v1): its file and SHA-256
+fn newest_build(index: &serde_json::Value, package: &str) -> Option<(String, String)> {
+    let build = index.get("packages")?.get(package)?.as_array()?.iter().max_by_key(|b| b.get("versionCode").and_then(|c| c.as_u64()))?;
+    let name = build.get("apkName")?.as_str()?;
+    let sha256 = (build.get("hashType")?.as_str()? == "sha256").then(|| build.get("hash")?.as_str())??;
+    (!name.contains('/')).then(|| (name.to_owned(), sha256.to_owned()))
+}
+
+/// microG from its own repository: the services, and the companion that stands in for Play Store
+fn install_microg() -> Result<String, String> {
+    let index: serde_json::Value =
+        serde_json::from_slice(&curl(&[&format!("{MICROG_REPO}/index-v1.json")])?).map_err(|_| "microg.org didn't answer".to_owned())?;
+    for package in [MICROG, "com.android.vending"] {
+        let (name, sha256) = newest_build(&index, package).ok_or("microg.org has no build of it")?;
+        fetch_and_install(&format!("{MICROG_REPO}/{name}"), &name, Some(&sha256))?;
+    }
+    Ok(MICROG.to_owned())
+}
+
+/// Download a store's (or microG's) .apk and install it
 fn install_store_task(which: &'static str) -> Task<Message> {
     Task::perform(
         async move {
-            tokio::task::spawn_blocking(move || -> Result<String, String> {
-                let curl = |args: &[&str]| -> Result<std::process::Output, String> {
-                    std::process::Command::new("curl").args(["-fsSL", "--max-time", "300"]).args(args).output().map_err(|e| e.to_string())
-                };
-                let (url, file) = match which {
-                    "fdroid" => (FDROID_APK.to_owned(), crate::paths::in_home("Downloads/F-Droid.apk").to_string_lossy().into_owned()),
-                    _ => {
-                        // the version F-Droid suggests now
-                        let o = curl(&["https://f-droid.org/api/v1/packages/com.aurora.store"])?;
-                        let v: serde_json::Value = serde_json::from_slice(&o.stdout).map_err(|_| "F-Droid didn't answer".to_owned())?;
-                        let code = v.get("suggestedVersionCode").and_then(|c| c.as_u64()).ok_or("no Aurora Store version found")?;
-                        (format!("https://f-droid.org/repo/com.aurora.store_{code}.apk"), crate::paths::in_home("Downloads/AuroraStore.apk").to_string_lossy().into_owned())
-                    }
-                };
-                let o = curl(&["-o", &file, &url])?;
-                if !o.status.success() {
-                    let _ = std::fs::remove_file(&file);
-                    return Err("download failed (no internet?)".to_owned());
+            tokio::task::spawn_blocking(move || match which {
+                "microg" => install_microg(),
+                "fdroid" => fetch_and_install(FDROID_APK, "F-Droid.apk", None),
+                _ => {
+                    // the version F-Droid suggests now
+                    let v: serde_json::Value = serde_json::from_slice(&curl(&["https://f-droid.org/api/v1/packages/com.aurora.store"])?)
+                        .map_err(|_| "F-Droid didn't answer".to_owned())?;
+                    let code = v.get("suggestedVersionCode").and_then(|c| c.as_u64()).ok_or("no Aurora Store version found")?;
+                    fetch_and_install(&format!("https://f-droid.org/repo/com.aurora.store_{code}.apk"), "AuroraStore.apk", None)
                 }
-                let android = crate::storage_sync::to_android(std::path::Path::new(&file)).ok_or("Downloads isn't linked")?;
-                reply_result(bridge::service(serde_json::json!({ "op": "apps.install", "path": android }), Duration::from_secs(300)))
             })
             .await
             .unwrap_or_else(|e| Err(e.to_string()))
         },
-        move |r| Message::Android(AndroidMsg::Done(format!("Installed {}", if which == "fdroid" { "F-Droid" } else { "Aurora Store" }), r)),
+        move |r| Message::Android(AndroidMsg::Installed(which.to_owned(), r)),
     )
 }
 
@@ -801,10 +895,28 @@ pub enum AndroidMsg {
     Uninstall(String),
     InstallApk(std::path::PathBuf),
     InstallStore(&'static str),
-    /// (what succeeded, result) of an install / change; reloads the page
+    /// (its row, the package or why not) of an install; reloads the page
+    Installed(String, Result<String, String>),
+    /// (what succeeded, result) of a change; reloads the page
     Done(String, Result<String, String>),
     /// A tap on an Android notification: (Android key, app name)
     NotifTap(String, String),
     /// … with the launchable apps fetched
     NotifTapWith(String, String, Vec<bridge::AndroidAppEntry>),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn newest_build_is_the_highest_version() {
+        let index = serde_json::json!({ "packages": { "a.b": [
+            { "versionCode": 9, "apkName": "a.b-9.apk", "hash": "09", "hashType": "sha256" },
+            { "versionCode": 12, "apkName": "a.b-12.apk", "hash": "12", "hashType": "sha256" },
+        ], "c.d": [{ "versionCode": 1, "apkName": "../x.apk", "hash": "1", "hashType": "sha256" }] } });
+        assert_eq!(newest_build(&index, "a.b"), Some(("a.b-12.apk".into(), "12".into())));
+        assert_eq!(newest_build(&index, "c.d"), None);
+        assert_eq!(newest_build(&index, "e.f"), None);
+    }
 }
