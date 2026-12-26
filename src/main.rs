@@ -759,6 +759,7 @@ struct PhoneShell {
     notif_toggled_at: Option<Instant>,
     /// Android notifications already seen (history records each once)
     seen_android_notifs: HashSet<String>,
+    system_notices: std::collections::HashMap<String, (String, String)>,
     /// The first Android notification list after a start has been taken in (later new ones get banners)
     android_notifs_primed: bool,
     /// Settings: notification history, re-read when the file changes

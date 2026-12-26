@@ -252,6 +252,7 @@ impl PhoneShell {
                 notif_expand_anim: None,
                 notif_toggled_at: None,
                 seen_android_notifs: HashSet::new(),
+                system_notices: Default::default(),
                 android_notifs_primed: false,
                 notif_history_cache: Default::default(),
                 pending_night_temp: None,

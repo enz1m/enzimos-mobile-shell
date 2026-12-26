@@ -127,6 +127,18 @@ impl PhoneShell {
                             self.android_notifs_primed = true;
                             let now_s = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
                             for n in &hw.notifications {
+                                // A radio reconnect can repost the same status with a new timestamp.
+                                // Keep the live card, but only interrupt for changes to that status.
+                                if matches!(n.package().as_str(), "android" | "com.android.phone" | "com.android.systemui" | "com.android.shell")
+                                    && !n.key.is_empty()
+                                {
+                                    let content = (n.title.clone(), n.text.clone());
+                                    if self.system_notices.get(&n.key) == Some(&content) {
+                                        continue;
+                                    }
+                                    if self.system_notices.len() >= 128 { self.system_notices.clear(); }
+                                    self.system_notices.insert(n.key.clone(), content);
+                                }
                                 let key = format!("{}|{}|{}|{}", n.app, n.title, n.text, n.when);
                                 if self.seen_android_notifs.insert(key) {
                                     let (app, icon) = notifications::humanize_app(&n.app);
