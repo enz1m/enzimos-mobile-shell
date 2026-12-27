@@ -204,6 +204,11 @@ pub enum Picker {
     Minute,
 }
 
+/// A light tick for each value a turning number passes
+fn tick() {
+    crate::bridge::send_command(&crate::bridge::BridgeCommand::Haptic { ms: 8 });
+}
+
 /// The Clock app's state
 #[derive(Debug, Default)]
 pub struct ClockState {
@@ -234,6 +239,9 @@ pub enum ClockMsg {
     CloseEdit,
     Hour(i32),
     Minute(i32),
+    /// A number turned under the finger by this many steps (the timer's seconds go by 5)
+    Turn(Picker, i32),
+    TimerTurn(Picker, i32),
     SetMinute(u32),
     SetHour(u32),
     Pick(Option<Picker>),
@@ -410,6 +418,25 @@ impl PhoneShell {
                 if let Some(e) = c.edit.as_mut() {
                     e.minute = (e.minute as i32 + d).rem_euclid(60) as u32;
                 }
+            }
+            ClockMsg::Turn(which, d) => {
+                tick();
+                return self.update_clock(match which {
+                    Picker::Hour => ClockMsg::Hour(d),
+                    Picker::Minute => ClockMsg::Minute(d),
+                });
+            }
+            ClockMsg::TimerTurn(which, d) => {
+                let before = c.timer_set;
+                let adjust = match which {
+                    Picker::Hour => ClockMsg::TimerAdjust(d, 0),
+                    Picker::Minute => ClockMsg::TimerAdjust(0, d * 5),
+                };
+                let task = self.update_clock(adjust);
+                if self.clock.timer_set != before {
+                    tick();
+                }
+                return task;
             }
             ClockMsg::SetMinute(m) => {
                 if let Some(e) = c.edit.as_mut() {

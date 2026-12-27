@@ -62,6 +62,7 @@ mod mobile_view;
 mod apn;
 mod music;
 mod phone_api;
+mod number_wheel;
 mod pill_slider;
 mod settings_app;
 mod shell_style;

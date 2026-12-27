@@ -1,6 +1,7 @@
 //! Clock's screens: the tabs, alarm list and editor, world clock, timer, stopwatch, and the ringing screen
 
 use super::*;
+use crate::number_wheel::number_wheel;
 use iced::widget::{button, column, container, row, text, text_input};
 
 impl PhoneShell {
@@ -177,19 +178,28 @@ impl PhoneShell {
                 })
                 .into()
         };
-        let shown_h = if h24 { e.hour } else if e.hour % 12 == 0 { 12 } else { e.hour % 12 };
+        let shown = |hour: u32| match hour % 24 {
+            h if h24 => h,
+            h if h % 12 == 0 => 12,
+            h => h % 12,
+        };
         let picker = self.clock.picker;
-        let digits = |v: String, which: Picker| -> Element<'a, Message> {
+        let still = self.config.reduce_motion;
+        let digits = |v: [u32; 3], which: Picker| -> Element<'a, Message> {
             let on = picker == Some(which);
             let ink = if on { p.accent } else { p.text };
             let wash = Color { a: if on { 0.14 } else { 0.0 }, ..p.accent };
-            button(
-                container(text(v).size(72.0).color(ink).font(iced::Font { weight: iced::font::Weight::Light, ..iced::Font::DEFAULT }))
-                    .center_x(Length::Fixed(110.0)),
+            let label = |v: u32| {
+                container(text(format!("{v:02}")).size(72.0).color(ink).font(iced::Font { weight: iced::font::Weight::Light, ..iced::Font::DEFAULT }))
+                    .center_x(Length::Fixed(110.0))
+                    .into()
+            };
+            container(
+                number_wheel(v.map(label), move |steps| Message::Clock(ClockMsg::Turn(which, steps)))
+                    .on_tap(Message::Clock(ClockMsg::Pick(Some(which))))
+                    .still(still),
             )
-            .on_press(Message::Clock(ClockMsg::Pick(Some(which))))
-            .padding([0, 0])
-            .style(move |_, _| button::Style {
+            .style(move |_| container::Style {
                 background: Some(Background::Color(wash)),
                 border: Border { radius: 20.0.into(), ..Default::default() },
                 ..Default::default()
@@ -197,9 +207,9 @@ impl PhoneShell {
             .into()
         };
         let mut clock = row![
-            column![step("chevron-up", ClockMsg::Hour(1)), digits(format!("{shown_h:02}"), Picker::Hour), step("chevron-down", ClockMsg::Hour(-1))].align_x(Alignment::Center),
+            column![step("chevron-up", ClockMsg::Hour(1)), digits([shown(e.hour + 23), shown(e.hour), shown(e.hour + 1)], Picker::Hour), step("chevron-down", ClockMsg::Hour(-1))].align_x(Alignment::Center),
             text(":").size(64.0).color(p.text_muted),
-            column![step("chevron-up", ClockMsg::Minute(1)), digits(format!("{:02}", e.minute), Picker::Minute), step("chevron-down", ClockMsg::Minute(-1))].align_x(Alignment::Center),
+            column![step("chevron-up", ClockMsg::Minute(1)), digits([(e.minute + 59) % 60, e.minute, (e.minute + 1) % 60], Picker::Minute), step("chevron-down", ClockMsg::Minute(-1))].align_x(Alignment::Center),
         ]
         .spacing(6)
         .align_y(Alignment::Center);
@@ -488,14 +498,24 @@ impl PhoneShell {
                 })
                 .into()
         };
-        let big = |v: String| -> Element<'_, Message> {
-            container(text(v).size(64.0).color(p.text).font(iced::Font { weight: iced::font::Weight::Light, ..iced::Font::DEFAULT })).center_x(Length::Fixed(110.0)).into()
+        let still = self.config.reduce_motion;
+        // (nothing before 0 minutes)
+        let big = |v: [Option<u32>; 3], which: Picker| -> Element<'_, Message> {
+            let label = |v: Option<u32>| {
+                container(text(v.map_or_else(String::new, |v| format!("{v:02}"))).size(64.0).color(p.text).font(iced::Font { weight: iced::font::Weight::Light, ..iced::Font::DEFAULT }))
+                    .center_x(Length::Fixed(110.0))
+                    .into()
+            };
+            number_wheel(v.map(label), move |steps| Message::Clock(ClockMsg::TimerTurn(which, steps)))
+                .room(v[0].is_some(), v[2].is_some())
+                .still(still)
+                .into()
         };
         col = col.push(
             row![
-                column![step("chevron-up", ClockMsg::TimerAdjust(1, 0)), big(format!("{m:02}")), text("min").size(13.0).color(p.text_muted), step("chevron-down", ClockMsg::TimerAdjust(-1, 0))].align_x(Alignment::Center),
+                column![step("chevron-up", ClockMsg::TimerAdjust(1, 0)), big([m.checked_sub(1), Some(m), (m < 599).then_some(m + 1)], Picker::Hour), text("min").size(13.0).color(p.text_muted), step("chevron-down", ClockMsg::TimerAdjust(-1, 0))].align_x(Alignment::Center),
                 text(":").size(56.0).color(p.text_muted),
-                column![step("chevron-up", ClockMsg::TimerAdjust(0, 5)), big(format!("{s:02}")), text("sec").size(13.0).color(p.text_muted), step("chevron-down", ClockMsg::TimerAdjust(0, -5))].align_x(Alignment::Center),
+                column![step("chevron-up", ClockMsg::TimerAdjust(0, 5)), big([Some((s + 55) % 60), Some(s), Some((s + 5) % 60)], Picker::Minute), text("sec").size(13.0).color(p.text_muted), step("chevron-down", ClockMsg::TimerAdjust(0, -5))].align_x(Alignment::Center),
             ]
             .spacing(6)
             .align_y(Alignment::Center),
