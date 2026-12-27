@@ -192,7 +192,7 @@ impl PhoneShell {
             ]
             .spacing(8)
             .align_y(Alignment::Center),
-            iced::widget::scrollable(chips).direction(iced::widget::scrollable::Direction::Horizontal(iced::widget::scrollable::Scrollbar::new().width(0).scroller_width(0))),
+            chips.wrap().vertical_spacing(8),
         ]
         .spacing(10);
         let now = now_secs();
