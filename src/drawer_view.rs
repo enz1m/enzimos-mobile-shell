@@ -158,6 +158,7 @@ impl PhoneShell {
                         // a pull down at the top closes the App Library (the compositor takes it
                         // from there): the list must not stretch and spring back as it leaves
                         mobile_scroll(grid)
+                            .id(iced::widget::Id::new("drawer-list"))
                             .overscroll_start(false)
                             .on_scroll(|vp| Message::DrawerScrolled(vp.viewport.absolute_offset().y <= 1.0))
                             .height(Length::Fill),

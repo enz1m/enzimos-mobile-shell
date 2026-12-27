@@ -389,6 +389,15 @@ impl PhoneShell {
                             iced::widget::operation::RelativeOffset::START,
                             iced::widget::operation::Animation::Instant,
                         ),
+                        // out of sight: it opens at its top the next time
+                        "drawer_hidden" => Task::batch([
+                            iced::widget::operation::snap_to(
+                                iced::widget::Id::new("drawer-list"),
+                                iced::widget::operation::RelativeOffset::START,
+                                iced::widget::operation::Animation::Instant,
+                            ),
+                            Task::done(Message::DrawerScrolled(true)),
+                        ]),
                         "shade_opened" => {
                             self.press_hold = None;
                             self.press_origin = None;
@@ -667,6 +676,10 @@ impl PhoneShell {
                         }
                         g if g.starts_with("relaunch:") => {
                             let key = g["relaunch:".len()..].to_owned();
+                            // an Android app's card: it still runs, only its frame comes back
+                            if let Some(component) = key.strip_prefix(desktop_apps::ANDROID_PREFIX) {
+                                return self.open_android_app(component);
+                            }
                             if let Some(app) = self.find_app(&key).cloned() {
                                 desktop_apps::launch_desktop_app(&app);
                             }
@@ -676,10 +689,6 @@ impl PhoneShell {
                             let id = g["switcher_card_info:".len()..].parse::<u32>().unwrap_or(0);
                             let app = self
                                 .hw
-                            // an Android app's card: it still runs, only its frame comes back
-                            if let Some(component) = key.strip_prefix(desktop_apps::ANDROID_PREFIX) {
-                                return self.open_android_app(component);
-                            }
                                 .windows
                                 .iter()
                                 .find(|w| w.id == id)
