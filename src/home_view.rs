@@ -802,12 +802,6 @@ impl PhoneShell {
         if let Some(splash) = self.view_launch_splash() {
             layers = layers.push(splash);
         }
-        // (the banner window draws it over everything while it is open)
-        if self.banner_window.is_none()
-            && let Some(overlay) = self.view_heads_up_overlay(self.status_bar_h())
-        {
-            layers = layers.push(overlay);
-        }
 
         if let Some(ref sheet) = self.home_sheet {
             layers = layers.push(self.view_home_sheet(sheet));

@@ -1359,7 +1359,7 @@ impl PhoneShell {
             Some(ShellWindowKind::Prompt) => self.view_android_prompt(),
             Some(ShellWindowKind::Banner) => {
                 *self.palette_override.borrow_mut() = self.panel_palette_override();
-                let el = self.view_heads_up_overlay(0.0).unwrap_or_else(|| Space::new().into());
+                let el = self.view_heads_up_overlay().unwrap_or_else(|| Space::new().into());
                 *self.palette_override.borrow_mut() = None;
                 el
             }

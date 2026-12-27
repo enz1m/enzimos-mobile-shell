@@ -372,9 +372,8 @@ impl PhoneShell {
         self.hw.notifications.iter().find(|n| n.key == *key).map(|n| n.shell_key())
     }
 
-    /// The heads-up card; `top_inset` is the space above it (Home draws it under its status bar,
-    /// the banner window sits there already)
-    pub(crate) fn view_heads_up_overlay(&self, top_inset: f32) -> Option<Element<'_, Message>> {
+    /// The heads-up card, in its window under the status bar
+    pub(crate) fn view_heads_up_overlay(&self) -> Option<Element<'_, Message>> {
         let (raw_app, app_name, title, body, icon, _) = self.heads_up.as_ref()?;
         let mut actions = Vec::new();
         if let Some(code) = notifications::one_time_code(&format!("{title} {body}")) {
@@ -393,14 +392,14 @@ impl PhoneShell {
             }
         }
         let app = self.app_for_notification(raw_app).map(|a| a.name.clone()).unwrap_or_else(|| app_name.clone());
-        Some(self.banner_content(raw_app, *icon, top_inset, Card {
+        Some(self.banner_content(raw_app, *icon, Card {
             expanded: self.banner.expanded, toggle: None,
             progress: self.banner_key().and_then(|k| self.notification_progress(&k)),
             app, time: "now".into(), title: title.clone(), body: body.clone(), actions,
         }))
     }
 
-    fn banner_content(&self, raw_app: &str, icon: &'static str, top_inset: f32, data: Card) -> Element<'_, Message> {
+    fn banner_content(&self, raw_app: &str, icon: &'static str, data: Card) -> Element<'_, Message> {
         let android = self.heads_up_android.as_deref().and_then(|k| k.split('|').nth(1))
             .map(|pkg| std::path::PathBuf::from(format!("/androidcache/android-icons/{pkg}.png")))
             .filter(|path| path.is_file());
@@ -413,13 +412,14 @@ impl PhoneShell {
             None => Self::notif_glyph_tile(icon, card::ICON, self.palette().text),
         }};
         let card = self.notification_card(data, lead, true, 1.);
-        let target = iced::widget::mouse_area(card).on_press_at(|pos| Message::BannerDown(pos + Vector::new(12., 8.)));
-        let measured = iced::widget::sensor(target).on_resize(|s| Message::BannerHeight(s.height));
         let dy = self.banner.offset.y.min(0.);
+        // (the press is told inside the card, the moves in the window)
+        let target = iced::widget::mouse_area(card).on_press_at(move |pos| Message::BannerDown(pos + Vector::new(12., 8. + dy)));
+        let measured = iced::widget::sensor(target).on_resize(|s| Message::BannerHeight(s.height));
         let content = iced::widget::float(mobile_scroll(measured).height(Length::Shrink))
             .translate(move |_, _| Vector::new(0., dy));
         container(content).padding(Padding {
-            top: top_inset + 8., right: 12., bottom: 1., left: 12.,
+            top: 8., right: 12., bottom: 1., left: 12.,
         }).width(Length::Fill).into()
     }
 

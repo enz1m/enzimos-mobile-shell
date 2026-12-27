@@ -288,7 +288,8 @@ impl PhoneShell {
                             }
                             self.sync_home_gestures();
                         }
-                        let mut ended = Task::batch([ended_task.unwrap_or_else(Task::none), screen_task]);
+                        let banner = self.sync_banner_window();
+                        let mut ended = Task::batch([ended_task.unwrap_or_else(Task::none), screen_task, banner]);
                         // after a reboot: the lock screen stands in for Android's until its PIN
                         // unlocks the user (even with the lock screen off or no PIN of ours)
                         if self.hw.android_user_locked && !self.locked && self.bridge_connected
