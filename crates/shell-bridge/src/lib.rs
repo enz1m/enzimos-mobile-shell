@@ -35,6 +35,14 @@ pub struct WindowInfo {
     pub drawn: bool,
 }
 
+impl WindowInfo {
+    /// Hibernated: only a picture is left. (The open Android app's card has no window either,
+    /// but the app runs.)
+    pub fn asleep(&self) -> bool {
+        self.ghost && !self.app_id.starts_with("android:")
+    }
+}
+
 fn default_one() -> f32 {
     1.0
 }

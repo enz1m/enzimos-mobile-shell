@@ -676,6 +676,10 @@ impl PhoneShell {
                             let id = g["switcher_card_info:".len()..].parse::<u32>().unwrap_or(0);
                             let app = self
                                 .hw
+                            // an Android app's card: it still runs, only its frame comes back
+                            if let Some(component) = key.strip_prefix(desktop_apps::ANDROID_PREFIX) {
+                                return self.open_android_app(component);
+                            }
                                 .windows
                                 .iter()
                                 .find(|w| w.id == id)

@@ -224,8 +224,8 @@ impl PhoneShell {
             h_idx,
             |i| Message::SetHibernateAfter(HIBERNATE_CHOICES[i].1),
         );
-        let running = self.hw.windows.iter().filter(|w| !w.ghost).count();
-        let hib = self.hw.windows.iter().filter(|w| w.ghost).count();
+        let running = self.hw.windows.iter().filter(|w| !w.asleep()).count();
+        let hib = self.hw.windows.iter().filter(|w| w.asleep()).count();
         let toks = mobile_pref_row_tokens();
         column![
             self.st_section("Background apps"),

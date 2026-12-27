@@ -139,7 +139,7 @@ impl PhoneShell {
                     "Apps",
                     format!(
                         "{} running · {} asleep",
-                        self.hw.windows.iter().filter(|w| !w.ghost).count(),
+                        self.hw.windows.iter().filter(|w| !w.asleep()).count(),
                         self.lifecycle.frozen_count()
                     ),
                     "layout-grid",

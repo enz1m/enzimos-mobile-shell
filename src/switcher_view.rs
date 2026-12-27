@@ -88,7 +88,12 @@ impl PhoneShell {
         let ink = Color::WHITE;
         let mut rows = column![].width(Length::Fixed(SWITCHER_LABEL_W));
         for w in self.hw.windows.iter().take(SWITCHER_LABEL_ROWS) {
-            let app = self.find_app_for_window(&w.app_id, &w.title);
+            // the open Android app's card, by the name its frame shows
+            let android = w
+                .app_id
+                .strip_prefix(desktop_apps::ANDROID_PREFIX)
+                .map(|c| desktop_apps::android_app(c, self.android_open.as_ref().map_or(c, |(_, label)| label)));
+            let app = android.as_ref().or_else(|| self.find_app_for_window(&w.app_id, &w.title));
             let name = app
                 .map(|a| a.name.clone())
                 .unwrap_or_else(|| if w.title.is_empty() { w.app_id.clone() } else { w.title.clone() });
@@ -96,7 +101,7 @@ impl PhoneShell {
                 Some(a) => self.render_app_badge(a, 24.0, false),
                 None => enz_icon("app-window").size(20.0).tint(ink).into_element(),
             };
-            let asleep = w.ghost || self.lifecycle.is_frozen(w.pid);
+            let asleep = w.asleep() || self.lifecycle.is_frozen(w.pid);
             let mut label_row = row![icon, text(name).size(14.0).color(ink)]
                 .spacing(8)
                 .align_y(Alignment::Center);

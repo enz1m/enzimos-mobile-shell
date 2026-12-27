@@ -159,8 +159,8 @@ impl PhoneShell {
     pub(crate) fn widget_system<'a>(&'a self, w: &WidgetInstance, _s: Size, ink: Ink) -> Element<'a, Message> {
         let st = &self.sys;
         let suspended = self.lifecycle.frozen_count();
-        let hibernated = self.hw.windows.iter().filter(|x| x.ghost).count();
-        let running = self.hw.windows.iter().filter(|x| !x.ghost).count();
+        let hibernated = self.hw.windows.iter().filter(|x| x.asleep()).count();
+        let running = self.hw.windows.iter().filter(|x| !x.asleep()).count();
         let p = self.palette();
         let bar = |label: &'static str, v: f32, col: Color| -> Element<'a, Message> {
             let track = ink.track;
@@ -254,7 +254,7 @@ impl PhoneShell {
                         .find_app_for_window(&win.app_id, &win.title)
                         .map(|a| a.name.clone())
                         .unwrap_or_else(|| win.title.clone());
-                    let (state, col) = if win.ghost {
+                    let (state, col) = if win.asleep() {
                         ("Hibernated", ink.muted)
                     } else if win.active {
                         ("Active", Color::from_rgb8(0x30, 0xD1, 0x58))
