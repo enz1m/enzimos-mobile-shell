@@ -69,6 +69,12 @@ pub fn set_appearance(dark: bool, accent: (f64, f64, f64)) {
     });
 }
 
+/// The scheme an app starts with (`ENZ_COLOR_SCHEME`): its first frame is drawn before it has read
+/// the Settings portal
+pub fn color_scheme() -> &'static str {
+    if APPEARANCE.lock().is_ok_and(|a| a.0 == 2) { "light" } else { "dark" }
+}
+
 /// GNOME's window buttons (`org.gnome.desktop.wm.preferences button-layout`), as the shell sets
 /// them for the host's apps (desktop_apps.rs): Flatpak's GTK apps read them only here, and without
 /// them libadwaita drew its own close button on the phone

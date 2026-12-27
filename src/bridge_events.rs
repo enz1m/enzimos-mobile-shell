@@ -55,7 +55,13 @@ impl PhoneShell {
                             .flatten()
                             .any(|it| matches!(it, HomeItem::Widget(w) if w.kind == WidgetKind::Contacts));
                         let people = if has_contacts_widget { Self::load_people_task() } else { Task::none() };
-                        Task::batch([lock_task, people, self.refresh_weather(false)])
+                        // (Android apps in the library may have moved their launcher entry)
+                        let android = if self.config.android_apps.is_empty() {
+                            Task::none()
+                        } else {
+                            fetch_items(BridgeCommand::GetAndroidApps, |l| Message::Android(android_view::AndroidMsg::Loaded(l)))
+                        };
+                        Task::batch([lock_task, people, android, self.refresh_weather(false)])
                     }
                     BridgeEvent::Disconnected => {
                         self.bridge_connected = false;

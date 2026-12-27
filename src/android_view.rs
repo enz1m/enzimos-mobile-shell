@@ -98,6 +98,11 @@ impl PhoneShell {
             AndroidMsg::Loaded(list) => {
                 self.android_list = list;
                 self.android_loading = false;
+                let now: Vec<(String, String)> = self.android_list.iter().map(|a| (a.component.clone(), a.label.clone())).collect();
+                if !settings_app::settings_mode() && desktop_apps::follow_android_entries(&mut self.config, &now) {
+                    desktop_apps::save_config(&self.config);
+                    self.all_apps = desktop_apps::scan_desktop_apps();
+                }
                 // the open frame's name, if it only had the package so far
                 if let Some((comp, label)) = self.android_open.as_mut()
                     && *label == comp.split('/').next().unwrap_or("")

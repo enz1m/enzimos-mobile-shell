@@ -385,6 +385,7 @@ pub fn scan_desktop_apps() -> Vec<DesktopApp> {
     }
 
     apps.extend(load_config().android_apps.iter().map(|(c, l)| android_app(c, l)));
+    mark_android_namesakes(&mut apps);
     // demo mode (screen recordings): apps listed in /androidcache/demo-hide-apps (one name per
     // line) are left out, e.g. ones without an enzimOS icon; the phone's own list is untouched
     if crate::notifications::demo_mode() {
@@ -395,6 +396,52 @@ pub fn scan_desktop_apps() -> Vec<DesktopApp> {
     }
     apps.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
     apps
+}
+
+/// An Android app may move its launcher entry (an update, a switchable icon): the App Library, Home
+/// and dock follow to the one it has now. `now`: (component, label) of what can be launched. True
+/// when something changed.
+pub fn follow_android_entries(cfg: &mut ShellConfig, now: &[(String, String)]) -> bool {
+    let package = |c: &str| c.split('/').next().unwrap_or("").to_owned();
+    let same = crate::android_view::same_component;
+    let mut moved: Vec<(String, String)> = Vec::new();
+    for (component, label) in &mut cfg.android_apps {
+        if now.iter().any(|(c, _)| same(c, component)) {
+            continue;
+        }
+        let Some((c, l)) = now.iter().find(|(c, _)| package(c) == package(component)) else { continue };
+        moved.push((format!("{ANDROID_PREFIX}{component}"), format!("{ANDROID_PREFIX}{c}")));
+        (*component, *label) = (c.clone(), l.clone());
+    }
+    for (old, new) in &moved {
+        for item in cfg.home_pages.iter_mut().flatten() {
+            if let crate::home::HomeItem::App { id } = item
+                && id == old
+            {
+                id.clone_from(new);
+            }
+        }
+        if let Some(cell) = cfg.home_cells.remove(old) {
+            cfg.home_cells.insert(new.clone(), cell);
+        }
+        for id in cfg.home_folders.values_mut().flat_map(|f| f.apps.iter_mut()).chain(cfg.dock_ids.iter_mut()) {
+            if id == old {
+                id.clone_from(new);
+            }
+        }
+    }
+    !moved.is_empty()
+}
+
+/// An Android app with the name of a Linux one says so: two "Calculator" can't be told apart
+fn mark_android_namesakes(apps: &mut [DesktopApp]) {
+    let linux: HashSet<String> =
+        apps.iter().filter(|a| !a.id.starts_with(ANDROID_PREFIX)).map(|a| a.name.to_lowercase()).collect();
+    for a in apps.iter_mut().filter(|a| a.id.starts_with(ANDROID_PREFIX)) {
+        if linux.contains(&a.name.to_lowercase()) {
+            a.name.push_str(" (Android)");
+        }
+    }
 }
 
 /// App id of an Android app (shown in the shell's Android frame)
@@ -912,6 +959,7 @@ pub fn launch_desktop_app(app: &DesktopApp) {
     // enzUI apps: a phone app (bottom navigation, pages with back, the phone's theme) in a phone
     // window, a desktop one in a wide desktop window (enzUI fork: `is_phone()`), live
     cmd.env("ENZ_FORM_FACTOR", "phone");
+    cmd.env("ENZ_COLOR_SCHEME", crate::portal::color_scheme());
     // Demo mode (screen recordings): apps keep their config (the theme) but start from a scratch
     // data / state / cache (~/.cache/enzimos-demo), so nothing cached from the real phone shows (and nothing real is
     // overwritten); calls, texts and contacts come made up from the compositor
@@ -991,3 +1039,31 @@ fn shell_split(s: &str) -> Vec<String> {
     out
 }
 
+
+#[cfg(test)]
+mod android_entry_tests {
+    use super::*;
+
+    #[test]
+    fn a_moved_launcher_entry_is_followed() {
+        let mut cfg = ShellConfig::default();
+        cfg.android_apps = vec![("org.x/org.x.Old".into(), "Disguise".into()), ("org.y/.Gone".into(), "Y".into())];
+        cfg.dock_ids = vec!["android:org.x/org.x.Old".into()];
+        let now = [("org.x/org.x.Main".to_owned(), "X".to_owned())];
+        assert!(follow_android_entries(&mut cfg, &now));
+        assert_eq!(cfg.android_apps[0], now[0]);
+        assert_eq!(cfg.android_apps[1].1, "Y");
+        assert_eq!(cfg.dock_ids, ["android:org.x/org.x.Main"]);
+        assert!(!follow_android_entries(&mut cfg, &now));
+    }
+
+    #[test]
+    fn only_a_clashing_android_app_is_marked() {
+        let mut linux = android_app("a.b/.C", "Calculator");
+        linux.id = "calculator.desktop".to_owned();
+        let mut apps = vec![linux, android_app("com.x/.Main", "calculator"), android_app("com.y/.Main", "Maps")];
+        mark_android_namesakes(&mut apps);
+        let names: Vec<&str> = apps.iter().map(|a| a.name.as_str()).collect();
+        assert_eq!(names, ["Calculator", "calculator (Android)", "Maps"]);
+    }
+}
