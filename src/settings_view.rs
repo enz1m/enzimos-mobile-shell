@@ -141,36 +141,31 @@ impl PhoneShell {
             _ => None,
         };
 
-        // A sticky header: the page scrolls on under the title, which sits on a light blur of it
-        // and a veil fading out below (content stays visible, the title stays apart from it).
-        // The side margins sit inside the scroll area, so a drag anywhere (also beside the
-        // cards) scrolls the page
+        // Keep the page swipeable across its full width, with an opaque header above it.
         let head_h = phone_ui::bar_height();
         let pin_h = pinned.as_ref().map_or(0.0, |(_, h)| h + 10.0);
+        let header_h = head_h + pin_h;
         let page_scroll = mobile_scroll(
             container(column![body, Space::new().height(Length::Fixed(32.0))])
-                // starts where the header's fade ends: nothing is dimmed until it scrolls up
-                .padding(Padding { top: head_h + pin_h + SETTINGS_HEAD_FADE, right: 16.0, bottom: 0.0, left: 16.0 }),
+                .padding(Padding { top: header_h + 4.0, right: 16.0, bottom: 0.0, left: 16.0 }),
         )
         .id(iced::widget::Id::new("settings-scroll"))
         .on_scroll(|vp| Message::SettingsScrolled(vp.viewport.absolute_offset().y))
         .height(Length::Fill);
-        let bar = container(top_bar)
-            .height(Length::Fixed(head_h));
-        let header = match pinned {
-            Some((preview, h)) => self.settings_sticky_header(
-                column![
-                    bar,
-                    container(preview)
-                        .padding(Padding { top: 0.0, right: 16.0, bottom: 10.0, left: 16.0 })
-                        .width(Length::Fill)
-                        .height(Length::Fixed(h + 10.0))
-                        .center_x(Length::Fill),
-                ],
-                head_h + pin_h,
-            ),
-            None => self.settings_sticky_header(bar, head_h),
-        };
+        let mut header = column![container(top_bar).height(Length::Fixed(head_h))];
+        if let Some((preview, h)) = pinned {
+            header = header.push(
+                container(preview)
+                    .padding(Padding { top: 0.0, right: 16.0, bottom: 10.0, left: 16.0 })
+                    .height(Length::Fixed(h + 10.0))
+                    .center_x(Length::Fill),
+            );
+        }
+        let bg = p.background;
+        let header = container(header)
+            .width(Length::Fill)
+            .height(Length::Fixed(header_h))
+            .style(move |_| container::Style { background: Some(Background::Color(bg)), ..Default::default() });
         let mut layers = stack![page_scroll, header].width(Length::Fill).height(Length::Fill);
         // enrolling on a sensor under the screen: its mark on the sensor (the page starts under
         // the status bar, as an app window or as the shell's page)
@@ -179,7 +174,7 @@ impl PhoneShell {
         {
             layers = layers.push(mark);
         }
-        container(layers)
+        container(enzui_widgets::scroll_edge::enz_scroll_edge(layers, header_h, true))
         .padding(if settings_app::settings_mode() {
             // its own app window: below the status bar already, runs to the bottom edge
             Padding::ZERO

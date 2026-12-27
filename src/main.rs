@@ -196,8 +196,6 @@ const NAV_BAR_H: f32 = 36.0;
 const OSK_H: f32 = 214.0;
 /// App Library search bar (touch target)
 const DRAWER_SEARCH_H: f32 = 52.0;
-/// Settings sticky header: how far below the title its veil fades out
-const SETTINGS_HEAD_FADE: f32 = 14.0;
 
 /// The keyboard's slide (compositor `anims.osk`: spring 560 / 40, 0..1) replayed in the shell
 #[derive(Debug, Clone, Copy, Default)]
@@ -1516,32 +1514,6 @@ impl PhoneShell {
     // -------------------------------------------------------------------------
     // 6. enzimOS Mobile Settings App (Authentic enzUI widgets + mobile tokens)
     // -------------------------------------------------------------------------
-
-    /// The Settings title bar over the scrolling page: the page colour fading from nearly solid
-    /// at the top to clear `FADE` px below the title (the page shows through, the title stays
-    /// apart from it)
-    fn settings_sticky_header<'a>(&self, bar: impl Into<Element<'a, Message>>, head_h: f32) -> Element<'a, Message> {
-        const FADE: f32 = SETTINGS_HEAD_FADE;
-        let bg = self.palette().background;
-        let total = head_h + FADE;
-        // one smooth gradient: solid down to about the middle of the title, then a smoothstep
-        // ease to clear below it (iced keeps at most 8 stops; the GPU interpolates)
-        let solid = ((head_h - 24.0) / total).clamp(0.0, 0.95);
-        let mut g = Linear::new(Radians(std::f32::consts::PI)).add_stop(0.0, bg).add_stop(solid, bg);
-        for k in 1..=6 {
-            let t = k as f32 / 6.0;
-            let a = 1.0 - t * t * (3.0 - 2.0 * t);
-            g = g.add_stop(solid + (1.0 - solid) * t, Color { a, ..bg });
-        }
-        let veil = container(Space::new())
-            .width(Length::Fill)
-            .height(Length::Fixed(total))
-            .style(move |_| container::Style { background: Some(Background::Gradient(Gradient::Linear(g))), ..Default::default() });
-        container(stack![veil, bar.into()].width(Length::Fill))
-            .width(Length::Fill)
-            .height(Length::Fixed(head_h + FADE))
-            .into()
-    }
 
     // -------------------------------------------------------------------------
     // 7. enzUI Phone App (Non-Destructive)
