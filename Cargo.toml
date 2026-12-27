@@ -10,7 +10,7 @@ exclude = ["services/enzimos-phone", "services/enzimos-link", "services/enzimos-
 
 # versions shared by the shell and its crates
 [workspace.dependencies]
-iced = { git = "https://github.com/enz1m/enzim-iced.git", rev = "c809382e2c828ef5ffd80cddf070d6d149d9bcc5", version = "0.15.0-dev", default-features = false, features = [
+iced = { git = "https://github.com/enz1m/enzim-iced.git", rev = "206c8fbd30e02e5807621c6d8b27bf8a740f5105", version = "0.15.0-dev", default-features = false, features = [
     "wgpu",
     "tiny-skia",
     "crisp",
@@ -23,10 +23,10 @@ iced = { git = "https://github.com/enz1m/enzim-iced.git", rev = "c809382e2c828ef
     "wayland-dlopen",
     "a11y",
 ] }
-enzui-core = { git = "https://github.com/enz1m/enzui.git", rev = "a87f914c940231ae80b35c91a94548193f471380" }
-enzui-theme = { git = "https://github.com/enz1m/enzui.git", rev = "a87f914c940231ae80b35c91a94548193f471380" }
-enzui-icons = { git = "https://github.com/enz1m/enzui.git", rev = "a87f914c940231ae80b35c91a94548193f471380" }
-enzui-widgets = { git = "https://github.com/enz1m/enzui.git", rev = "a87f914c940231ae80b35c91a94548193f471380", default-features = false, features = ["wayland"] }
+enzui-core = { git = "https://github.com/enz1m/enzui.git", rev = "c4485045a793dd6bcbc71d0e17d8f4df0debd30a" }
+enzui-theme = { git = "https://github.com/enz1m/enzui.git", rev = "c4485045a793dd6bcbc71d0e17d8f4df0debd30a" }
+enzui-icons = { git = "https://github.com/enz1m/enzui.git", rev = "c4485045a793dd6bcbc71d0e17d8f4df0debd30a" }
+enzui-widgets = { git = "https://github.com/enz1m/enzui.git", rev = "c4485045a793dd6bcbc71d0e17d8f4df0debd30a", default-features = false, features = ["wayland"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["net", "io-util", "time", "sync", "macros"] }
