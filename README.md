@@ -29,3 +29,7 @@ tools/dev/build_services.sh && tools/dev/deploy_services.sh  # the phone service
 The shell pins the `enzimos-mobile` branches of enzUI and iced in `Cargo.toml`.
 
 Licensed under the [MIT License](LICENSE). `assets/lucide/` holds a Lucide icon (ISC).
+
+## Community
+
+Questions, ideas or something to show? Join the [enzimOS forum](https://forum.enzim.dev).
